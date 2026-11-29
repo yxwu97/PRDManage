@@ -1,0 +1,129 @@
+package com.prdmanage.module.system;
+
+import com.prdmanage.common.PageResult;
+import com.prdmanage.module.system.SystemDtos.User;
+import com.prdmanage.module.system.SystemDtos.UserOption;
+import com.prdmanage.module.system.SystemDtos.UserWrite;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class UserMapper {
+
+    private static final String FIELDS = """
+            u.id,u.user_no,u.display_name,u.department_id,d.name AS department_name,u.job_title,u.phone,
+            u.email,u.status,u.is_system_admin AS system_admin,(u.password_hash IS NOT NULL) AS password_set,
+            u.version,u.create_time,u.update_time
+            """;
+    private static final String JOIN = " FROM t_user u JOIN t_department d ON d.id=u.department_id ";
+    private static final String SEARCH = """
+            WHERE (u.display_name LIKE :pattern ESCAPE '!' OR LOWER(u.user_no) LIKE LOWER(:pattern) ESCAPE '!')
+            """;
+    private static final String FILTERS = """
+            AND (:status IS NULL OR u.status=:status) AND (:departmentId IS NULL OR u.department_id=:departmentId)
+            """;
+    private final JdbcClient jdbc;
+
+    UserMapper(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    Optional<User> get(long id) {
+        return jdbc.sql("SELECT " + FIELDS + JOIN + "WHERE u.id=:id")
+                .param("id", id).query(User.class).optional();
+    }
+
+    Optional<LockedUser> lock(long id) {
+        return jdbc.sql("SELECT department_id,status,version FROM t_user WHERE id=:id FOR UPDATE")
+                .param("id", id).query(LockedUser.class).optional();
+    }
+
+    void lockLoginNumberAllocation() {
+        jdbc.sql("SELECT next_value FROM t_number_sequence WHERE sequence_key='OA_USER' FOR UPDATE")
+                .query(Long.class).single();
+    }
+
+    boolean loginTaken(String number) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM t_user WHERE user_no IN (:number,UPPER(:number)))")
+                .param("number", number).query(Boolean.class).single();
+    }
+
+    boolean departmentActive(long id) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM t_department WHERE id=:id AND status='ACTIVE')")
+                .param("id", id).query(Boolean.class).single();
+    }
+
+    PageResult<User> list(String pattern, String status, Long departmentId, SystemChecks.Page page) {
+        String where = JOIN + SEARCH + FILTERS;
+        int total = filters(jdbc.sql("SELECT COUNT(*) " + where), pattern, status, departmentId)
+                .query(Integer.class).single();
+        var rows = filters(jdbc.sql("SELECT " + FIELDS + where + "ORDER BY u.update_time DESC,u.id DESC"
+                        + " LIMIT :size OFFSET :start"), pattern, status, departmentId)
+                .param("size", page.size()).param("start", page.offset()).query(User.class).list();
+        return new PageResult<>(rows, total, page.number(), page.size());
+    }
+
+    PageResult<UserOption> options(String pattern, boolean includeInactive, SystemChecks.Page page) {
+        String where = JOIN + SEARCH + (includeInactive ? "" : " AND u.status='ACTIVE' ");
+        int total = jdbc.sql("SELECT COUNT(*) " + where).param("pattern", pattern).query(Integer.class).single();
+        var rows = jdbc.sql("SELECT u.id AS user_id,u.display_name,u.user_no,d.name AS department_name,u.status" + where
+                        + "ORDER BY u.display_name,u.id LIMIT :size OFFSET :start")
+                .param("pattern", pattern).param("size", page.size()).param("start", page.offset())
+                .query(UserOption.class).list();
+        return new PageResult<>(rows, total, page.number(), page.size());
+    }
+
+    long insert(String number, UserWrite data, String passwordHash, LocalDateTime now) {
+        var keys = new GeneratedKeyHolder();
+        values(jdbc.sql("""
+                INSERT INTO t_user(user_no,display_name,department_id,job_title,phone,email,status,is_system_admin,
+                    password_hash,create_time,update_time)
+                VALUES (:number,:name,:departmentId,:jobTitle,:phone,:email,'ACTIVE',:admin,:passwordHash,:now,:now)
+                """), data, now).param("number", number).param("passwordHash", passwordHash).update(keys, "id");
+        return keys.getKey().longValue();
+    }
+
+    void update(long id, UserWrite data, LocalDateTime now) {
+        values(jdbc.sql("""
+                UPDATE t_user SET display_name=:name,department_id=:departmentId,job_title=:jobTitle,
+                    phone=:phone,email=:email,is_system_admin=COALESCE(:admin,is_system_admin),
+                    version=version+1,update_time=:now WHERE id=:id
+                """), data, now).param("id", id).update();
+    }
+
+    void disable(long id, LocalDateTime now) {
+        jdbc.sql("""
+                UPDATE t_user SET status='DISABLED',session_epoch=session_epoch+1,version=version+1,
+                    update_time=:now WHERE id=:id
+                """).param("id", id).param("now", now).update();
+    }
+
+    void enable(long id, LocalDateTime now) {
+        jdbc.sql("UPDATE t_user SET status='ACTIVE',version=version+1,update_time=:now WHERE id=:id")
+                .param("id", id).param("now", now).update();
+    }
+
+    void reset(long id, String passwordHash, LocalDateTime now) {
+        jdbc.sql("""
+                UPDATE t_user SET password_hash=:passwordHash,session_epoch=session_epoch+1,
+                    version=version+1,update_time=:now WHERE id=:id
+                """).param("id", id).param("passwordHash", passwordHash).param("now", now).update();
+    }
+
+    private JdbcClient.StatementSpec filters(JdbcClient.StatementSpec statement, String pattern, String status,
+                                             Long departmentId) {
+        return statement.param("pattern", pattern).param("status", status).param("departmentId", departmentId);
+    }
+
+    private JdbcClient.StatementSpec values(JdbcClient.StatementSpec statement, UserWrite data, LocalDateTime now) {
+        return statement.param("name", data.displayName().strip()).param("departmentId", data.departmentId())
+                .param("jobTitle", SystemChecks.text(data.jobTitle())).param("phone", SystemChecks.text(data.phone()))
+                .param("email", SystemChecks.text(data.email())).param("admin", data.systemAdmin()).param("now", now);
+    }
+
+    record LockedUser(long departmentId, String status, long version) {
+    }
+}

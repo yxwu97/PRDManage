@@ -1,0 +1,29 @@
+{
+  "plan": "/Users/software/PRDManage/plan/plan-20261129-需求与BUG优化4.md",
+  "shape": "document",
+  "repo": "/Users/software/PRDManage",
+  "stats": {
+    "lines": 127,
+    "headings": 15,
+    "stages": 0,
+    "tasks": 0,
+    "acceptance_items": 7
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "W002",
+      "message": "计划中没有复选框任务，无法逐项跟踪执行状态"
+    },
+    {
+      "code": "W005",
+      "message": "7/7 条验收项没有任务内显式引用（引用线索，语义覆盖须独立核验）",
+      "hint": "V01, V02, V03, V04, V05, V06, V07"
+    },
+    {
+      "code": "W007",
+      "message": "1 处模糊授权（按需/必要时/如需要），需确认是否已界定边界",
+      "line": 14
+    }
+  ]
+}

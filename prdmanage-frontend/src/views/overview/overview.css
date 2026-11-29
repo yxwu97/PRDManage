@@ -1,0 +1,31 @@
+.overview-date { color: var(--muted); }
+.overview-cards { display: flex; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.overview-card {
+  display: flex; flex-direction: column; gap: 7px; text-align: left; min-width: 120px;
+  flex: 1; padding: 15px 18px; color: var(--text); font: inherit; min-height: 76px;
+}
+button.overview-card { cursor: pointer; }
+button.overview-card:hover, button.overview-card[aria-pressed=true] { border-color: var(--accent); }
+.overview-card strong { font-size: 24px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.overview-card small, .overview-panel small { display: block; color: var(--muted); margin-top: 4px; }
+.overview-panel { min-width: 0; }
+.overview-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
+.overview-panel-header h2 { font-size: 15px; margin: 0; }
+.overview-table-scroll { overflow-x: auto; }
+.overview-table { width: 100%; border-collapse: collapse; text-align: left; }
+.overview-table th, .overview-table td { padding: 10px 14px; border-top: 1px solid var(--border); }
+.overview-table th { color: var(--muted); white-space: nowrap; }
+.overview-table :is(.table-name, .table-title) > :is(a, small, .overview-owner-name) {
+  display: block; max-width: 360px;
+}
+.overview-empty { padding: 15px; text-align: center; margin: 0; color: var(--muted); }
+.late { color: var(--danger); }
+.trend-chart { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 4px; }
+.trend-chart h3 { margin: 0; font-size: 14px; }
+.trend-chart-heading { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.trend-modes { gap: 4px; }
+.trend-modes .button { min-height: 30px; padding: 4px 8px; font-size: 12px; }
+.trend-modes .button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.trend-note { color: var(--muted); margin: 8px 0; }
+.chart-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; color: var(--muted); margin: 8px 0; }
+.legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; background: var(--accent); }

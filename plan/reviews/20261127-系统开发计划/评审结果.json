@@ -1,0 +1,564 @@
+{
+  "schema_version": "1.0",
+  "toolkit_version": "0.1.0",
+  "run_id": "243954c12dc74d4a83cc873ff07d31b3",
+  "skill": "ewan-plan-review",
+  "mode": "review",
+  "status": "complete",
+  "verdict": "fail",
+  "review_mode": "independent",
+  "delegation": {
+    "role": "ewan-plan-reviewer",
+    "skill": "ewan-plan-review",
+    "run_id": "243954c12dc74d4a83cc873ff07d31b3",
+    "dispatcher_id": "/root",
+    "record_path": "plan/reviews/20261127-系统开发计划/dispatch.json",
+    "record_sha256": "2823f4b33dd68be10f8e042ef875738fd08f6e331d6bc23e6a9e1856d8635b99"
+  },
+  "subject": {
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "state": "present",
+        "sha256": "232a0f2bb5403b52602d6d2a42d67af213f64f68e29db98c9560e035c6b33443"
+      },
+      {
+        "path": "CLAUDE.md",
+        "state": "present",
+        "sha256": "0061dd94a91347879615f60c07adc21791c4985a9febb8e01ac450dd4d71069e"
+      },
+      {
+        "path": "design/database-objects.html",
+        "state": "present",
+        "sha256": "b89d6e0e63c763eb995e8040cbf847279b76bff97c18d4c77b41e6d0a732535b"
+      },
+      {
+        "path": "design/future.md",
+        "state": "present",
+        "sha256": "c2b9559c73c12fef4bc72d2ed80efeb82f44103030016f74de06f43fd636540b"
+      },
+      {
+        "path": "design/model.md",
+        "state": "present",
+        "sha256": "0410a9c681ee23911572159535d9f24e5ce751d3a7f4fc7c90bf55369e20e5f9"
+      },
+      {
+        "path": "design/pencil-ui-design.pen",
+        "state": "present",
+        "sha256": "42e89b97928ced531a87783f5fc699d9a65c875980e9877e81bc3e0abc636711"
+      },
+      {
+        "path": "design/总体设计-设计校验.json",
+        "state": "present",
+        "sha256": "63125ccb83a88de1d082b50250f5a873d1398619ea3d281347a657476fae2136"
+      },
+      {
+        "path": "design/总体设计.md",
+        "state": "present",
+        "sha256": "594174adebf23f83f9afb143da3766cd745622066d204e5defb958df09aefbc0"
+      },
+      {
+        "path": "design/数据库设计.md",
+        "state": "present",
+        "sha256": "a771e52c61698ebd231ec2f45e3f3f169d9725b03d409de1a2fee0fbfe4bcbc4"
+      },
+      {
+        "path": "design/详细设计.md",
+        "state": "present",
+        "sha256": "f20ea566a8300db5a2a199003f85363acd28a01fd4492b28db38073bb38da2f0"
+      },
+      {
+        "path": "plan/plan-20261127-系统开发计划.md",
+        "state": "present",
+        "sha256": "d1ee518d8754591951d16a2a0b89b24a5f0915f909670041d4de2eb5169a3736"
+      },
+      {
+        "path": "prompt/prompt-20261126-总体设计.md",
+        "state": "present",
+        "sha256": "ffa0ceef6947f255b4aa5347c2aeff357f52e5033683f42e3319d7163cc9a8d5"
+      },
+      {
+        "path": "prompt/prompt-20261127-系统开发计划.md",
+        "state": "present",
+        "sha256": "61c6bca64847132a6a71ff22f3ac3df5c8fb77034089349d617d17de699e20eb"
+      },
+      {
+        "path": "rule/UI设计规范.md",
+        "state": "present",
+        "sha256": "a830fd2b07d3e6b3157fc9c3d895226191e4fa4aa2fdb3f15ac1ec1d9b590bfc"
+      },
+      {
+        "path": "rule/code_rule.md",
+        "state": "present",
+        "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+      }
+    ],
+    "git": null
+  },
+  "environment": {
+    "host": "Darwin",
+    "model": "unavailable",
+    "runtime": "Python 3.11.18"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "high",
+      "check": "4",
+      "location": "plan/plan-20261127-系统开发计划.md:78",
+      "problem": "S0 门禁列出端口、数据库名和 Redis 前缀，第 101 行要求「后端编译启动并自动完成空库 22 张表迁移」。配对需求第 34 行要求先确认 MySQL 小版本及独立迁移/应用账号，数据库设计第 23、210 行规定 CHECK 生效的最低版本及迁移账号。",
+      "trigger": "在较早的 8.0 小版本或仅有应用账号的空库执行 S0。",
+      "impact": "可能通过表数检查却未执行 CHECK，或只能为应用账号扩大 DDL 权限才能启动。",
+      "fix": "S0 固定目标小版本（至少 8.0.16），区分迁移凭据与运行凭据。先执行迁移，再以运行账号启动，验证非法评论父根组合被数据库拒绝。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "D",
+        "Q",
+        "C"
+      ]
+    },
+    {
+      "id": "F02",
+      "severity": "high",
+      "check": "6",
+      "location": "plan/plan-20261127-系统开发计划.md:252",
+      "problem": "R04 要求「停用、改密或重置后新旧会话均返回 401」，详细设计第 69、70、75、266 行要求改密后重新登录，重置后重新激活。",
+      "trigger": "启用用户完成改密后用新密码登录，或在重置并重新激活后登录。",
+      "impact": "正常的新会话会被判定验收失败，持续拒绝合法用户反而符合字面验收。",
+      "fix": "拆测停用、改密和重置。原 token 均失效，停用账号拒绝登录，改密后新密码可登录，重置后须先激活再验证新会话访问成功。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F03",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261127-系统开发计划.md:138",
+      "problem": "S4 路由清单写「GET /api/tasks」及状态动作，未分配详细设计第 89 行的 GET/PUT /api/tasks/{id}。S7 第 166 行和 S8 第 175 行直接消费任务整页详情。",
+      "trigger": "打开任务直达地址或修改已有任务的日期、参与人及附件。",
+      "impact": "列表、项目内新建及状态动作都能通过，而读取单条任务或保存编辑缺少服务端入口。",
+      "fix": "在 S4 增列单任务读取与带 version 更新，在 S7 验收直达详情、保存后重读、冲突和附件解绑。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F04",
+      "severity": "high",
+      "check": "3",
+      "location": "plan/plan-20261127-系统开发计划.md:139",
+      "problem": "S4 把驾驶舱 GET /api/tasks 和「tasks 列表导出适配器」相邻安排，第 256 行只验列表权限一致。详细设计第 60、333 行分别要求 tasks 导出固定为「我的任务」、驾驶舱下钻取消 mine=true。",
+      "trigger": "管理员从成员负荷下钻另一人的任务，或普通用户向导出接口传相同筛选。",
+      "impact": "复用同一默认范围会使驾驶舱漏行，或使个人任务导出包含本人未参与的任务。",
+      "fix": "写明查询入口分别强制的范围，用 A 参与及仅 B 参与的数据验证 A 导出的两种范围，同时核验获准用户下钻 B 能看到 B 的任务。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F05",
+      "severity": "medium",
+      "check": "2",
+      "location": "plan/plan-20261127-系统开发计划.md:195",
+      "problem": "P2-S1 的迁移交付只要求「增加可空列……及对应索引」。第 233 行跟踪表称其为「工单外键」，配对需求第 26 行及数据库设计第 19、80 行要求四列分别关联对应主表。",
+      "trigger": "按 P2-S1 明细提交只有四列及索引的 V2 SQL。",
+      "impact": "表数和正常关联查询可通过，数据库仍接受不存在的集成项目、硬件产品、型号或软件产品 ID。",
+      "fix": "在 P2-S1 明列四条物理外键及各自目标，验收 NULL、有效引用和无效引用。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "Q",
+        "D"
+      ]
+    },
+    {
+      "id": "F06",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261127-系统开发计划.md:198",
+      "problem": "P2-S4 要启用「交付任务逾期/负荷统计」，第 197 行只安排项目内交付任务。详细设计第 326、333 行要求点击负荷图按来源进入跨项目 GET /api/integration-tasks 清单。",
+      "trigger": "在全部项目视图点击某负责人交付任务的逾期分段。",
+      "impact": "图表能统计多项目任务，但项目内接口不能打开对应的分页下钻结果。",
+      "fix": "P2-S3 或 S4 分配跨项目查询和前端清单，支持 projectId、ownerId、status、plannedEndBefore。用同一负责人分属两个项目的任务核对图表、列表行与总数。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F07",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261127-系统开发计划.md:205",
+      "problem": "P3 建立文档后只安排文档/评论中心读写。第 136、197 行交付的研发与集成项目物理删除逻辑没有三期接入文档依赖的任务。数据库设计第 173 行要求删除在目标锁下检查文档，文档目标是多态键。",
+      "trigger": "一个未开始项目仅有文档，或删除项目与创建首份文档并发。",
+      "impact": "数据库没有指向具体项目表的文档目标外键，可能留下失去业务归属的文档版本和已绑定文件。",
+      "fix": "P3-S2 更新两种项目删除依赖检查，复用文档创建的目标锁。测试已有文档时拒绝删除，同时执行删除与建文档后无悬挂记录。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "D",
+        "T"
+      ]
+    },
+    {
+      "id": "F08",
+      "severity": "high",
+      "check": "1",
+      "location": "plan/plan-20261127-系统开发计划.md:213",
+      "problem": "P4-S1「初始化内置管理员角色与 COCKPIT:VIEW 权限」未交付指定管理员与该角色的有效绑定。S2 已切换判断，S3 才回放权限。总体设计第 188、268 行要求切换前为指定人员配置授权并核对路径。",
+      "trigger": "现任管理员通过 is_system_admin 使用驾驶舱，尚无直接或部门角色授权时切换新规则。",
+      "impact": "升级后指定管理员可能立即失去驾驶舱及相应数据，切换成功判断晚于影响发生。",
+      "fix": "先配置指定管理员的有效角色、操作授权与业务范围。在候选配置下回放允许和拒绝路径，通过后正式切换，并在切换后抽验。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "A",
+        "D"
+      ]
+    },
+    {
+      "id": "F09",
+      "severity": "medium",
+      "check": "8",
+      "location": "plan/plan-20261127-系统开发计划.md:265",
+      "problem": "计划安排「同批次快照备份与恢复对账」，未将总体设计第 190 行、数据库设计第 213–214 行规定的发布失败触发条件及应用回切分支列入演练。",
+      "trigger": "迁移成功但新版健康检查或关键链路失败，快照后已有新写入。",
+      "impact": "无法从阶段验收确定何时只切回兼容应用，何时隔离写入并保护快照后的增量。",
+      "fix": "将设计中的两条回退路径纳入发布演练，记录前端/JAR/迁移版本组合，验证兼容应用回切及数据恢复时的增量保全和复开条件。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "A",
+        "D"
+      ]
+    }
+  ],
+  "unchecked": [],
+  "evidence": [
+    {
+      "id": "P",
+      "path": "plan/plan-20261127-系统开发计划.md",
+      "sha256": "d1ee518d8754591951d16a2a0b89b24a5f0915f909670041d4de2eb5169a3736",
+      "summary": "被审计划的分期、任务、跟踪表及验收矩阵。"
+    },
+    {
+      "id": "D",
+      "path": "design/数据库设计.md",
+      "sha256": "a771e52c61698ebd231ec2f45e3f3f169d9725b03d409de1a2fee0fbfe4bcbc4",
+      "summary": "CHECK 版本、固定与多态引用、项目锁、角色权限和迁移恢复。"
+    },
+    {
+      "id": "Q",
+      "path": "prompt/prompt-20261127-系统开发计划.md",
+      "sha256": "61c6bca64847132a6a71ff22f3ac3df5c8fb77034089349d617d17de699e20eb",
+      "summary": "分期交付和开工环境门禁。"
+    },
+    {
+      "id": "C",
+      "path": "rule/code_rule.md",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2",
+      "summary": "分层接口、独立迁移账号与版本化 SQL。"
+    },
+    {
+      "id": "T",
+      "path": "design/详细设计.md",
+      "sha256": "f20ea566a8300db5a2a199003f85363acd28a01fd4492b28db38073bb38da2f0",
+      "summary": "认证、任务、导出、文档、项目删除、交付清单与驾驶舱下钻契约。"
+    },
+    {
+      "id": "A",
+      "path": "design/总体设计.md",
+      "sha256": "594174adebf23f83f9afb143da3766cd745622066d204e5defb958df09aefbc0",
+      "summary": "投产失败分流、权限切换顺序及管理员授权。"
+    },
+    {
+      "id": "G",
+      "path": "AGENTS.md",
+      "sha256": "232a0f2bb5403b52602d6d2a42d67af213f64f68e29db98c9560e035c6b33443",
+      "summary": "实施范围变更、验证、关联设计修订及资源保留要求。"
+    },
+    {
+      "id": "STRUCT",
+      "path": "plan/reviews/20261127-系统开发计划/structure.json",
+      "sha256": "fd1d83a2b052e3b798b80667281e8d2f7cb9c988a7813439d64fef92c3979b82",
+      "summary": "结构检查按 document 形态通过，W002 提示无复选框；第 5 节提供阶段状态表。"
+    }
+  ],
+  "coverage": [
+    {
+      "id": "1",
+      "status": "failed",
+      "note": "四期切换与授权回放顺序见 F08。首期表已覆盖 S4 读取的来源工单。",
+      "evidence_ids": [
+        "P",
+        "A",
+        "D"
+      ]
+    },
+    {
+      "id": "2",
+      "status": "failed",
+      "note": "现有资料路径和计划引用的画板 ID 可定位，V2 的列、索引与外键交付口径见 F05。",
+      "evidence_ids": [
+        "P",
+        "Q",
+        "D"
+      ]
+    },
+    {
+      "id": "3",
+      "status": "failed",
+      "note": "任务导出及下钻的不同作用域见 F04。",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "4",
+      "status": "failed",
+      "note": "S0 所需目标小版本和账号前提见 F01。",
+      "evidence_ids": [
+        "P",
+        "D",
+        "Q",
+        "C"
+      ]
+    },
+    {
+      "id": "5",
+      "status": "checked",
+      "note": "检查预览白名单、归档和管理员边界、敏感日志与实验资源清理限制。",
+      "evidence_ids": [
+        "P",
+        "T",
+        "G"
+      ]
+    },
+    {
+      "id": "6",
+      "status": "failed",
+      "note": "R01–R12 均有分期落点，R04 的改密/重置后新会话验收与真实账户流程冲突，见 F02。",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "7",
+      "status": "failed",
+      "note": "任务详情编辑、二期跨项目下钻、三期文档对旧删除入口的反向依赖见 F03、F06、F07。",
+      "evidence_ids": [
+        "P",
+        "T",
+        "D"
+      ]
+    },
+    {
+      "id": "8",
+      "status": "failed",
+      "note": "已安排空库、增量及配对快照演练，应用回切及故障增量保全尚待纳入，见 F09。",
+      "evidence_ids": [
+        "P",
+        "A",
+        "D"
+      ]
+    },
+    {
+      "id": "9",
+      "status": "checked",
+      "note": "范围和验收标准改变由 AGENTS.md 第 18 行约束，计划第 264 行安排对象模型及数据库设计同步修订。结构检查 W002 提示无复选框，第 218–242 行已有逐阶段状态表。",
+      "evidence_ids": [
+        "P",
+        "G"
+      ]
+    }
+  ],
+  "executions": [
+    {
+      "id": "STRUCTURE",
+      "acceptance_ids": [
+        "1",
+        "4"
+      ],
+      "command": [
+        "python3",
+        "/Users/ewanwu/.codex/skills/ewan-plan-review/scripts/check_plan_structure.py",
+        "/Users/software/PRDManage/plan/plan-20261127-系统开发计划.md",
+        "--repo",
+        "/Users/software/PRDManage",
+        "--json"
+      ],
+      "cwd": "/Users/software/PRDManage",
+      "started_at": "2026-11-27T10:22:44.187447+08:00",
+      "finished_at": "2026-11-27T10:22:44.209982+08:00",
+      "returncode": 0,
+      "outcome": "passed",
+      "log_evidence_id": "STRUCT",
+      "source_unchanged": true
+    }
+  ],
+  "policy_id": "formal-review",
+  "summary": "未通过。六项高风险问题涉及首期数据库环境、认证验收、任务详情编辑、任务导出、二期交付任务下钻及三期文档依赖，另有一项高风险问题涉及四期权限切换。两项中风险问题涉及 V2 外键与发布回退。结构检查无错误，W002 为无复选框提示，已有阶段状态表可追踪。审核范围为计划可实施性，未运行项目构建。",
+  "plan": "plan/plan-20261127-系统开发计划.md",
+  "issues_found": 9,
+  "severity": {
+    "critical": 0,
+    "high": 7,
+    "medium": 2,
+    "low": 0
+  },
+  "issues": [
+    {
+      "id": "F01",
+      "severity": "high",
+      "check": "4",
+      "location": "plan/plan-20261127-系统开发计划.md:78",
+      "problem": "S0 门禁列出端口、数据库名和 Redis 前缀，第 101 行要求「后端编译启动并自动完成空库 22 张表迁移」。配对需求第 34 行要求先确认 MySQL 小版本及独立迁移/应用账号，数据库设计第 23、210 行规定 CHECK 生效的最低版本及迁移账号。",
+      "trigger": "在较早的 8.0 小版本或仅有应用账号的空库执行 S0。",
+      "impact": "可能通过表数检查却未执行 CHECK，或只能为应用账号扩大 DDL 权限才能启动。",
+      "fix": "S0 固定目标小版本（至少 8.0.16），区分迁移凭据与运行凭据。先执行迁移，再以运行账号启动，验证非法评论父根组合被数据库拒绝。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "D",
+        "Q",
+        "C"
+      ]
+    },
+    {
+      "id": "F02",
+      "severity": "high",
+      "check": "6",
+      "location": "plan/plan-20261127-系统开发计划.md:252",
+      "problem": "R04 要求「停用、改密或重置后新旧会话均返回 401」，详细设计第 69、70、75、266 行要求改密后重新登录，重置后重新激活。",
+      "trigger": "启用用户完成改密后用新密码登录，或在重置并重新激活后登录。",
+      "impact": "正常的新会话会被判定验收失败，持续拒绝合法用户反而符合字面验收。",
+      "fix": "拆测停用、改密和重置。原 token 均失效，停用账号拒绝登录，改密后新密码可登录，重置后须先激活再验证新会话访问成功。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F03",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261127-系统开发计划.md:138",
+      "problem": "S4 路由清单写「GET /api/tasks」及状态动作，未分配详细设计第 89 行的 GET/PUT /api/tasks/{id}。S7 第 166 行和 S8 第 175 行直接消费任务整页详情。",
+      "trigger": "打开任务直达地址或修改已有任务的日期、参与人及附件。",
+      "impact": "列表、项目内新建及状态动作都能通过，而读取单条任务或保存编辑缺少服务端入口。",
+      "fix": "在 S4 增列单任务读取与带 version 更新，在 S7 验收直达详情、保存后重读、冲突和附件解绑。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F04",
+      "severity": "high",
+      "check": "3",
+      "location": "plan/plan-20261127-系统开发计划.md:139",
+      "problem": "S4 把驾驶舱 GET /api/tasks 和「tasks 列表导出适配器」相邻安排，第 256 行只验列表权限一致。详细设计第 60、333 行分别要求 tasks 导出固定为「我的任务」、驾驶舱下钻取消 mine=true。",
+      "trigger": "管理员从成员负荷下钻另一人的任务，或普通用户向导出接口传相同筛选。",
+      "impact": "复用同一默认范围会使驾驶舱漏行，或使个人任务导出包含本人未参与的任务。",
+      "fix": "写明查询入口分别强制的范围，用 A 参与及仅 B 参与的数据验证 A 导出的两种范围，同时核验获准用户下钻 B 能看到 B 的任务。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F05",
+      "severity": "medium",
+      "check": "2",
+      "location": "plan/plan-20261127-系统开发计划.md:195",
+      "problem": "P2-S1 的迁移交付只要求「增加可空列……及对应索引」。第 233 行跟踪表称其为「工单外键」，配对需求第 26 行及数据库设计第 19、80 行要求四列分别关联对应主表。",
+      "trigger": "按 P2-S1 明细提交只有四列及索引的 V2 SQL。",
+      "impact": "表数和正常关联查询可通过，数据库仍接受不存在的集成项目、硬件产品、型号或软件产品 ID。",
+      "fix": "在 P2-S1 明列四条物理外键及各自目标，验收 NULL、有效引用和无效引用。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "Q",
+        "D"
+      ]
+    },
+    {
+      "id": "F06",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261127-系统开发计划.md:198",
+      "problem": "P2-S4 要启用「交付任务逾期/负荷统计」，第 197 行只安排项目内交付任务。详细设计第 326、333 行要求点击负荷图按来源进入跨项目 GET /api/integration-tasks 清单。",
+      "trigger": "在全部项目视图点击某负责人交付任务的逾期分段。",
+      "impact": "图表能统计多项目任务，但项目内接口不能打开对应的分页下钻结果。",
+      "fix": "P2-S3 或 S4 分配跨项目查询和前端清单，支持 projectId、ownerId、status、plannedEndBefore。用同一负责人分属两个项目的任务核对图表、列表行与总数。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "T"
+      ]
+    },
+    {
+      "id": "F07",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261127-系统开发计划.md:205",
+      "problem": "P3 建立文档后只安排文档/评论中心读写。第 136、197 行交付的研发与集成项目物理删除逻辑没有三期接入文档依赖的任务。数据库设计第 173 行要求删除在目标锁下检查文档，文档目标是多态键。",
+      "trigger": "一个未开始项目仅有文档，或删除项目与创建首份文档并发。",
+      "impact": "数据库没有指向具体项目表的文档目标外键，可能留下失去业务归属的文档版本和已绑定文件。",
+      "fix": "P3-S2 更新两种项目删除依赖检查，复用文档创建的目标锁。测试已有文档时拒绝删除，同时执行删除与建文档后无悬挂记录。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "D",
+        "T"
+      ]
+    },
+    {
+      "id": "F08",
+      "severity": "high",
+      "check": "1",
+      "location": "plan/plan-20261127-系统开发计划.md:213",
+      "problem": "P4-S1「初始化内置管理员角色与 COCKPIT:VIEW 权限」未交付指定管理员与该角色的有效绑定。S2 已切换判断，S3 才回放权限。总体设计第 188、268 行要求切换前为指定人员配置授权并核对路径。",
+      "trigger": "现任管理员通过 is_system_admin 使用驾驶舱，尚无直接或部门角色授权时切换新规则。",
+      "impact": "升级后指定管理员可能立即失去驾驶舱及相应数据，切换成功判断晚于影响发生。",
+      "fix": "先配置指定管理员的有效角色、操作授权与业务范围。在候选配置下回放允许和拒绝路径，通过后正式切换，并在切换后抽验。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "A",
+        "D"
+      ]
+    },
+    {
+      "id": "F09",
+      "severity": "medium",
+      "check": "8",
+      "location": "plan/plan-20261127-系统开发计划.md:265",
+      "problem": "计划安排「同批次快照备份与恢复对账」，未将总体设计第 190 行、数据库设计第 213–214 行规定的发布失败触发条件及应用回切分支列入演练。",
+      "trigger": "迁移成功但新版健康检查或关键链路失败，快照后已有新写入。",
+      "impact": "无法从阶段验收确定何时只切回兼容应用，何时隔离写入并保护快照后的增量。",
+      "fix": "将设计中的两条回退路径纳入发布演练，记录前端/JAR/迁移版本组合，验证兼容应用回切及数据恢复时的增量保全和复开条件。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P",
+        "A",
+        "D"
+      ]
+    }
+  ]
+}

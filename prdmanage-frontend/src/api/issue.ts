@@ -1,0 +1,160 @@
+import { request } from '../utils/http'
+import type { EntityId, EntityVersion } from '../utils/decimalString'
+import type { PrivateFile } from './file'
+import type { PageQuery, Participant, ParticipantWrite } from './rd'
+import type { OaReason } from './oaSync'
+import type { Page } from './system'
+
+export type IssueType = 'REQUIREMENT' | 'BUG'
+export type IssueStatus = 'UNASSIGNED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
+export type IssueAction = 'ASSIGN' | 'RESOLVE' | 'RETURN' | 'CLOSE'
+export type IssueTransitionAction = IssueAction | 'EDIT_STATUS' | 'BATCH_STATUS'
+export interface IssueAssociationIds<T> {
+  integrationProjectId: T
+  productId: T
+  deviceModelId: T
+  softwareProductId: T
+}
+export interface IssueQuery extends PageQuery, Partial<IssueAssociationIds<EntityId>> {
+  q?: string
+  type?: IssueType
+  status?: string
+  rdProjectId?: EntityId
+  priorityItemId?: EntityId
+  moduleItemId?: EntityId | 'UNCLASSIFIED'
+  ownerId?: EntityId
+  proposedBy?: EntityId
+  userId?: EntityId
+  oaPending?: 'ALL' | OaReason
+  unlinked?: boolean
+}
+interface IssueWorkOrderFields {
+  customIntegrationType: string | null
+  oaTaskType: string | null
+  codeOrStructureChange: string | null
+  operationsSelfHandling: string | null
+  requiredCompletionDate: string | null
+}
+export interface IssueWrite extends IssueAssociationIds<EntityId | null>, Partial<IssueWorkOrderFields> {
+  title: string
+  priorityItemId?: EntityId | null
+  importanceItemId: EntityId | null
+  urgencyItemId: EntityId | null
+  moduleItemId?: EntityId | null
+  rdProjectId: EntityId | null
+  problemHtml: string
+  reproductionSteps: string | null
+  description: string | null
+  attachmentFileIds: EntityId[]
+  problemImageFileIds: EntityId[]
+  solutionHtml?: string | null
+  solutionImageFileIds?: EntityId[]
+}
+export interface IssueCreate extends IssueWrite {
+  type: IssueType
+  priorityItemId: EntityId
+}
+export interface IssueUpdate extends Partial<IssueWrite> {
+  version: EntityVersion
+  type?: IssueType
+  confirmOaType?: boolean
+  participants?: ParticipantWrite[]
+  status?: IssueStatus
+  actualCompletionDate?: string | null
+}
+export interface Issue extends IssueAssociationIds<EntityId | null> {
+  id: EntityId
+  issueNo: string
+  title: string
+  type: IssueType
+  status: IssueStatus
+  priorityItemId: EntityId | null
+  priorityLabel: string | null
+  importanceItemId: EntityId | null
+  importanceLabel: string | null
+  urgencyItemId: EntityId | null
+  urgencyLabel: string | null
+  moduleItemId: EntityId | null
+  moduleLabel: string | null
+  rdProjectId: EntityId | null
+  rdProjectNo: string | null
+  rdProjectName: string | null
+  integrationProjectName: string | null
+  productName: string | null
+  deviceModelName: string | null
+  softwareProductName: string | null
+  proposerName: string
+  proposedOn: string
+  requiredCompletionDate: IssueWorkOrderFields['requiredCompletionDate']
+  ownerNames: string | null
+  updateTime: string
+  version: EntityVersion
+}
+export interface IssueAttachment extends PrivateFile {
+  purpose: 'ATTACHMENT' | 'PROBLEM_IMAGE' | 'SOLUTION_IMAGE'
+}
+export interface IssueTransition {
+  id: EntityId
+  actorName: string
+  action: IssueTransitionAction
+  fromStatus: IssueStatus
+  toStatus: IssueStatus
+  reason: string | null
+  verificationNote: string | null
+  createTime: string
+}
+export interface IssueDetail extends Issue, Omit<IssueWorkOrderFields, 'requiredCompletionDate'> {
+  problemHtml: string
+  solutionHtml: string | null
+  hasOaSource: boolean
+  reproductionSteps: string | null
+  description: string | null
+  assignerName: string | null
+  resolverName: string | null
+  closerName: string | null
+  assignedAt: string | null
+  resolvedOn: string | null
+  closedOn: string | null
+  actualCompletionDate: string | null
+  participants: Participant[]
+  attachments: IssueAttachment[]
+  transitions: IssueTransition[]
+}
+export interface TransitionWrite {
+  action: IssueAction
+  version: EntityVersion
+  participants?: ParticipantWrite[]
+  solutionHtml?: string
+  solutionImageFileIds?: EntityId[]
+  reason?: string
+  verificationNote?: string
+}
+
+export type IssueBatchTarget = 'CLOSED' | 'RESOLVED'
+export type IssueBatchDateMode = 'TODAY' | 'REQUIRED' | 'EXPLICIT'
+export interface IssueBatchStatusWrite {
+  items: { id: EntityId; version: EntityVersion }[]
+  targetStatus: IssueBatchTarget
+  completionDateMode: IssueBatchDateMode
+  actualCompletionDate?: string
+}
+export interface IssueBatchStatusResult {
+  changedCount: number
+  skippedCount: number
+}
+
+const base = '/issues'
+export const issueApi = {
+  list: (params: IssueQuery) => request<Page<Issue>>({ url: base, params }),
+  get: (id: EntityId) => request<IssueDetail>({ url: `${base}/${id}` }),
+  create: (data: IssueCreate) =>
+    request<IssueDetail>({ method: 'post', url: base, data }),
+  update: (id: EntityId, data: IssueUpdate) =>
+    request<IssueDetail>({ method: 'put', url: `${base}/${id}`, data }),
+  updatePriority: (id: EntityId, version: EntityVersion, priorityItemId: EntityId | null) =>
+    request<Issue>({ method: 'patch', url: `${base}/${id}/priority`, data: { priorityItemId, version } }),
+  batchStatus: (data: IssueBatchStatusWrite) =>
+    request<IssueBatchStatusResult>({ method: 'post', url: `${base}/batch-status`, data }),
+  transition: (id: EntityId, data: TransitionWrite) =>
+    request<IssueDetail>({ method: 'post', url: `${base}/${id}/transitions`, data }),
+}

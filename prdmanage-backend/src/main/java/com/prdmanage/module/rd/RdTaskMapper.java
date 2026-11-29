@@ -1,0 +1,120 @@
+package com.prdmanage.module.rd;
+
+import com.prdmanage.module.rd.RdTypes.Task;
+import com.prdmanage.module.rd.RdTypes.TaskStatus;
+import com.prdmanage.module.rd.RdTypes.TaskWrite;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class RdTaskMapper {
+    private static final String PROJECTION = """
+            SELECT t.*,p.name AS project_name,p.project_no,pack.name AS package_name,
+                   issue.issue_no AS source_issue_no,issue.title AS source_issue_title,
+                   priority.label AS priority_label,tree.archived,
+                   (SELECT GROUP_CONCAT(u.display_name ORDER BY u.id SEPARATOR '、')
+                      FROM t_rd_task_participant relation JOIN t_user u ON u.id=relation.user_id
+                     WHERE relation.task_id=t.id AND relation.role='OWNER') AS owner_names,
+                   COALESCE(t.status<>'CANCELLED' AND COALESCE(t.actual_end_date,:businessDate)>t.planned_end_date,FALSE)
+                      AS overdue
+            """;
+    private static final String FROM = """
+            FROM t_rd_task t JOIN t_rd_project p ON p.id=t.project_id JOIN project_tree tree ON tree.id=p.id
+            LEFT JOIN t_rd_task_package pack ON pack.project_id=t.project_id AND pack.id=t.package_id
+            LEFT JOIN t_issue issue ON issue.id=t.source_issue_id
+            LEFT JOIN t_dictionary_item priority ON priority.id=t.priority_item_id
+            """;
+    private static final String LOCK_PROJECTION = """
+            SELECT id,project_id,package_id,source_issue_id,priority_item_id,task_no,name,
+                   status,actual_start_date,actual_end_date,version FROM t_rd_task WHERE id=:id
+            """;
+    private final JdbcClient jdbc;
+
+    RdTaskMapper(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    Optional<Task> find(long id, LocalDate businessDate) {
+        return jdbc.sql(RdQueries.PROJECT_TREE + PROJECTION + FROM + " WHERE t.id=:id")
+                .param("id", id).param("businessDate", businessDate).query(Task.class).optional();
+    }
+
+    Optional<LockedTask> state(long id, String mode) {
+        return jdbc.sql(LOCK_PROJECTION + mode).param("id", id).query(LockedTask.class).optional();
+    }
+
+    List<Task> list(RdQueries query, String sort, long offset, int limit, LocalDate businessDate) {
+        return query.bind(jdbc, RdQueries.PROJECT_TREE + PROJECTION + FROM + query.whereSql()
+                        + " ORDER BY " + sort + " LIMIT :limit OFFSET :offset")
+                .param("businessDate", businessDate).param("limit", limit).param("offset", offset)
+                .query(Task.class).list();
+    }
+
+    int count(RdQueries query) {
+        return query.bind(jdbc, RdQueries.PROJECT_TREE + "SELECT COUNT(*) " + FROM + query.whereSql())
+                .query(Integer.class).single();
+    }
+
+    Optional<IssueReference> lockSource(long issueId) {
+        return jdbc.sql("SELECT rd_project_id FROM t_issue WHERE id=:id FOR SHARE")
+                .param("id", issueId).query(IssueReference.class).optional();
+    }
+
+    long insert(long projectId, String number, TaskWrite input, TaskLinks links, LocalDateTime now) {
+        var key = new GeneratedKeyHolder();
+        fields("""
+                INSERT INTO t_rd_task(project_id,package_id,source_issue_id,priority_item_id,task_no,name,status,
+                    planned_start_date,planned_end_date,description,create_time,update_time)
+                VALUES (:project,:package,:source,:priority,:number,:name,'NOT_STARTED',:start,:end,:description,:now,:now)
+                """, input, links, now).param("project", projectId).param("number", number).update(key, "id");
+        return key.getKey().longValue();
+    }
+
+    void update(long id, TaskWrite input, TaskLinks links, LocalDateTime now) {
+        RdChecks.updated(fields("""
+                UPDATE t_rd_task SET package_id=:package,source_issue_id=:source,priority_item_id=:priority,
+                  name=:name,planned_start_date=:start,planned_end_date=:end,description=:description,
+                  version=version+1,update_time=:now
+                WHERE id=:id AND version=:version
+                """, input, links, now).param("id", id).param("version", input.version()).update());
+    }
+
+    void transition(LockedTask task, TaskStatus status, LocalDate start, LocalDate end, String deliverable,
+                    LocalDateTime now) {
+        RdChecks.updated(jdbc.sql("""
+                UPDATE t_rd_task SET status=:status,actual_start_date=:start,actual_end_date=:end,
+                    deliverable=CASE WHEN :status='COMPLETED' THEN :deliverable ELSE deliverable END,
+                    update_time=:now,version=version+1 WHERE id=:id AND version=:version
+                """).param("id", task.id()).param("version", task.version()).param("status", status.name())
+                .param("start", start).param("end", end).param("deliverable", RdChecks.text(deliverable, "deliverable"))
+                .param("now", now).update());
+    }
+
+    private JdbcClient.StatementSpec fields(String sql, TaskWrite input, TaskLinks links, LocalDateTime now) {
+        return jdbc.sql(sql).param("name", input.name().strip()).param("package", links.packageId())
+                .param("source", links.sourceId()).param("priority", links.priorityId())
+                .param("start", input.plannedStartDate()).param("end", input.plannedEndDate())
+                .param("description", RdChecks.text(input.description(), "description")).param("now", now);
+    }
+
+    record LockedTask(long id, long projectId, Long packageId, Long sourceIssueId, Long priorityItemId,
+                      String taskNo, String name, TaskStatus status, LocalDate actualStartDate,
+                      LocalDate actualEndDate, long version) {
+    }
+
+    record IssueReference(Long rdProjectId) {
+    }
+
+    record TaskLinks(Long packageId, Long sourceId, Long priorityId) {
+        static TaskLinks read(TaskWrite input, LockedTask prior) {
+            return new TaskLinks(RdChecks.optionalId(input.packageId(), prior == null ? null : prior.packageId(), "packageId"),
+                    RdChecks.optionalId(input.sourceIssueId(), prior == null ? null : prior.sourceIssueId(), "sourceIssueId"),
+                    RdChecks.optionalId(input.priorityItemId(), prior == null ? null : prior.priorityItemId(), "priorityItemId"));
+        }
+    }
+}

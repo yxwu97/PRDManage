@@ -1,0 +1,38 @@
+{
+  "name": "prdmanage-frontend",
+  "version": "1.9.0",
+  "releaseInfo": {
+    "releasedAt": "2026-11-29T10:41:40+08:00",
+    "changes": [
+      "驾驶舱优化预警列宽，新增分人当月完成和未关闭统计，并以折线展示工单同比与多选人员逾期趋势。",
+      "硬件、软件和设备型号详情中的工单标题支持受控换行。",
+      "集成项目关联工单和各业务列表的标题及名称按列宽换行。",
+      "各页面列表的分页控件统一右下对齐。"
+    ]
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run type-check && vite build",
+    "type-check": "vue-tsc --noEmit",
+    "preview": "vite preview"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "dependencies": {
+    "axios": "1.14.0",
+    "element-plus": "2.13.6",
+    "pinia": "3.0.4",
+    "vue": "3.5.31",
+    "vue-router": "4.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.0",
+    "@vitejs/plugin-vue": "6.0.5",
+    "typescript": "5.9.3",
+    "vite": "8.0.3",
+    "vue-tsc": "3.2.6"
+  }
+}

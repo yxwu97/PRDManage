@@ -1,0 +1,26 @@
+package com.prdmanage.module.export;
+
+import java.util.Arrays;
+
+public enum ExportResource {
+    RD_PROJECTS("rd-projects"),
+    TASKS("tasks"),
+    ISSUES("issues"),
+    INTEGRATION_PROJECTS("integration-projects"),
+    PRODUCTS("products"),
+    DEVICE_MODELS("device-models");
+
+    private final String path;
+
+    ExportResource(String path) {
+        this.path = path;
+    }
+
+    public String path() {
+        return path;
+    }
+
+    static ExportResource fromPath(String path) {
+        return Arrays.stream(values()).filter(resource -> resource.path.equals(path)).findFirst().orElse(null);
+    }
+}

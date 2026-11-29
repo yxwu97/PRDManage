@@ -1,0 +1,115 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "f062dbd090afcb87e49fba3549d0727dd91b33bf09cbe9722c5dbc5bdddfe941"
+    },
+    {
+      "path": "deploy/README.md",
+      "state": "present",
+      "sha256": "0b8acfc848b371b3b1c5f87157c247f401a5466c4c4c1e4972b59ba7405bcc18"
+    },
+    {
+      "path": "deploy/publish-local.py",
+      "state": "present",
+      "sha256": "19151c8f41494d862edb39eab44267077b83db13faadc77ed3b9dff6c1e17853"
+    },
+    {
+      "path": "design/model.md",
+      "state": "present",
+      "sha256": "9e3deedc3d40871008f7905e0ac7207fa9c7279e0e604b1ea8c467d211c99bc0"
+    },
+    {
+      "path": "design/总体设计.md",
+      "state": "present",
+      "sha256": "6618316821472f1c35db70ddcdb16621f56cbc6da438e848690d264c0b86598e"
+    },
+    {
+      "path": "design/数据库设计.md",
+      "state": "present",
+      "sha256": "2b75428a4e4a8f3887764088738f81f8229fd61cdfb75481adfbaee294663540"
+    },
+    {
+      "path": "design/详细设计.md",
+      "state": "present",
+      "sha256": "485bd89254cdab556a205b16dd95b6179f25b6c00457956c04bf5844862584d6"
+    },
+    {
+      "path": "plan/plan-20261129-集成项目优化05.md",
+      "state": "present",
+      "sha256": "987151301d316d0c9188f666e559cfed5a1acdb7bfcd2ab4ff03106f990aa7e0"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/config/DatabaseMigration.java",
+      "state": "present",
+      "sha256": "b108bc0117f51d91deb61731010c0a7044a5c6a2cd7c5c004a6f4d5c348edc46"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/integration/IntegrationTypes.java",
+      "state": "present",
+      "sha256": "d63ea07d487221b1e4dd8787460b65c39a729c81f1c72602fc5b3546fb12cead"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueFilter.java",
+      "state": "present",
+      "sha256": "e922a7cd92d29c369ddcd0f10c528ab701d08e8c15cf5db41d2aab2a15c7bf26"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueObjectLinks.java",
+      "state": "present",
+      "sha256": "faaa1e9757a66324f42e93629c086806de7ae36c3f6d9225e0df6c8d70369b26"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueBatch.java",
+      "state": "present",
+      "sha256": "67796c6b4ff65608b9931a2e91426ab418c8daf88f666e2244da921b329bcb9c"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueReferences.java",
+      "state": "present",
+      "sha256": "5d71bf99d313e79006ba2d791a2b432113815876dc3790970fd155d892b89252"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueSyncApplier.java",
+      "state": "present",
+      "sha256": "8402b531f1d50de9a795373a1ee2a83d390bd782aadbec115b05bf672103029c"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V1__initialize_mvp.sql",
+      "state": "present",
+      "sha256": "96c9a4a296eae21d946aa7dcd373ac480844a132ff78de0ef620d851d3426c11"
+    },
+    {
+      "path": "prdmanage-frontend/src/composables/useListState.ts",
+      "state": "present",
+      "sha256": "a9370367659758510bd9de78418b99de4d4f1a281467488bc7b5ac2510e08f86"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/issue/IssueList.vue",
+      "state": "present",
+      "sha256": "6a3e0b848bb4f781f751117764bbf1c4b746ec1a9f79bf62286c72593ebbe5af"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/rd/presentation.ts",
+      "state": "present",
+      "sha256": "b3a80d02e97c2a6fa2cb6fbc40bae2b330323ac97ccba95d1484664cf320f8f9"
+    },
+    {
+      "path": "prompt/prompt-20261129-集成项目优化05.md",
+      "state": "present",
+      "sha256": "11e7739df25d6581314581ffa8bde15d1dd41de7f521a404d1f156163c43368a"
+    },
+    {
+      "path": "rule/UI设计规范.md",
+      "state": "present",
+      "sha256": "96418e42d758a238414ca52358e07ab54eb6c26048525a02f427d83fbba094be"
+    },
+    {
+      "path": "rule/code_rule.md",
+      "state": "present",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+    }
+  ],
+  "git": null
+}

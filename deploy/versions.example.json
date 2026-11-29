@@ -1,0 +1,11 @@
+{
+  "release": "",
+  "createdAt": "",
+  "frontend": { "artifact": "", "sha256": "" },
+  "backend": { "artifact": "", "sha256": "" },
+  "database": {
+    "mysqlVersion": "",
+    "migrations": [{ "version": "1", "script": "", "flywayChecksum": null }]
+  },
+  "backup": { "databaseSnapshot": "", "privateFilesSnapshot": "", "binlogPosition": "" }
+}

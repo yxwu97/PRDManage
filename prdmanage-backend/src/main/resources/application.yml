@@ -1,0 +1,99 @@
+server:
+  address: ${PRD_BIND_ADDRESS:127.0.0.1}
+  port: ${PRD_API_PORT:18027}
+  forward-headers-strategy: none
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: prdmanage
+  datasource:
+    url: '${PRD_JDBC_URL:jdbc:mysql://${PRD_DB_HOST:127.0.0.1}:${PRD_DB_PORT:13327}/${PRD_DB_NAME:prdmanage}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true}'
+    username: ${PRD_DB_USER:prdmanage_app}
+    password: ${PRD_DB_PASSWORD:}
+    hikari:
+      connection-timeout: 3000
+      initialization-fail-timeout: -1
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: never
+  data:
+    redis:
+      host: ${PRD_REDIS_HOST:127.0.0.1}
+      port: ${PRD_REDIS_PORT:16327}
+      database: ${PRD_REDIS_DATABASE:0}
+      password: ${PRD_REDIS_PASSWORD:}
+      connect-timeout: 2s
+      timeout: 2s
+  servlet:
+    multipart:
+      max-file-size: 52428800B
+      max-request-size: 54MB
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+
+springdoc:
+  api-docs:
+    enabled: ${PRD_OPENAPI_ENABLED:false}
+  swagger-ui:
+    enabled: ${PRD_OPENAPI_ENABLED:false}
+
+logging:
+  level:
+    # MVC debug output can include request bodies, session responses and rejected field values.
+    org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: INFO
+    org.springframework.web.servlet.mvc.method.annotation.HttpEntityMethodProcessor: INFO
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
+
+prdmanage:
+  redis-prefix: ${PRD_REDIS_PREFIX:prdmanage:}
+  cockpit:
+    issue-super-overdue-days: ${PRD_COCKPIT_ISSUE_SUPER_OVERDUE_DAYS:7}
+  files:
+    root: ${PRD_FILES_ROOT:.local/private-files}
+    upload-lease: ${PRD_FILE_UPLOAD_LEASE:PT30M}
+    temporary-retention: ${PRD_FILE_TEMPORARY_RETENTION:PT24H}
+    unbound-retention: ${PRD_FILE_UNBOUND_RETENTION:P7D}
+    purge-lease: ${PRD_FILE_PURGE_LEASE:PT5M}
+    cleanup-batch-size: ${PRD_FILE_CLEANUP_BATCH_SIZE:50}
+    cleanup-interval: ${PRD_FILE_CLEANUP_INTERVAL:PT15M}
+  oa-sync:
+    allowed-urls: ${PRD_OA_ALLOWED_URLS:http://oa.invengo.cn/TuShu/getWorkflowInfo}
+    connect-timeout: ${PRD_OA_CONNECT_TIMEOUT:10s}
+    max-response-bytes: ${PRD_OA_MAX_RESPONSE_BYTES:33554432}
+  exports:
+    max-rows: ${PRD_EXPORT_MAX_ROWS:10000}
+  auth:
+    jwt-secret: ${PRD_JWT_SECRET:}
+    session-ttl: ${PRD_SESSION_TTL:8h}
+    trust-loopback-proxy: ${PRD_TRUST_LOOPBACK_PROXY:false}
+    limit-window: ${PRD_RATE_LIMIT_WINDOW:15m}
+    login-account-limit: ${PRD_LOGIN_ACCOUNT_LIMIT:10}
+    login-ip-limit: ${PRD_LOGIN_IP_LIMIT:60}
+    password-account-limit: ${PRD_PASSWORD_ACCOUNT_LIMIT:10}

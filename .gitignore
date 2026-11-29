@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+prdmanage-backend/target/
+prdmanage-frontend/node_modules/
+prdmanage-frontend/dist/
+*.tsbuildinfo
+.local/
+release/
+
+data/
+.stackpilot/
+outputs/

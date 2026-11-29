@@ -1,0 +1,9 @@
+{
+  "dispatcher": "/root",
+  "agent": "/root/revised_review",
+  "tool": "collaboration.spawn_agent",
+  "role": "ewan-plan-reviewer",
+  "run_id": "5c85c66cdf50473bb696cc3f2bf9b1da",
+  "plan": "plan/plan-20261127-系统开发计划.md",
+  "scope": "九项正式复审，逐项复核上一次评审 F01–F09，并核查修订引入的影响。"
+}

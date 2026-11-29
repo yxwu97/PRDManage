@@ -1,0 +1,63 @@
+:root,
+[data-theme='glacier-blue'] {
+  color-scheme: light;
+  --background: #f4f7fb;
+  --surface: #fff;
+  --text: #101c2f;
+  --muted: #51627c;
+  --accent: #184ad1;
+  --on-accent: #fff;
+  --border: #dce4f0;
+  --hover: #edf3ff;
+  --success: #13764d;
+  --warning: #87550d;
+  --danger: #ac3038;
+}
+
+[data-theme='deep-space-teal'] {
+  color-scheme: dark;
+  --background: #0c121a;
+  --surface: #131d29;
+  --text: #f0f5fa;
+  --muted: #a4b6c8;
+  --accent: #6be2d5;
+  --on-accent: #0c2021;
+  --border: #2b4050;
+  --hover: #203643;
+  --success: #7ce1ae;
+  --warning: #f3c87e;
+  --danger: #ff9ca1;
+}
+
+[data-theme='silver-purple'] {
+  color-scheme: light;
+  --background: #f5f5f8;
+  --surface: #fff;
+  --text: #1c1d28;
+  --muted: #625975;
+  --accent: #5d39c6;
+  --on-accent: #fff;
+  --border: #e3dfee;
+  --hover: #f0ebfb;
+  --success: #13764d;
+  --warning: #87550d;
+  --danger: #ac3038;
+}
+
+:root {
+  font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  --sidebar-width: 210px;
+  --header-height: 56px;
+  --content-gap: 32px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+}

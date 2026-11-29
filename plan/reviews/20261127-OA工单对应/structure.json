@@ -1,0 +1,24 @@
+{
+  "plan": "/Users/software/PRDManage/plan/plan-20261127-OA工单对应.md",
+  "shape": "document",
+  "repo": "/Users/software/PRDManage",
+  "stats": {
+    "lines": 100,
+    "headings": 9,
+    "stages": 0,
+    "tasks": 0,
+    "acceptance_items": 0
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "W002",
+      "message": "计划中没有复选框任务，无法逐项跟踪执行状态"
+    },
+    {
+      "code": "W007",
+      "message": "2 处模糊授权（按需/必要时/如需要），需确认是否已界定边界",
+      "line": 66
+    }
+  ]
+}

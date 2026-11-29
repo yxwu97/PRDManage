@@ -1,0 +1,588 @@
+{
+  "status": "complete",
+  "verdict": "fail",
+  "summary": "不可开工。本轮审核计划 v1.2.0，依据需求 v1.5.0。独立复审发现 6 项高风险、3 项中风险。两套结构检查均无错误。W002 指没有复选框，第 34–40 行任务表已有执行状态列。\n\n## 上轮 9 项意见的处置\n\n| 上轮编号 | 本轮复核结果 |\n| --- | --- |\n| F01 建单取号 | 原取号冲突已解决。第 71、73、79 行改为事务外发号和事务内建单。新增客户独立提交的问题见 R04。 |\n| F02 单条重试 | 需求第 15、52 行改为调早日期后整批幂等重跑。计划第 18、51、89 行保留原批次失败记录。 |\n| F03 待维护查询 | 第 53、73、77、91 行已增加按原因筛选。处理一项误清另一项的问题见 R03。 |\n| F04 人员身份对应 | 需求第 82 行改为仅保留姓名、人员由现有分派动作确认。计划第 72、95 行已对齐。 |\n| F05 启动前复验 | 第 48、69、79、86 行已规定在新建批次前复验配置、白名单和有效优先级。 |\n| F06 活动批次止写 | 第 49、87、105 行补了运行中止写与运维步骤。排队取消和进程崩溃的收尾仍见 R02、R01。 |\n| F07 DANH 精确匹配 | 第 68、71、93 行对齐二进制唯一键、大小写和首尾空白验收。 |\n| F08 批次级错误下载 | 第 52、60、75、90 行已覆盖零失败单据、仅有批次错误时的下载。普通导出兼容性问题见 R06。 |\n| F09 日期窗口缺单 | 需求第 72 行和计划第 17、96 行统一为窗口缩窄后保留工单，不跨批标记缺单。 |\n\n本次核对文档、源码与现有测试断言，未执行项目构建、故障演练或真实 OA 查询。",
+  "findings": [
+    {
+      "id": "R01",
+      "severity": "high",
+      "check": "崩溃后的批次对账",
+      "location": "plan/plan-20261127-OA工单对应.md:74",
+      "problem": "“每处理 100 项及终态时刷写”与第 60 行要求中断后保留已提交计数冲突。重启只把批次置为失败，表中没有可重建各项成功结果的明细。",
+      "trigger": "前 37 张工单已独立提交，进程在第一次进度刷写前退出。",
+      "impact": "原批次可显示新增 0，但库内有 37 张新工单，重跑只会将它们计作无变化。",
+      "fix": "让业务提交与相应计数原子落库，或设计可准确重建分类计数的持久化检查点。页面仍可节流刷新。验收应在非 100 的边界强制结束进程，并在再次同步前核对原批次各计数。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "R"
+      ]
+    },
+    {
+      "id": "R02",
+      "severity": "high",
+      "check": "排队取消",
+      "location": "plan/plan-20261127-OA工单对应.md:49",
+      "problem": "计划以“Future.cancel(true)”取消活动任务，由工作线程在中断点进入终态。任务尚未开始运行时，取消后工作线程不会进入任务体。",
+      "trigger": "批次处于 QUEUED，管理员在工作线程接手前请求停止。",
+      "impact": "批次可能长期保持活动状态，后续点击同步会一直复用这个已取消批次。",
+      "fix": "让启动与取消在同一互斥边界决定收尾责任。排队未开始时，由取消方持久化 FAILED 并释放占位。运行中由工作线程在在途事务结束后收尾。用执行器屏障验证排队取消、重复取消及再次启动。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P"
+      ]
+    },
+    {
+      "id": "R03",
+      "severity": "high",
+      "check": "待维护原因误消标",
+      "location": "plan/plan-20261127-OA工单对应.md:55",
+      "problem": "“更新 reviewed_hash=content_hash、type_confirmed=TRUE”会让一次差异核实同时确认类型。第 78 行按钮只表示“标记差异已核实”。",
+      "trigger": "同一张工单同时有 TYPE 和 CONFLICT，经办人只核实来源差异。",
+      "impact": "未经核实的类型也从列表消失，同内容重跑会跳过更新。",
+      "fix": "按用户明确确认的原因更新对应标记。常规编辑区分类型确认与无关字段保存。验收两个原因同时存在，分别处理时仅目标原因消失。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "R"
+      ]
+    },
+    {
+      "id": "R04",
+      "severity": "high",
+      "check": "新客户与工单回滚",
+      "location": "plan/plan-20261127-OA工单对应.md:72",
+      "problem": "新客户“预取编号并独立插入”，而第 71、79、89 行约定来源写入失败时“仅序列留断号”。",
+      "trigger": "客户和单号都是首次出现。新客户独立提交后，同一项的来源映射写入失败。",
+      "impact": "工单回滚，客户档案已保留，无法满足现有回滚断言。",
+      "fix": "事务外只预取编号，在处理项短事务内复查、匹配或创建客户，写入工单和来源。以新客户配新单号制造来源写入失败，核对客户、工单和映射均无残留，断号和失败记录符合预期。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "R",
+        "S"
+      ]
+    },
+    {
+      "id": "R05",
+      "severity": "high",
+      "check": "覆盖后的数据恢复",
+      "location": "plan/plan-20261127-OA工单对应.md:105",
+      "problem": "回退要求“核对 t_issue_oa_source 上次快照修正受影响工单”，但第 68、71、73 行仅保留最新来源和上次已应用值。新值成功提交后，没有在该表保留本批写前值的约定。",
+      "trigger": "错误更新已提交，之后用户又维护了部分字段。",
+      "impact": "单靠最新来源或切回旧应用无法识别应恢复的旧值。整库覆盖会波及后续人工编辑。",
+      "fix": "复用部署手册的备份和 binlog，在独立库取出受影响字段的写前值，比对现值和后续版本后选择性修复。演练一张工单先被错误覆盖、再被人工编辑的场景。",
+      "evidence_type": "Missing Evidence",
+      "evidence_ids": [
+        "P",
+        "M",
+        "D"
+      ]
+    },
+    {
+      "id": "R06",
+      "severity": "high",
+      "check": "共享 XLSX 导出回归",
+      "location": "plan/plan-20261127-OA工单对应.md:75",
+      "problem": "“转义方法同步应用于 xlsxRow 与 csvRow”会给普通 XLSX 的公式样文本额外加单引号。已有测试第 38–39 行明确要求该单元格为 STRING 并逐字保留原值。",
+      "trigger": "按 T03 改共享写入器，再运行第 99 行要求的全套 Maven 测试。",
+      "impact": "既有普通 XLSX 的文本发生变化，现有精确回读断言会失败。",
+      "fix": "将 OA 失败文件要求的额外转义限定到 OA 写入入口。保留普通 XLSX 的文本类型与原值以及 CSV 既有逻辑，分别用 POI 回读验证。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "W",
+        "WT"
+      ]
+    },
+    {
+      "id": "R07",
+      "severity": "medium",
+      "check": "内容摘要稳定性",
+      "location": "plan/plan-20261127-OA工单对应.md:71",
+      "problem": "“content_hash 未变”决定是否跳过写库及保留核实结果，未规定同号行、JSON 字段换序时如何算出同一摘要。需求第 62 行规定行序不决定取值。",
+      "trigger": "同一组原值重拉时只有行序或 JSON 成员顺序变化。",
+      "impact": "直接按接收顺序计算会产生假更新，并可能重新显示已核实的 CONFLICT。",
+      "fix": "固定 21 字段的序列和同号行的排序，保留重复次数。验证换序后的摘要、工单版本、已核实状态均不变，实际内容变化后重新提示。",
+      "evidence_type": "Missing Evidence",
+      "evidence_ids": [
+        "P",
+        "R"
+      ]
+    },
+    {
+      "id": "R08",
+      "severity": "medium",
+      "check": "列表导出路径",
+      "location": "plan/plan-20261127-OA工单对应.md:53",
+      "problem": "“POST /api/exports”与现有控制器第 33 行及前端导出组件第 23 行使用的资源路由不符。",
+      "trigger": "按接口表联调或验证带 oaPending 条件的导出。",
+      "impact": "请求会访问未映射的入口，无法验证列表与导出使用了同一范围。",
+      "fix": "将文档路径改为 POST /api/issues/exports，以同一用户、同一筛选比较列表和导出的工单编号及数量。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "E",
+        "UI"
+      ]
+    },
+    {
+      "id": "R09",
+      "severity": "medium",
+      "check": "同步操作审计",
+      "location": "plan/plan-20261127-OA工单对应.md:74",
+      "problem": "“维护活动批次执行令牌与 Future 引用以支持 cancel”没有落实启动、停止的操作者审计。第 69 行安排配置审计，第 73 行安排工单审计。",
+      "trigger": "管理员甲启动同步，管理员乙在拉取期间停止，尚未写入工单。",
+      "impact": "配置和工单审计都无法解释谁发起和停止了这次同步，与需求第 102 行有差距。",
+      "fix": "在创建批次和接受停止请求时，在对应事务内通过 OperationAudit 记录操作者、runId 和动作。用两位管理员验证零单据批次的审计记录。",
+      "evidence_type": "Missing Evidence",
+      "evidence_ids": [
+        "P",
+        "R",
+        "AUD"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "id": "1",
+      "status": "checked",
+      "note": "T01 至 T05 的依赖明确，已有事务外预取号和事务内建单的接口约定。",
+      "evidence_ids": [
+        "P",
+        "S"
+      ]
+    },
+    {
+      "id": "2",
+      "status": "failed",
+      "note": "既有入口可定位，导出路径与代码有差异。",
+      "evidence_ids": [
+        "P",
+        "E",
+        "UI"
+      ]
+    },
+    {
+      "id": "3",
+      "status": "failed",
+      "note": "已按新版需求核对范围，按原因消标和同步操作审计仍有缺口。",
+      "evidence_ids": [
+        "P",
+        "R",
+        "AUD"
+      ]
+    },
+    {
+      "id": "4",
+      "status": "failed",
+      "note": "排队取消收尾、稳定摘要和重启后准确计数的实现条件不足。",
+      "evidence_ids": [
+        "P",
+        "R"
+      ]
+    },
+    {
+      "id": "5",
+      "status": "checked",
+      "note": "单实例、日期窗口、整批幂等恢复和人员姓名展示都有明文边界。",
+      "evidence_ids": [
+        "P",
+        "R",
+        "OA"
+      ]
+    },
+    {
+      "id": "6",
+      "status": "failed",
+      "note": "新客户故障回滚的预期与独立提交矛盾。共享 XLSX 改法破坏已有断言。",
+      "evidence_ids": [
+        "P",
+        "S",
+        "WT"
+      ]
+    },
+    {
+      "id": "7",
+      "status": "failed",
+      "note": "工作线程、数据库、页面和导出之间的计数、取消和筛选契约仍需对齐。",
+      "evidence_ids": [
+        "P",
+        "R",
+        "E",
+        "WT"
+      ]
+    },
+    {
+      "id": "8",
+      "status": "failed",
+      "note": "已安排运行中止写。回退所需的写前数据来源和选择性恢复演练仍未落实。",
+      "evidence_ids": [
+        "P",
+        "M",
+        "D"
+      ]
+    },
+    {
+      "id": "9",
+      "status": "checked",
+      "note": "项目规定范围或验收变化需要确认，本轮按已修订的需求和计划评审。",
+      "evidence_ids": [
+        "A",
+        "P",
+        "R",
+        "LAST"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "P",
+      "path": "plan/plan-20261127-OA工单对应.md",
+      "summary": "计划 v1.2.0，接口、事务、取消、刷新频率、测试和回退。",
+      "sha256": "0044f27b2e22f5a7609558207e3598904e63a155c8e89b70071733c8a5d9ea8a"
+    },
+    {
+      "id": "R",
+      "path": "prompt/prompt-20261127-OA工单对应.md",
+      "summary": "需求 v1.5.0，第 52、62、69、72、82、102、106 行涉及重跑、来源比较、人员规则、审计和维护。",
+      "sha256": "d77b190b1eea46856aa2e83b1e113b418347a43000ffb02fd9e833a024d8e5af"
+    },
+    {
+      "id": "LAST",
+      "path": "plan/reviews/20261127-OA工单对应/评审结果.json",
+      "summary": "上一轮针对 v1.0.0 的 F01–F09，作为此轮逐项复核的基线。",
+      "sha256": "049438a00a148221e15aa528e45d8a3643ab6b8595653631d332d238b6a9a81d"
+    },
+    {
+      "id": "A",
+      "path": "AGENTS.md",
+      "summary": "项目的范围、版本和验收约定。",
+      "sha256": "707d504d4b320444c83c8a00232e4a857b3b37bb19f9a75a74a410368522298e"
+    },
+    {
+      "id": "M",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueMapper.java",
+      "summary": "第 105–116 行按版本更新，工单字段与版本在写入时变化。",
+      "sha256": "15c52b2e6d466888636f349f4c0447401c037d7ea5716adc36ad91b758bd9bdf"
+    },
+    {
+      "id": "S",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/sequence/NumberSequenceService.java",
+      "summary": "第 17–21 行要求在现有业务事务外发号。",
+      "sha256": "468850a3591a2eb987ad5bf94ff322615e595f337df9e1a4b9ff10b3a2a54479"
+    },
+    {
+      "id": "OA",
+      "path": "plan/plan-20261127-OA接口联调.md",
+      "summary": "归档窗口、当天记录和空日期的既有联调结果。",
+      "sha256": "6a8d58b116e64dd38c848880080c3c966fdd826ef7a2cb53f78ccd37a1e03ce5"
+    },
+    {
+      "id": "W",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/export/ExportFileWriter.java",
+      "summary": "第 43–56 行将 XLSX 作为字符串写入，CSV 使用单独的转义逻辑。",
+      "sha256": "5b58e47620a0347446a39194cfd800bc821228fbb5e3f7afed5dd0e909bf36a5"
+    },
+    {
+      "id": "WT",
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/export/ExportFileWriterTest.java",
+      "summary": "第 32–40 行用 POI 回读，要求普通 XLSX 保持字符串类型及带前导空格的原文。",
+      "sha256": "587324283af9f63c2c27d945624688fb8904f5e19b5dc7d45ca4f0735ce16aff"
+    },
+    {
+      "id": "E",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/export/ExportController.java",
+      "summary": "第 33 行的实际接口为 /api/{resource}/exports。",
+      "sha256": "4e5f45f383d6443c7ae4bfb76b60cb4be91c8861af36776d76c31a99c7706439"
+    },
+    {
+      "id": "UI",
+      "path": "prdmanage-frontend/src/components/common/ExportDialog.vue",
+      "summary": "第 23 行使用资源名构造导出 URL。",
+      "sha256": "1ef2d4f7167ef4b614af2d37f952fa2c178ebe0a295407f5daad97531faa5fd7"
+    },
+    {
+      "id": "AUD",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/system/OperationAudit.java",
+      "summary": "第 23–31 行在调用方事务中记操作者、目标、动作和请求。",
+      "sha256": "5ba0d528c488e8272552504d540dfc193b604ce99b2576ad76649d21421de2b1"
+    },
+    {
+      "id": "D",
+      "path": "deploy/README.md",
+      "summary": "第 32–36 行给出在独立环境恢复备份、核对 binlog 与后续写入的步骤。",
+      "sha256": "315e2e742bbb356dcfd4eac34918e30907e9d0874b6ad52e6f2db81123dd0d92"
+    },
+    {
+      "id": "STRUCT",
+      "path": "plan/reviews/20261127-OA工单对应/复审-0044f27b/structure.json",
+      "sha256": "8ae64f62a84923676f48719d4b5e0490804f26251cd28b824e19504937ba2b1b",
+      "summary": "结构检查完成。W002 源于表格任务没有复选框，第 34–40 行任务表已有状态列。"
+    }
+  ],
+  "unchecked": [],
+  "schema_version": "1.0",
+  "toolkit_version": "0.1.0",
+  "run_id": "oa-plan-rereview-0044f27b",
+  "skill": "ewan-plan-review",
+  "mode": "review",
+  "review_mode": "independent",
+  "delegation": {
+    "role": "ewan-plan-reviewer",
+    "skill": "ewan-plan-review",
+    "run_id": "oa-plan-rereview-0044f27b",
+    "dispatcher_id": "/root",
+    "record_path": "plan/reviews/20261127-OA工单对应/复审-0044f27b/dispatch.json",
+    "record_sha256": "4a7931ce5b2a5d5a0fd837e0a84f955ac5e5b6ce944ce002d7bd9b205bece981"
+  },
+  "subject": {
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "state": "present",
+        "sha256": "707d504d4b320444c83c8a00232e4a857b3b37bb19f9a75a74a410368522298e"
+      },
+      {
+        "path": "deploy/README.md",
+        "state": "present",
+        "sha256": "315e2e742bbb356dcfd4eac34918e30907e9d0874b6ad52e6f2db81123dd0d92"
+      },
+      {
+        "path": "plan/plan-20261127-OA工单对应.md",
+        "state": "present",
+        "sha256": "0044f27b2e22f5a7609558207e3598904e63a155c8e89b70071733c8a5d9ea8a"
+      },
+      {
+        "path": "plan/plan-20261127-OA接口联调.md",
+        "state": "present",
+        "sha256": "6a8d58b116e64dd38c848880080c3c966fdd826ef7a2cb53f78ccd37a1e03ce5"
+      },
+      {
+        "path": "plan/reviews/20261127-OA工单对应/评审结果.json",
+        "state": "present",
+        "sha256": "049438a00a148221e15aa528e45d8a3643ab6b8595653631d332d238b6a9a81d"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/export/ExportController.java",
+        "state": "present",
+        "sha256": "4e5f45f383d6443c7ae4bfb76b60cb4be91c8861af36776d76c31a99c7706439"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/export/ExportFileWriter.java",
+        "state": "present",
+        "sha256": "5b58e47620a0347446a39194cfd800bc821228fbb5e3f7afed5dd0e909bf36a5"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueMapper.java",
+        "state": "present",
+        "sha256": "15c52b2e6d466888636f349f4c0447401c037d7ea5716adc36ad91b758bd9bdf"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/sequence/NumberSequenceService.java",
+        "state": "present",
+        "sha256": "468850a3591a2eb987ad5bf94ff322615e595f337df9e1a4b9ff10b3a2a54479"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/system/OperationAudit.java",
+        "state": "present",
+        "sha256": "5ba0d528c488e8272552504d540dfc193b604ce99b2576ad76649d21421de2b1"
+      },
+      {
+        "path": "prdmanage-backend/src/test/java/com/prdmanage/module/export/ExportFileWriterTest.java",
+        "state": "present",
+        "sha256": "587324283af9f63c2c27d945624688fb8904f5e19b5dc7d45ca4f0735ce16aff"
+      },
+      {
+        "path": "prdmanage-frontend/src/components/common/ExportDialog.vue",
+        "state": "present",
+        "sha256": "1ef2d4f7167ef4b614af2d37f952fa2c178ebe0a295407f5daad97531faa5fd7"
+      },
+      {
+        "path": "prompt/prompt-20261127-OA工单对应.md",
+        "state": "present",
+        "sha256": "d77b190b1eea46856aa2e83b1e113b418347a43000ffb02fd9e833a024d8e5af"
+      }
+    ],
+    "git": null
+  },
+  "environment": {
+    "host": "Codex desktop",
+    "model": "unavailable",
+    "runtime": "3.11.18"
+  },
+  "policy_id": "formal-review",
+  "plan": "plan/plan-20261127-OA工单对应.md",
+  "issues_found": 9,
+  "issues": [
+    {
+      "id": "R01",
+      "severity": "high",
+      "check": "崩溃后的批次对账",
+      "location": "plan/plan-20261127-OA工单对应.md:74",
+      "problem": "“每处理 100 项及终态时刷写”与第 60 行要求中断后保留已提交计数冲突。重启只把批次置为失败，表中没有可重建各项成功结果的明细。",
+      "trigger": "前 37 张工单已独立提交，进程在第一次进度刷写前退出。",
+      "impact": "原批次可显示新增 0，但库内有 37 张新工单，重跑只会将它们计作无变化。",
+      "fix": "让业务提交与相应计数原子落库，或设计可准确重建分类计数的持久化检查点。页面仍可节流刷新。验收应在非 100 的边界强制结束进程，并在再次同步前核对原批次各计数。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "R"
+      ]
+    },
+    {
+      "id": "R02",
+      "severity": "high",
+      "check": "排队取消",
+      "location": "plan/plan-20261127-OA工单对应.md:49",
+      "problem": "计划以“Future.cancel(true)”取消活动任务，由工作线程在中断点进入终态。任务尚未开始运行时，取消后工作线程不会进入任务体。",
+      "trigger": "批次处于 QUEUED，管理员在工作线程接手前请求停止。",
+      "impact": "批次可能长期保持活动状态，后续点击同步会一直复用这个已取消批次。",
+      "fix": "让启动与取消在同一互斥边界决定收尾责任。排队未开始时，由取消方持久化 FAILED 并释放占位。运行中由工作线程在在途事务结束后收尾。用执行器屏障验证排队取消、重复取消及再次启动。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "P"
+      ]
+    },
+    {
+      "id": "R03",
+      "severity": "high",
+      "check": "待维护原因误消标",
+      "location": "plan/plan-20261127-OA工单对应.md:55",
+      "problem": "“更新 reviewed_hash=content_hash、type_confirmed=TRUE”会让一次差异核实同时确认类型。第 78 行按钮只表示“标记差异已核实”。",
+      "trigger": "同一张工单同时有 TYPE 和 CONFLICT，经办人只核实来源差异。",
+      "impact": "未经核实的类型也从列表消失，同内容重跑会跳过更新。",
+      "fix": "按用户明确确认的原因更新对应标记。常规编辑区分类型确认与无关字段保存。验收两个原因同时存在，分别处理时仅目标原因消失。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "R"
+      ]
+    },
+    {
+      "id": "R04",
+      "severity": "high",
+      "check": "新客户与工单回滚",
+      "location": "plan/plan-20261127-OA工单对应.md:72",
+      "problem": "新客户“预取编号并独立插入”，而第 71、79、89 行约定来源写入失败时“仅序列留断号”。",
+      "trigger": "客户和单号都是首次出现。新客户独立提交后，同一项的来源映射写入失败。",
+      "impact": "工单回滚，客户档案已保留，无法满足现有回滚断言。",
+      "fix": "事务外只预取编号，在处理项短事务内复查、匹配或创建客户，写入工单和来源。以新客户配新单号制造来源写入失败，核对客户、工单和映射均无残留，断号和失败记录符合预期。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "R",
+        "S"
+      ]
+    },
+    {
+      "id": "R05",
+      "severity": "high",
+      "check": "覆盖后的数据恢复",
+      "location": "plan/plan-20261127-OA工单对应.md:105",
+      "problem": "回退要求“核对 t_issue_oa_source 上次快照修正受影响工单”，但第 68、71、73 行仅保留最新来源和上次已应用值。新值成功提交后，没有在该表保留本批写前值的约定。",
+      "trigger": "错误更新已提交，之后用户又维护了部分字段。",
+      "impact": "单靠最新来源或切回旧应用无法识别应恢复的旧值。整库覆盖会波及后续人工编辑。",
+      "fix": "复用部署手册的备份和 binlog，在独立库取出受影响字段的写前值，比对现值和后续版本后选择性修复。演练一张工单先被错误覆盖、再被人工编辑的场景。",
+      "evidence_type": "Missing Evidence",
+      "evidence_ids": [
+        "P",
+        "M",
+        "D"
+      ]
+    },
+    {
+      "id": "R06",
+      "severity": "high",
+      "check": "共享 XLSX 导出回归",
+      "location": "plan/plan-20261127-OA工单对应.md:75",
+      "problem": "“转义方法同步应用于 xlsxRow 与 csvRow”会给普通 XLSX 的公式样文本额外加单引号。已有测试第 38–39 行明确要求该单元格为 STRING 并逐字保留原值。",
+      "trigger": "按 T03 改共享写入器，再运行第 99 行要求的全套 Maven 测试。",
+      "impact": "既有普通 XLSX 的文本发生变化，现有精确回读断言会失败。",
+      "fix": "将 OA 失败文件要求的额外转义限定到 OA 写入入口。保留普通 XLSX 的文本类型与原值以及 CSV 既有逻辑，分别用 POI 回读验证。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "W",
+        "WT"
+      ]
+    },
+    {
+      "id": "R07",
+      "severity": "medium",
+      "check": "内容摘要稳定性",
+      "location": "plan/plan-20261127-OA工单对应.md:71",
+      "problem": "“content_hash 未变”决定是否跳过写库及保留核实结果，未规定同号行、JSON 字段换序时如何算出同一摘要。需求第 62 行规定行序不决定取值。",
+      "trigger": "同一组原值重拉时只有行序或 JSON 成员顺序变化。",
+      "impact": "直接按接收顺序计算会产生假更新，并可能重新显示已核实的 CONFLICT。",
+      "fix": "固定 21 字段的序列和同号行的排序，保留重复次数。验证换序后的摘要、工单版本、已核实状态均不变，实际内容变化后重新提示。",
+      "evidence_type": "Missing Evidence",
+      "evidence_ids": [
+        "P",
+        "R"
+      ]
+    },
+    {
+      "id": "R08",
+      "severity": "medium",
+      "check": "列表导出路径",
+      "location": "plan/plan-20261127-OA工单对应.md:53",
+      "problem": "“POST /api/exports”与现有控制器第 33 行及前端导出组件第 23 行使用的资源路由不符。",
+      "trigger": "按接口表联调或验证带 oaPending 条件的导出。",
+      "impact": "请求会访问未映射的入口，无法验证列表与导出使用了同一范围。",
+      "fix": "将文档路径改为 POST /api/issues/exports，以同一用户、同一筛选比较列表和导出的工单编号及数量。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "E",
+        "UI"
+      ]
+    },
+    {
+      "id": "R09",
+      "severity": "medium",
+      "check": "同步操作审计",
+      "location": "plan/plan-20261127-OA工单对应.md:74",
+      "problem": "“维护活动批次执行令牌与 Future 引用以支持 cancel”没有落实启动、停止的操作者审计。第 69 行安排配置审计，第 73 行安排工单审计。",
+      "trigger": "管理员甲启动同步，管理员乙在拉取期间停止，尚未写入工单。",
+      "impact": "配置和工单审计都无法解释谁发起和停止了这次同步，与需求第 102 行有差距。",
+      "fix": "在创建批次和接受停止请求时，在对应事务内通过 OperationAudit 记录操作者、runId 和动作。用两位管理员验证零单据批次的审计记录。",
+      "evidence_type": "Missing Evidence",
+      "evidence_ids": [
+        "P",
+        "R",
+        "AUD"
+      ]
+    }
+  ],
+  "severity": {
+    "critical": 0,
+    "high": 6,
+    "medium": 3,
+    "low": 0
+  },
+  "executions": [
+    {
+      "id": "STRUCTURE",
+      "acceptance_ids": [
+        "1",
+        "4"
+      ],
+      "command": [
+        "python3",
+        "/Users/ewanwu/.codex/skills/ewan-plan-review/scripts/check_plan_structure.py",
+        "/Users/software/PRDManage/plan/plan-20261127-OA工单对应.md",
+        "--repo",
+        "/Users/software/PRDManage",
+        "--json"
+      ],
+      "cwd": "/Users/software/PRDManage",
+      "started_at": "2026-11-27T22:08:49.684809+08:00",
+      "finished_at": "2026-11-27T22:08:49.704139+08:00",
+      "returncode": 0,
+      "outcome": "passed",
+      "log_evidence_id": "STRUCT",
+      "source_unchanged": true
+    }
+  ]
+}

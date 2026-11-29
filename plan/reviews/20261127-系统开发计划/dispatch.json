@@ -1,0 +1,9 @@
+{
+  "dispatcher": "/root",
+  "agent": "/root/plan_review",
+  "tool": "collaboration.spawn_agent",
+  "role": "ewan-plan-reviewer",
+  "run_id": "243954c12dc74d4a83cc873ff07d31b3",
+  "subject_plan": "plan/plan-20261127-系统开发计划.md",
+  "scope": "按九点清单对计划及其上游资料独立只读审核。"
+}

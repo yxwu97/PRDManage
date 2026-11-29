@@ -1,0 +1,19 @@
+{
+  "plan": "/Users/software/PRDManage/plan/plan-20261127-系统开发计划.md",
+  "shape": "document",
+  "repo": "/Users/software/PRDManage",
+  "stats": {
+    "lines": 268,
+    "headings": 24,
+    "stages": 0,
+    "tasks": 0,
+    "acceptance_items": 0
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "W002",
+      "message": "计划中没有复选框任务，无法逐项跟踪执行状态"
+    }
+  ]
+}

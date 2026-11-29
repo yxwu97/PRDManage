@@ -1,0 +1,529 @@
+{
+  "schema_version": "1.0",
+  "toolkit_version": "0.1.0",
+  "run_id": "prdmanage-opt04-e13060b2",
+  "skill": "ewan-plan-review",
+  "mode": "review",
+  "status": "complete",
+  "verdict": "fail",
+  "review_mode": "independent",
+  "delegation": {
+    "role": "ewan-plan-reviewer",
+    "skill": "ewan-plan-review",
+    "run_id": "prdmanage-opt04-e13060b2",
+    "dispatcher_id": "/root",
+    "record_path": "plan/reviews/20261129-需求与BUG优化4/dispatch.json",
+    "record_sha256": "ea98d23d26d73f4ca440e2379ef181bca4ed3542171734070dfdaccf97926178"
+  },
+  "subject": {
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "state": "present",
+        "sha256": "372f5425d355b50adb09fd541c86e00b4f0d1375102373d3b77622ca4b985674"
+      },
+      {
+        "path": "deploy/publish-local.py",
+        "state": "present",
+        "sha256": "19151c8f41494d862edb39eab44267077b83db13faadc77ed3b9dff6c1e17853"
+      },
+      {
+        "path": "design/总体设计.md",
+        "state": "present",
+        "sha256": "46b0296ae6b8e0c37eef04ac69da0d8c29eddd44d1272c116185c1d9d1da4708"
+      },
+      {
+        "path": "design/详细设计.md",
+        "state": "present",
+        "sha256": "36aa1a48042aac5b90eb8cc9ecba5c79eb0e9a94e340593b36dea6e267c5d686"
+      },
+      {
+        "path": "plan/plan-20261128-需求与BUG优化03.md",
+        "state": "present",
+        "sha256": "d3e48d4778e470f536eb71a179fcf78093d16b07a424fab4b3cd9d8cda526e40"
+      },
+      {
+        "path": "plan/plan-20261129-需求与BUG优化4.md",
+        "state": "present",
+        "sha256": "e13060b2029898a0be6f92a192f0f2e2ca03e7e52a5c5ddb51adee1932548fce"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/overview/CockpitService.java",
+        "state": "present",
+        "sha256": "62dc7eca250542d51f7d7c65c64de71e96e975d742996a6543323053cfd37d8f"
+      },
+      {
+        "path": "prdmanage-backend/src/test/java/com/prdmanage/module/issue/OaSyncRunIntegrationTest.java",
+        "state": "present",
+        "sha256": "aa51d4ec9b0d56a12f58e1523039c797289368eb2cffb96d9c478650cc910302"
+      },
+      {
+        "path": "prdmanage-backend/src/test/java/com/prdmanage/module/overview/IssueCockpitIntegrationTest.java",
+        "state": "present",
+        "sha256": "ab9bedba89bd489b35c72d33f2d15093c9816aa76ad524005bb0c5f9ca588467"
+      },
+      {
+        "path": "prdmanage-frontend/src/styles/workspace.css",
+        "state": "present",
+        "sha256": "cafc357dbe90321eb5119b0f8d76ebcb437f0773314faad14abab485731a01d1"
+      },
+      {
+        "path": "prdmanage-frontend/src/views/rd/ProjectMembers.vue",
+        "state": "present",
+        "sha256": "8ff538bb279973042474315484a3a948be2a8f72d4ffe444a98ef795f4dcc3dd"
+      },
+      {
+        "path": "prompt/prompt-20261129-需求与BUG优化04.md",
+        "state": "present",
+        "sha256": "252328e9daaf27da6e609727e7f0cab5467eb11b8ef22969fb206aaf50eba09b"
+      },
+      {
+        "path": "rule/UI设计规范.md",
+        "state": "present",
+        "sha256": "d8f937a42d0c8fb4793f358103ce3a29377c7dcc2bc54d0c78a476b97d8963ed"
+      },
+      {
+        "path": "rule/code_rule.md",
+        "state": "present",
+        "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+      }
+    ],
+    "git": null
+  },
+  "environment": {
+    "host": "Darwin",
+    "model": "unavailable",
+    "runtime": "Codex desktop / Python 3.11.18"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "high",
+      "check": "上游契约与前后端接口",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:74",
+      "problem": "T04 要求合并兼容旧 ownerId 和新 ownerIds，并对所选人员和未分派取并集。既有接口对 ownerId 与 unassigned=true 同传返回 422，现有集成测试第 216 行固定了该结果。计划缺少新旧请求的分流规则。",
+      "trigger": "实现将旧 ownerId 一律当作新 ownerIds 的一个元素，再对负责人和未分派取并集。",
+      "impact": "旧请求可能由 422 变为 200，导致已有回归失败。查询串格式和空集合规则若各自定义，也会造成前后端联调返工。影响 T04/T05 的接口和 T06 的接口文档。",
+      "fix": "T04/T05 接口实施前保留旧 ownerId 的互斥和错误语义，明确前端使用新 ownerIds，例如重复同名参数。写清新旧键混传、空选择、20 名上限和合法布尔字面量。保留旧 422 断言，验证新请求包含总数时返回项目范围，去掉总数时按工单 ID 计算并集。T01–T03 和独立规范工作可先推进。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "F02",
+      "severity": "medium",
+      "check": "正式账号前置条件",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:101",
+      "problem": "T07 要求正式入口登录后检查顶栏和驾驶舱。上一轮记录第 176 行显示旧初始化凭据与正式管理员不匹配，登录后复验待有效会话。计划的发布前检查没有覆盖这一已发生的条件。",
+      "trigger": "切换版本时仍没有有效且获准使用的正式管理员会话。",
+      "impact": "版本和就绪探针可用时，仍无法完成驾驶舱及顶栏的正式入口验收。当前会话状态待核实。",
+      "fix": "T07 切换前确认会话可用及正式 Web 入口。先在隔离候选包验证需要造数的场景。会话未就绪时将正式登录后验收记录为受阻，独立开发与隔离回归可继续。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E08",
+        "E09"
+      ]
+    },
+    {
+      "id": "F03",
+      "severity": "medium",
+      "check": "全列表标题换行的实施和验收范围",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:62",
+      "problem": "T02 文件清单和 V05 未列研发项目详情的项目成员表。ProjectMembers.vue 第 59–62 行姓名和部门单元格没有挂公共类，T01 的拟定样式依赖显式类名。",
+      "trigger": "按 T02 列举文件改完后，在项目成员表显示长姓名或长部门名。",
+      "impact": "名称可能继续撑宽列表，现列验收入口会漏验。",
+      "fix": "T02 补查表格入口，将项目成员的姓名和部门纳入公共换行规则。复用 V05 的长中文、无空格长串和操作列用例，已符合规则的入口只需复核。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "F04",
+      "severity": "medium",
+      "check": "隔离集成测试前置条件",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:101",
+      "problem": "T07 同一句列出两个环境开关和 Maven clean test。驾驶舱测试要求 PRD_DB_NAME=prdmanage_cockpit_it，OA 测试要求 PRD_DB_NAME=prdmanage_oa_it。",
+      "trigger": "同时启用两个开关后用一次 Maven 进程执行。",
+      "impact": "单个环境变量无法提供两个库名，至少一套测试会在夹具准备阶段失败。",
+      "fix": "复用上一轮步骤，分别设置各自库名和隔离连接，通过 -Dtest 指定对应类。分别记录执行数与跳过数，之后另跑常规测试和构建。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E05",
+        "E08",
+        "E10"
+      ]
+    },
+    {
+      "id": "F05",
+      "severity": "low",
+      "check": "配对文档命名",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:5",
+      "problem": "同日需求和计划的简要名称分别以优化04和优化4结尾。AGENTS.md 第 24 行要求配对文档使用相同简要名称。",
+      "trigger": "按相同简要名称查找配对文档或验收证据。",
+      "impact": "约定式查找不一致，显式链接仍可定位需求。",
+      "fix": "下一次修订时统一简要名称和相关引用，重新绑定审核对象摘要。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E11"
+      ]
+    },
+    {
+      "id": "F06",
+      "severity": "low",
+      "check": "计划变更控制",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:123",
+      "problem": "计划附修订记录和协作规范链接，正文未明确影响接口契约、业务口径或验收标准的变更如何确认并触发重审。",
+      "trigger": "实施期间改变旧接口兼容语义、扩大范围或调整验收标准。",
+      "impact": "执行者可能沿用与变更后范围不匹配的审核结论。",
+      "fix": "引用 AGENTS.md 第 25 行的确认规则。实质变更更新版本和修订记录后，重审受影响的任务与验收项。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E11"
+      ]
+    }
+  ],
+  "unchecked": [
+    {
+      "scope": "当前正式实例可用管理员会话",
+      "reason": "本次为只读文档和源码审核。上一轮存在正式登录后复验缺口，当前状态待 T07 发布前检查。"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E01",
+      "path": "plan/plan-20261129-需求与BUG优化4.md",
+      "sha256": "e13060b2029898a0be6f92a192f0f2e2ca03e7e52a5c5ddb51adee1932548fce",
+      "summary": "实施任务、验收矩阵、发布和回退。"
+    },
+    {
+      "id": "E02",
+      "path": "prompt/prompt-20261129-需求与BUG优化04.md",
+      "sha256": "252328e9daaf27da6e609727e7f0cab5467eb11b8ef22969fb206aaf50eba09b",
+      "summary": "四项原始优化要求，标题换行适用所有列表。"
+    },
+    {
+      "id": "E03",
+      "path": "design/详细设计.md",
+      "sha256": "36aa1a48042aac5b90eb8cc9ecba5c79eb0e9a94e340593b36dea6e267c5d686",
+      "summary": "第 384 行记录旧筛选互斥和 422 契约，第 402 行说明历史趋势口径。"
+    },
+    {
+      "id": "E04",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/overview/CockpitService.java",
+      "sha256": "62dc7eca250542d51f7d7c65c64de71e96e975d742996a6543323053cfd37d8f",
+      "summary": "第 86–104 行校验旧筛选并生成日月序列。"
+    },
+    {
+      "id": "E05",
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/overview/IssueCockpitIntegrationTest.java",
+      "sha256": "ab9bedba89bd489b35c72d33f2d15093c9816aa76ad524005bb0c5f9ca588467",
+      "summary": "第 50、75–86 行固定隔离库和端口，第 216 行断言单人和未分派混合为 422。"
+    },
+    {
+      "id": "E06",
+      "path": "prdmanage-frontend/src/views/rd/ProjectMembers.vue",
+      "sha256": "8ff538bb279973042474315484a3a948be2a8f72d4ffe444a98ef795f4dcc3dd",
+      "summary": "第 59–62 行的姓名与部门没有受控换行公共类。"
+    },
+    {
+      "id": "E07",
+      "path": "prdmanage-frontend/src/styles/workspace.css",
+      "sha256": "cafc357dbe90321eb5119b0f8d76ebcb437f0773314faad14abab485731a01d1",
+      "summary": "第 130–150 行普通表格、公共名称列和分页样式。"
+    },
+    {
+      "id": "E08",
+      "path": "plan/plan-20261128-需求与BUG优化03.md",
+      "sha256": "d3e48d4778e470f536eb71a179fcf78093d16b07a424fab4b3cd9d8cda526e40",
+      "summary": "第 156 行分别运行两套隔离回归，第 176 行记录正式登录后复验前置条件。"
+    },
+    {
+      "id": "E09",
+      "path": "deploy/publish-local.py",
+      "sha256": "19151c8f41494d862edb39eab44267077b83db13faadc77ed3b9dff6c1e17853",
+      "summary": "第 116–160 行切换、重启、版本和就绪验证及恢复逻辑。"
+    },
+    {
+      "id": "E10",
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/issue/OaSyncRunIntegrationTest.java",
+      "sha256": "aa51d4ec9b0d56a12f58e1523039c797289368eb2cffb96d9c478650cc910302",
+      "summary": "第 41 和 58–65 行隔离集成测试开关、库名和连接约束。"
+    },
+    {
+      "id": "E11",
+      "path": "AGENTS.md",
+      "sha256": "372f5425d355b50adb09fd541c86e00b4f0d1375102373d3b77622ca4b985674",
+      "summary": "第 23–27 行规定开工范围、配对文档命名、范围变更和接口保留。"
+    },
+    {
+      "id": "E12",
+      "path": "rule/code_rule.md",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2",
+      "summary": "编码规范和分层、类型、复用边界。"
+    },
+    {
+      "id": "E13",
+      "path": "rule/UI设计规范.md",
+      "sha256": "d8f937a42d0c8fb4793f358103ce3a29377c7dcc2bc54d0c78a476b97d8963ed",
+      "summary": "现行 UI 规范及 1.2.0 修订基线。"
+    },
+    {
+      "id": "E14",
+      "path": "design/总体设计.md",
+      "sha256": "46b0296ae6b8e0c37eef04ac69da0d8c29eddd44d1272c116185c1d9d1da4708",
+      "summary": "第 194–197 行发布回退规则和第 250–281 行分页、工作台与驾驶舱设计。"
+    },
+    {
+      "id": "structure",
+      "path": "plan/reviews/20261129-需求与BUG优化4/structure.json",
+      "sha256": "66ed6afd6956face52380ccafd05938234b385a11290554ac2147d4aa25c895d",
+      "summary": "文档形态，结构检查退出 0。W002、W005、W007 的人工核对见报告。"
+    }
+  ],
+  "coverage": [
+    {
+      "id": "1",
+      "status": "checked",
+      "note": "T01→T02/T05、T04→T05、T01–T06→T07 依赖成立。T06 可先写规范，接口文档采用 T04 定稿的契约。",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "2",
+      "status": "checked",
+      "note": "主要既有入口存在，三个新增文件有明确产出。配对简要名差异见 F05。",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E11",
+        "E13",
+        "E14"
+      ]
+    },
+    {
+      "id": "3",
+      "status": "failed",
+      "note": "四项需求均有实施任务。旧接口兼容边界见 F01。",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E03",
+        "E05",
+        "E11"
+      ]
+    },
+    {
+      "id": "4",
+      "status": "checked",
+      "note": "实施位置和可观察的验收结果可定位。环境前置条件见 F02、F04。",
+      "evidence_ids": [
+        "E01",
+        "E05",
+        "E08",
+        "E10"
+      ]
+    },
+    {
+      "id": "5",
+      "status": "checked",
+      "note": "已明确编码长度、十进制 ID、日期时区、原生图表和应用版本回滚约束。",
+      "evidence_ids": [
+        "E01",
+        "E11",
+        "E12",
+        "E14"
+      ]
+    },
+    {
+      "id": "6",
+      "status": "checked",
+      "note": "V01–V07 均有对应任务。全列表入口遗漏和新旧契约的端到端用例见 F03、F01。",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "7",
+      "status": "failed",
+      "note": "旧单选与新多选的 HTTP 接口需先定稿。正式登录条件在发布切换前核实。",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05",
+        "E08",
+        "E09"
+      ]
+    },
+    {
+      "id": "8",
+      "status": "checked",
+      "note": "本轮无计划迁移，当前发布指针指向 v1.8.0。发布脚本已有运行切换失败后的恢复路径。",
+      "evidence_ids": [
+        "E01",
+        "E09",
+        "E14"
+      ]
+    },
+    {
+      "id": "9",
+      "status": "checked",
+      "note": "已有版本历史，上游规范规定实质范围和验收调整先确认。计划中的重审触发见 F06。",
+      "evidence_ids": [
+        "E01",
+        "E11"
+      ]
+    }
+  ],
+  "executions": [
+    {
+      "id": "STRUCTURE",
+      "acceptance_ids": [
+        "计划结构检查"
+      ],
+      "command": [
+        "python3",
+        "/Users/ewanwu/.codex/skills/ewan-plan-review/scripts/check_plan_structure.py",
+        "/Users/software/PRDManage/plan/plan-20261129-需求与BUG优化4.md",
+        "--repo",
+        "/Users/software/PRDManage",
+        "--json"
+      ],
+      "cwd": "/Users/software/PRDManage",
+      "started_at": "2026-11-29T10:04:36.612908+08:00",
+      "finished_at": "2026-11-29T10:04:36.635263+08:00",
+      "returncode": 0,
+      "outcome": "passed",
+      "log_evidence_id": "structure",
+      "source_unchanged": true
+    }
+  ],
+  "policy_id": "formal-review",
+  "summary": "正式审核发现 1 项高风险、3 项中风险、2 项低风险。T04/T05 先定新旧请求契约，再实施和联调。T01–T03 及 T06 独立规范工作可先推进。结构检查无错误。W002 提示无复选框，执行可用 T01–T07 跟踪。W005 未识别普通任务标题，人工核对 V01–V07 已有映射。W007 第 14 行的按需显示在第 37、85 行明确为默认关闭的已离职人员复选框。本次只查文档、源码与发布指针，未运行应用、构建、集成测试或发布。环境未提供确切模型标识。",
+  "plan": "plan/plan-20261129-需求与BUG优化4.md",
+  "issues_found": 6,
+  "severity": {
+    "critical": 0,
+    "high": 1,
+    "medium": 3,
+    "low": 2
+  },
+  "issues": [
+    {
+      "id": "F01",
+      "severity": "high",
+      "check": "上游契约与前后端接口",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:74",
+      "problem": "T04 要求合并兼容旧 ownerId 和新 ownerIds，并对所选人员和未分派取并集。既有接口对 ownerId 与 unassigned=true 同传返回 422，现有集成测试第 216 行固定了该结果。计划缺少新旧请求的分流规则。",
+      "trigger": "实现将旧 ownerId 一律当作新 ownerIds 的一个元素，再对负责人和未分派取并集。",
+      "impact": "旧请求可能由 422 变为 200，导致已有回归失败。查询串格式和空集合规则若各自定义，也会造成前后端联调返工。影响 T04/T05 的接口和 T06 的接口文档。",
+      "fix": "T04/T05 接口实施前保留旧 ownerId 的互斥和错误语义，明确前端使用新 ownerIds，例如重复同名参数。写清新旧键混传、空选择、20 名上限和合法布尔字面量。保留旧 422 断言，验证新请求包含总数时返回项目范围，去掉总数时按工单 ID 计算并集。T01–T03 和独立规范工作可先推进。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "F02",
+      "severity": "medium",
+      "check": "正式账号前置条件",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:101",
+      "problem": "T07 要求正式入口登录后检查顶栏和驾驶舱。上一轮记录第 176 行显示旧初始化凭据与正式管理员不匹配，登录后复验待有效会话。计划的发布前检查没有覆盖这一已发生的条件。",
+      "trigger": "切换版本时仍没有有效且获准使用的正式管理员会话。",
+      "impact": "版本和就绪探针可用时，仍无法完成驾驶舱及顶栏的正式入口验收。当前会话状态待核实。",
+      "fix": "T07 切换前确认会话可用及正式 Web 入口。先在隔离候选包验证需要造数的场景。会话未就绪时将正式登录后验收记录为受阻，独立开发与隔离回归可继续。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E08",
+        "E09"
+      ]
+    },
+    {
+      "id": "F03",
+      "severity": "medium",
+      "check": "全列表标题换行的实施和验收范围",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:62",
+      "problem": "T02 文件清单和 V05 未列研发项目详情的项目成员表。ProjectMembers.vue 第 59–62 行姓名和部门单元格没有挂公共类，T01 的拟定样式依赖显式类名。",
+      "trigger": "按 T02 列举文件改完后，在项目成员表显示长姓名或长部门名。",
+      "impact": "名称可能继续撑宽列表，现列验收入口会漏验。",
+      "fix": "T02 补查表格入口，将项目成员的姓名和部门纳入公共换行规则。复用 V05 的长中文、无空格长串和操作列用例，已符合规则的入口只需复核。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "F04",
+      "severity": "medium",
+      "check": "隔离集成测试前置条件",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:101",
+      "problem": "T07 同一句列出两个环境开关和 Maven clean test。驾驶舱测试要求 PRD_DB_NAME=prdmanage_cockpit_it，OA 测试要求 PRD_DB_NAME=prdmanage_oa_it。",
+      "trigger": "同时启用两个开关后用一次 Maven 进程执行。",
+      "impact": "单个环境变量无法提供两个库名，至少一套测试会在夹具准备阶段失败。",
+      "fix": "复用上一轮步骤，分别设置各自库名和隔离连接，通过 -Dtest 指定对应类。分别记录执行数与跳过数，之后另跑常规测试和构建。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E05",
+        "E08",
+        "E10"
+      ]
+    },
+    {
+      "id": "F05",
+      "severity": "low",
+      "check": "配对文档命名",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:5",
+      "problem": "同日需求和计划的简要名称分别以优化04和优化4结尾。AGENTS.md 第 24 行要求配对文档使用相同简要名称。",
+      "trigger": "按相同简要名称查找配对文档或验收证据。",
+      "impact": "约定式查找不一致，显式链接仍可定位需求。",
+      "fix": "下一次修订时统一简要名称和相关引用，重新绑定审核对象摘要。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E02",
+        "E11"
+      ]
+    },
+    {
+      "id": "F06",
+      "severity": "low",
+      "check": "计划变更控制",
+      "location": "plan/plan-20261129-需求与BUG优化4.md:123",
+      "problem": "计划附修订记录和协作规范链接，正文未明确影响接口契约、业务口径或验收标准的变更如何确认并触发重审。",
+      "trigger": "实施期间改变旧接口兼容语义、扩大范围或调整验收标准。",
+      "impact": "执行者可能沿用与变更后范围不匹配的审核结论。",
+      "fix": "引用 AGENTS.md 第 25 行的确认规则。实质变更更新版本和修订记录后，重审受影响的任务与验收项。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E11"
+      ]
+    }
+  ]
+}

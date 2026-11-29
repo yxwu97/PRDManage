@@ -1,0 +1,129 @@
+import { request } from '../utils/http'
+import type { EntityId, EntityVersion } from '../utils/decimalString'
+
+export type EnabledStatus = 'ACTIVE' | 'DISABLED'
+export type AccountStatus = EnabledStatus
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  pageNum: number
+  pageSize: number
+}
+
+export interface ListParams {
+  q?: string
+  status?: string
+  departmentId?: EntityId
+  pageNum?: number
+  pageSize?: number
+}
+
+interface Versioned {
+  id: EntityId
+  version: EntityVersion
+  createTime: string
+  updateTime: string
+}
+
+export interface DepartmentWrite {
+  parentId: EntityId | null
+  deptNo: string
+  name: string
+  leaderId: EntityId | null
+  status: EnabledStatus
+  description: string
+  sortOrder: number
+  version?: EntityVersion
+}
+export interface Department extends Versioned, Omit<DepartmentWrite, 'version' | 'description'> {
+  description: string | null
+}
+export interface DepartmentNode extends Omit<Department, 'createTime' | 'updateTime'> {
+  children: DepartmentNode[]
+}
+
+export interface UserWrite {
+  displayName: string
+  departmentId: EntityId
+  jobTitle: string
+  phone: string
+  email: string
+  systemAdmin: boolean
+  version?: EntityVersion
+}
+export interface UserCreate extends Omit<UserWrite, 'version'> {
+  initialPassword: string
+}
+export interface User extends Versioned, Omit<UserWrite, 'version' | 'jobTitle' | 'phone' | 'email'> {
+  userNo: string
+  departmentName: string
+  jobTitle: string | null
+  phone: string | null
+  email: string | null
+  status: AccountStatus
+  passwordSet: boolean
+}
+export interface UserOption {
+  userId: EntityId
+  displayName: string
+  userNo: string
+  departmentName: string
+}
+export interface DictionaryWrite {
+  dictCode: string
+  name: string
+  status: EnabledStatus
+  description: string
+  version?: EntityVersion
+}
+export interface Dictionary extends Versioned, Omit<DictionaryWrite, 'version' | 'description'> {
+  description: string | null
+}
+
+export interface ItemWrite {
+  itemCode: string
+  label: string
+  status: EnabledStatus
+  sortOrder: number
+  version?: EntityVersion
+}
+export interface DictionaryItem extends Versioned, Omit<ItemWrite, 'version'> {
+  dictionaryId: EntityId
+}
+
+function resource<T, W, C = W>(url: string) {
+  return {
+    list: (params: ListParams) => request<Page<T>>({ method: 'get', url, params }),
+    get: (id: EntityId) => request<T>({ method: 'get', url: `${url}/${id}` }),
+    create: (data: C) => request<T>({ method: 'post', url, data }),
+    update: (id: EntityId, data: W) => request<T>({ method: 'put', url: `${url}/${id}`, data }),
+  }
+}
+
+export const departmentApi = {
+  ...resource<Department, DepartmentWrite>('/departments'),
+  tree: () => request<DepartmentNode[]>({ method: 'get', url: '/departments/tree' }),
+  move: (id: EntityId, parentId: EntityId | null, version: EntityVersion) =>
+    request<Department>({ method: 'put', url: `/departments/${id}/parent`, data: { parentId, version } }),
+}
+
+export const userApi = {
+  ...resource<User, UserWrite, UserCreate>('/users'),
+  options: (q: string, includeInactive = false) => request<Page<UserOption & { status: AccountStatus }>>({
+    method: 'get', url: '/users/options', params: { q, pageSize: 20, includeInactive: includeInactive || undefined },
+  }),
+  disable: (id: EntityId, version: EntityVersion) =>
+    request<User>({ method: 'post', url: `/users/${id}/disable`, data: { version } }),
+  enable: (id: EntityId, version: EntityVersion) =>
+    request<User>({ method: 'post', url: `/users/${id}/enable`, data: { version } }),
+  reset: (id: EntityId, version: EntityVersion, newPassword: string) =>
+    request<User>({ method: 'post', url: `/users/${id}/password-reset`, data: { version, newPassword } }),
+}
+
+export const dictionaryApi = {
+  ...resource<Dictionary, DictionaryWrite>('/dictionaries'),
+  items: (id: EntityId) => resource<DictionaryItem, ItemWrite>(`/dictionaries/${id}/items`),
+  options: (dictCode: string) =>
+    request<DictionaryItem[]>({ method: 'get', url: '/dictionaries/options', params: { dictCode } }),
+}

@@ -1,0 +1,34 @@
+package com.prdmanage.module.auth;
+
+import com.prdmanage.common.CurrentUser;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+
+public final class AuthDtos {
+
+    private AuthDtos() {
+    }
+
+    public record Login(@NotBlank @Size(max = 64) String userNo, @NotBlank @Size(max = 72) String password) {
+        @Override
+        public String toString() {
+            return "Login";
+        }
+    }
+
+    public record ChangePassword(@NotBlank @Size(max = 72) String currentPassword,
+                                 @NotBlank @Size(min = 8, max = 72) String newPassword) {
+        @Override
+        public String toString() {
+            return "ChangePassword";
+        }
+    }
+
+    public record Session(String accessToken, Instant expiresAt, CurrentUser user) {
+        @Override
+        public String toString() {
+            return "Session";
+        }
+    }
+}

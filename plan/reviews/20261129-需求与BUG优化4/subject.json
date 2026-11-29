@@ -1,0 +1,75 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "372f5425d355b50adb09fd541c86e00b4f0d1375102373d3b77622ca4b985674"
+    },
+    {
+      "path": "deploy/publish-local.py",
+      "state": "present",
+      "sha256": "19151c8f41494d862edb39eab44267077b83db13faadc77ed3b9dff6c1e17853"
+    },
+    {
+      "path": "design/总体设计.md",
+      "state": "present",
+      "sha256": "46b0296ae6b8e0c37eef04ac69da0d8c29eddd44d1272c116185c1d9d1da4708"
+    },
+    {
+      "path": "design/详细设计.md",
+      "state": "present",
+      "sha256": "36aa1a48042aac5b90eb8cc9ecba5c79eb0e9a94e340593b36dea6e267c5d686"
+    },
+    {
+      "path": "plan/plan-20261128-需求与BUG优化03.md",
+      "state": "present",
+      "sha256": "d3e48d4778e470f536eb71a179fcf78093d16b07a424fab4b3cd9d8cda526e40"
+    },
+    {
+      "path": "plan/plan-20261129-需求与BUG优化4.md",
+      "state": "present",
+      "sha256": "e13060b2029898a0be6f92a192f0f2e2ca03e7e52a5c5ddb51adee1932548fce"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/overview/CockpitService.java",
+      "state": "present",
+      "sha256": "62dc7eca250542d51f7d7c65c64de71e96e975d742996a6543323053cfd37d8f"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/issue/OaSyncRunIntegrationTest.java",
+      "state": "present",
+      "sha256": "aa51d4ec9b0d56a12f58e1523039c797289368eb2cffb96d9c478650cc910302"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/overview/IssueCockpitIntegrationTest.java",
+      "state": "present",
+      "sha256": "ab9bedba89bd489b35c72d33f2d15093c9816aa76ad524005bb0c5f9ca588467"
+    },
+    {
+      "path": "prdmanage-frontend/src/styles/workspace.css",
+      "state": "present",
+      "sha256": "cafc357dbe90321eb5119b0f8d76ebcb437f0773314faad14abab485731a01d1"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/rd/ProjectMembers.vue",
+      "state": "present",
+      "sha256": "8ff538bb279973042474315484a3a948be2a8f72d4ffe444a98ef795f4dcc3dd"
+    },
+    {
+      "path": "prompt/prompt-20261129-需求与BUG优化04.md",
+      "state": "present",
+      "sha256": "252328e9daaf27da6e609727e7f0cab5467eb11b8ef22969fb206aaf50eba09b"
+    },
+    {
+      "path": "rule/UI设计规范.md",
+      "state": "present",
+      "sha256": "d8f937a42d0c8fb4793f358103ce3a29377c7dcc2bc54d0c78a476b97d8963ed"
+    },
+    {
+      "path": "rule/code_rule.md",
+      "state": "present",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+    }
+  ],
+  "git": null
+}

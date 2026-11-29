@@ -1,0 +1,658 @@
+{
+  "schema_version": "1.0",
+  "toolkit_version": "0.1.0",
+  "run_id": "f584494923d046f99a8db5c906112ad7",
+  "skill": "ewan-architecture-design",
+  "mode": "design",
+  "status": "complete",
+  "verdict": "pass",
+  "review_mode": "self",
+  "delegation": null,
+  "subject": {
+    "files": [
+      {
+        "path": "design/database-objects.html",
+        "state": "present",
+        "sha256": "b89d6e0e63c763eb995e8040cbf847279b76bff97c18d4c77b41e6d0a732535b"
+      },
+      {
+        "path": "design/future.md",
+        "state": "present",
+        "sha256": "c2b9559c73c12fef4bc72d2ed80efeb82f44103030016f74de06f43fd636540b"
+      },
+      {
+        "path": "design/model.md",
+        "state": "present",
+        "sha256": "0410a9c681ee23911572159535d9f24e5ce751d3a7f4fc7c90bf55369e20e5f9"
+      },
+      {
+        "path": "design/pencil-ui-design.pen",
+        "state": "present",
+        "sha256": "42e89b97928ced531a87783f5fc699d9a65c875980e9877e81bc3e0abc636711"
+      },
+      {
+        "path": "design/总体设计.md",
+        "state": "present",
+        "sha256": "594174adebf23f83f9afb143da3766cd745622066d204e5defb958df09aefbc0"
+      },
+      {
+        "path": "design/数据库设计.md",
+        "state": "present",
+        "sha256": "a771e52c61698ebd231ec2f45e3f3f169d9725b03d409de1a2fee0fbfe4bcbc4"
+      },
+      {
+        "path": "design/详细设计.md",
+        "state": "present",
+        "sha256": "f20ea566a8300db5a2a199003f85363acd28a01fd4492b28db38073bb38da2f0"
+      },
+      {
+        "path": "prompt/prompt-20261126-总体设计.md",
+        "state": "present",
+        "sha256": "ffa0ceef6947f255b4aa5347c2aeff357f52e5033683f42e3319d7163cc9a8d5"
+      }
+    ],
+    "git": null
+  },
+  "environment": {
+    "host": "Codex desktop / macOS",
+    "model": "unavailable",
+    "runtime": "Python 3.11.18"
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "medium",
+      "check": "R02",
+      "location": "design/model.md:78",
+      "problem": "任务包需要按同项目约束任务，但字段清单缺少项目 ID。",
+      "trigger": "给任务绑定任务包。",
+      "impact": "缺少稳定依据判断两个对象是否属于同一个研发项目。",
+      "fix": "§3.1 增加项目归属和组合外键。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F02",
+      "severity": "medium",
+      "check": "R01",
+      "location": "design/model.md:46",
+      "problem": "已有设备质保需从验收日期计算，集成项目缺少该字段。",
+      "trigger": "集成项目验收并计算各台设备质保。",
+      "impact": "缺少可靠起算时间。",
+      "fix": "§3.3 增加验收日和逐台质保规则输入。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F03",
+      "severity": "medium",
+      "check": "R03",
+      "location": "design/model.md:146",
+      "problem": "描述要求设备关联具体软件版本，关系字段仅指向软件产品。",
+      "trigger": "同一设备只适配软件产品的某些版本。",
+      "impact": "无法记录或查询具体适配版本。",
+      "fix": "§3.3 使用设备型号和软件版本的关系。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F04",
+      "severity": "medium",
+      "check": "R04",
+      "location": "design/model.md:163",
+      "problem": "模型描述支持多级部门，字段清单缺少父级部门。",
+      "trigger": "维护部门上下级或移动部门。",
+      "impact": "无法保存部门层级。",
+      "fix": "§3.4 增加父级字段和防环校验。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F05",
+      "severity": "medium",
+      "check": "R05",
+      "location": "design/model.md:200",
+      "problem": "需求与 Bug 共用实体，字段清单缺少类型。",
+      "trigger": "创建工单后筛选需求或 Bug。",
+      "impact": "无法持久化两类工单的区分。",
+      "fix": "§3.2 增加必填类型并按类型筛选。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F06",
+      "severity": "medium",
+      "check": "R01",
+      "location": "design/future.md:20",
+      "problem": "集成项目要求显示项目任务，Pencil 提供新建交付任务，原任务模型仅支持研发项目归属。",
+      "trigger": "在集成项目任务页签新建交付任务。",
+      "impact": "现有研发任务的必填项目外键无法表示集成项目归属。",
+      "fix": "§3.3、§5、ADR-06 给出独立集成交付任务、项目接口及同 ID 隔离验收。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "F07",
+      "severity": "medium",
+      "check": "R05",
+      "location": "design/future.md:43",
+      "problem": "产品详情要列出关联工单，Pencil 工单表单提供关联产品，原设计未定义硬件产品外键。",
+      "trigger": "从工单显式关联硬件产品后进入该产品详情。",
+      "impact": "缺少按产品关联查询该工单的稳定条件。",
+      "fix": "§3.2 定义可空硬件产品外键，§5 提供按产品查询，§8 补充验收。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "F08",
+      "severity": "medium",
+      "check": "R05",
+      "location": "design/pencil-ui-design.pen:12227",
+      "problem": "Pencil 工单示例状态包含待验证等名称，原领域流程未定义该节点。",
+      "trigger": "按原型工单示例直接实现页面状态和编辑提交。",
+      "impact": "可能产生与状态流转、通知和审计不一致的工单。",
+      "fix": "§3.2、§9.1 明确按已有状态与专用动作接口实现，将独立验证节点留待业务确认。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E05"
+      ]
+    },
+    {
+      "id": "F09",
+      "severity": "medium",
+      "check": "R12",
+      "location": "design/pencil-ui-design.pen:166426",
+      "problem": "预警需要显示和筛选研发项目负责人，原数据库设计仅定义项目成员和自由文本职责。",
+      "trigger": "在驾驶舱按负责人筛选研发项目预警。",
+      "impact": "项目成员职责文本无法稳定定位单一负责人。",
+      "fix": "补可空账号外键 manager_id，提供项目维护入口，并用账号 ID 筛选。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ]
+    },
+    {
+      "id": "F10",
+      "severity": "medium",
+      "check": "R12",
+      "location": "design/pencil-ui-design.pen:164774",
+      "problem": "管理概览按产品模块统计活跃 Bug，原数据库设计只有产品与型号等关联。",
+      "trigger": "从产品模块图表下钻到对应的 Bug 清单。",
+      "impact": "缺少稳定分类键，图表计数无法与清单对账。",
+      "fix": "Bug 复用系统字典，增加可空模块项及相同口径的工单筛选，空值归入未归类。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ]
+    }
+  ],
+  "unchecked": [],
+  "evidence": [
+    {
+      "id": "E01",
+      "path": "design/model.md",
+      "sha256": "0410a9c681ee23911572159535d9f24e5ce751d3a7f4fc7c90bf55369e20e5f9",
+      "summary": "对象模型，包含原业务实体及本次同步新增的负责人和 Bug 产品模块。"
+    },
+    {
+      "id": "E02",
+      "path": "prompt/prompt-20261126-总体设计.md",
+      "sha256": "ffa0ceef6947f255b4aa5347c2aeff357f52e5033683f42e3319d7163cc9a8d5",
+      "summary": "需求列表、用户已确认边界与总体设计假设。"
+    },
+    {
+      "id": "E03",
+      "path": "design/总体设计.md",
+      "sha256": "594174adebf23f83f9afb143da3766cd745622066d204e5defb958df09aefbc0",
+      "summary": "总体设计正文，含分期范围、PMSSystem 源码参考、协作和概览查询。"
+    },
+    {
+      "id": "E04",
+      "path": "design/future.md",
+      "sha256": "c2b9559c73c12fef4bc72d2ed80efeb82f44103030016f74de06f43fd636540b",
+      "summary": "五类功能模块的清单及详情要求，文档和评论覆盖六类业务对象。"
+    },
+    {
+      "id": "E05",
+      "path": "design/pencil-ui-design.pen",
+      "sha256": "42e89b97928ced531a87783f5fc699d9a65c875980e9877e81bc3e0abc636711",
+      "summary": "Pencil 原型 JSON 含 83 个顶层节点。新增 CaJAo、Nzmaq、X9miU、B7tCyi 四个画板，已读取原型文字和导航元数据。"
+    },
+    {
+      "id": "E06",
+      "path": "design/详细设计.md",
+      "summary": "个人工作台、管理驾驶舱接口、查询授权、统计和下钻口径。",
+      "sha256": "f20ea566a8300db5a2a199003f85363acd28a01fd4492b28db38073bb38da2f0"
+    },
+    {
+      "id": "E07",
+      "path": "design/数据库设计.md",
+      "summary": "数据来源、可空字段与权限复用、索引候选和兼容迁移。",
+      "sha256": "a771e52c61698ebd231ec2f45e3f3f169d9725b03d409de1a2fee0fbfe4bcbc4"
+    },
+    {
+      "id": "E08",
+      "path": "design/database-objects.html",
+      "summary": "对象图 JSON 定义，已核对新增列及两条外键关系。",
+      "sha256": "b89d6e0e63c763eb995e8040cbf847279b76bff97c18d4c77b41e6d0a732535b"
+    }
+  ],
+  "coverage": [
+    {
+      "id": "R01",
+      "status": "checked",
+      "note": "§3.3、§5、§8、§9 覆盖集成项目、联系人、逐台设备、验收质保及独立归属的交付任务。",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "R02",
+      "status": "checked",
+      "note": "§3.1、§5、§8、§9 保留项目树、项目成员、任务包、独立任务与附件，并映射研发项目清单、抽屉和页签。",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "R03",
+      "status": "checked",
+      "note": "§3.3、§5、§8、§9 覆盖产品和设备清单，型号与逐台实例区分、软件版本与配套关系。",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "R04",
+      "status": "checked",
+      "note": "§3.4、§6、§9.2 映射系统管理页面，覆盖角色从用户与部门合并、菜单和操作授权及后续数据权限。",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E05"
+      ]
+    },
+    {
+      "id": "R05",
+      "status": "checked",
+      "note": "§3.2、§3.5、§5、§8、§9 覆盖工单状态机、原型字段口径、富文本文件及后续产品/设备关联。",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "R06",
+      "status": "checked",
+      "note": "§4、§5、§8 覆盖评论对象、层级、分页、删除占位和锚点。",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "R07",
+      "status": "checked",
+      "note": "§4、§5、§8 覆盖正文提及、候选检索、同事务通知、重试去重和跳转。",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "R08",
+      "status": "checked",
+      "note": "§9 定义五类清单、筛选、抽屉、详情和页签，以及分页、导出和三套外观的验收。",
+      "evidence_ids": [
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "R09",
+      "status": "checked",
+      "note": "§10.1 定义文档中心的六类归属、版本、预览下载、失败重试和 §8 验收。",
+      "evidence_ids": [
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "R10",
+      "status": "checked",
+      "note": "§10.2 定义评论中心覆盖六类对象，复用 §4 线程和提及，补充附件和 §8 验收。",
+      "evidence_ids": [
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "R11",
+      "status": "checked",
+      "note": "总体 §11、详细 §12.2、数据库 §8.1 覆盖三职责、去重、项目与工单来源、临期和原业务入口。",
+      "evidence_ids": [
+        "E02",
+        "E03",
+        "E05",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "R12",
+      "status": "checked",
+      "note": "总体 §11、详细 §12.3、数据库 §8.1 覆盖授权、核心指标、两张图、三类预警、分期和下钻。字段与对象图已对照。",
+      "evidence_ids": [
+        "E02",
+        "E03",
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ]
+    },
+    {
+      "id": "C01",
+      "status": "checked",
+      "note": "首期业务可见规则沿用 §3.4，驾驶舱独立使用系统管理员能力；后续接入有效角色和对应业务可见查询范围。",
+      "evidence_ids": [
+        "E02",
+        "E03",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "C02",
+      "status": "checked",
+      "note": "§2 将 PMSSystem 依赖版本、组件及接口对照到新系统并记录源码链接。",
+      "evidence_ids": [
+        "E02",
+        "E03"
+      ]
+    },
+    {
+      "id": "D1",
+      "status": "checked",
+      "note": "§1、§2、§9 至 §11 绑定新原型及既有来源，区分已确认边界、分期假设和待定参数。",
+      "evidence_ids": [
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06"
+      ]
+    },
+    {
+      "id": "D2",
+      "status": "checked",
+      "note": "§1、§2、§7、§10、§11 定义分期及复用边界，ADR-08 记录实时聚合与快照的取舍。",
+      "evidence_ids": [
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "D3",
+      "status": "checked",
+      "note": "总体 §3 至 §5、§9 至 §11 和详细 §12 定义业务关系、参数、统计及异常边界。",
+      "evidence_ids": [
+        "E03",
+        "E05",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "D4",
+      "status": "checked",
+      "note": "总体 §6、数据库 §9 定义空库和增量迁移、角色授权接入及回退。",
+      "evidence_ids": [
+        "E03",
+        "E07"
+      ]
+    },
+    {
+      "id": "D5",
+      "status": "checked",
+      "note": "总体 §8、详细 §10、数据库 §10 增加两个概览页面的端到端验收、边界样例及索引实测任务。",
+      "evidence_ids": [
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07"
+      ]
+    },
+    {
+      "id": "D6",
+      "status": "checked",
+      "note": "§7 的 ADR-08 记录实时聚合、首期授权、替代方案、实测任务与复议条件。",
+      "evidence_ids": [
+        "E03",
+        "E06",
+        "E07"
+      ]
+    }
+  ],
+  "executions": [],
+  "policy_id": "design",
+  "summary": "总体设计吸收个人工作台和管理驾驶舱四个 Pencil 画板。同步详细设计、数据库定义、对象模型与关系图，补齐 R11、R12 的职责、指标、权限及下钻规则。已静态核对接口、字段关系和原型日期样例。迁移及运行验证进入实施阶段。模型部署标识不可用。",
+  "plan": null,
+  "issues_found": 10,
+  "severity": {
+    "critical": 0,
+    "high": 0,
+    "medium": 10,
+    "low": 0
+  },
+  "issues": [
+    {
+      "id": "F01",
+      "severity": "medium",
+      "check": "R02",
+      "location": "design/model.md:78",
+      "problem": "任务包需要按同项目约束任务，但字段清单缺少项目 ID。",
+      "trigger": "给任务绑定任务包。",
+      "impact": "缺少稳定依据判断两个对象是否属于同一个研发项目。",
+      "fix": "§3.1 增加项目归属和组合外键。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F02",
+      "severity": "medium",
+      "check": "R01",
+      "location": "design/model.md:46",
+      "problem": "已有设备质保需从验收日期计算，集成项目缺少该字段。",
+      "trigger": "集成项目验收并计算各台设备质保。",
+      "impact": "缺少可靠起算时间。",
+      "fix": "§3.3 增加验收日和逐台质保规则输入。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F03",
+      "severity": "medium",
+      "check": "R03",
+      "location": "design/model.md:146",
+      "problem": "描述要求设备关联具体软件版本，关系字段仅指向软件产品。",
+      "trigger": "同一设备只适配软件产品的某些版本。",
+      "impact": "无法记录或查询具体适配版本。",
+      "fix": "§3.3 使用设备型号和软件版本的关系。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F04",
+      "severity": "medium",
+      "check": "R04",
+      "location": "design/model.md:163",
+      "problem": "模型描述支持多级部门，字段清单缺少父级部门。",
+      "trigger": "维护部门上下级或移动部门。",
+      "impact": "无法保存部门层级。",
+      "fix": "§3.4 增加父级字段和防环校验。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F05",
+      "severity": "medium",
+      "check": "R05",
+      "location": "design/model.md:200",
+      "problem": "需求与 Bug 共用实体，字段清单缺少类型。",
+      "trigger": "创建工单后筛选需求或 Bug。",
+      "impact": "无法持久化两类工单的区分。",
+      "fix": "§3.2 增加必填类型并按类型筛选。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03"
+      ]
+    },
+    {
+      "id": "F06",
+      "severity": "medium",
+      "check": "R01",
+      "location": "design/future.md:20",
+      "problem": "集成项目要求显示项目任务，Pencil 提供新建交付任务，原任务模型仅支持研发项目归属。",
+      "trigger": "在集成项目任务页签新建交付任务。",
+      "impact": "现有研发任务的必填项目外键无法表示集成项目归属。",
+      "fix": "§3.3、§5、ADR-06 给出独立集成交付任务、项目接口及同 ID 隔离验收。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "F07",
+      "severity": "medium",
+      "check": "R05",
+      "location": "design/future.md:43",
+      "problem": "产品详情要列出关联工单，Pencil 工单表单提供关联产品，原设计未定义硬件产品外键。",
+      "trigger": "从工单显式关联硬件产品后进入该产品详情。",
+      "impact": "缺少按产品关联查询该工单的稳定条件。",
+      "fix": "§3.2 定义可空硬件产品外键，§5 提供按产品查询，§8 补充验收。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    {
+      "id": "F08",
+      "severity": "medium",
+      "check": "R05",
+      "location": "design/pencil-ui-design.pen:12227",
+      "problem": "Pencil 工单示例状态包含待验证等名称，原领域流程未定义该节点。",
+      "trigger": "按原型工单示例直接实现页面状态和编辑提交。",
+      "impact": "可能产生与状态流转、通知和审计不一致的工单。",
+      "fix": "§3.2、§9.1 明确按已有状态与专用动作接口实现，将独立验证节点留待业务确认。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "E01",
+        "E03",
+        "E05"
+      ]
+    },
+    {
+      "id": "F09",
+      "severity": "medium",
+      "check": "R12",
+      "location": "design/pencil-ui-design.pen:166426",
+      "problem": "预警需要显示和筛选研发项目负责人，原数据库设计仅定义项目成员和自由文本职责。",
+      "trigger": "在驾驶舱按负责人筛选研发项目预警。",
+      "impact": "项目成员职责文本无法稳定定位单一负责人。",
+      "fix": "补可空账号外键 manager_id，提供项目维护入口，并用账号 ID 筛选。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ]
+    },
+    {
+      "id": "F10",
+      "severity": "medium",
+      "check": "R12",
+      "location": "design/pencil-ui-design.pen:164774",
+      "problem": "管理概览按产品模块统计活跃 Bug，原数据库设计只有产品与型号等关联。",
+      "trigger": "从产品模块图表下钻到对应的 Bug 清单。",
+      "impact": "缺少稳定分类键，图表计数无法与清单对账。",
+      "fix": "Bug 复用系统字典，增加可空模块项及相同口径的工单筛选，空值归入未归类。",
+      "evidence_type": "Source Supported",
+      "evidence_ids": [
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ]
+    }
+  ]
+}

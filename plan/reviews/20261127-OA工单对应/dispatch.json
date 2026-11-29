@@ -1,0 +1,9 @@
+{
+  "dispatcher": "/root",
+  "agent": "/root/review",
+  "tool": "collaboration.spawn_agent",
+  "role": "ewan-plan-reviewer",
+  "run_id": "oa-plan-review-18cc6cac",
+  "subject_plan": "plan/plan-20261127-OA工单对应.md",
+  "sha256": "18cc6cac2ab39f007071dda6149b7280d5874a45b5b1176333214f6eae7c317e"
+}
