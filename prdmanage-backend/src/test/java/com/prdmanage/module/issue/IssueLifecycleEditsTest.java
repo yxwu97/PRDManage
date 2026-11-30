@@ -116,6 +116,6 @@ class IssueLifecycleEditsTest {
                 assigned ? 11L : null, assigned ? PREVIOUS : null,
                 resolved ? 12L : null, resolved ? ACTUAL : null, resolved ? PREVIOUS : null,
                 status == CLOSED ? 13L : null, status == CLOSED ? ACTUAL : null, "<p>工单</p>", null, null, null,
-                null, null, null, null, null, status == UNASSIGNED ? null : ACTUAL, false, 0L);
+                null, null, null, null, null, null, status == UNASSIGNED ? null : ACTUAL, false, 0L);
     }
 }

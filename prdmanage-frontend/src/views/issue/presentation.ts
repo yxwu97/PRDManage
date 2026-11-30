@@ -9,6 +9,7 @@ export const issueWorkOrderFields = [
   { name: 'codeOrStructureChange', label: '修改代码或结构' },
   { name: 'operationsSelfHandling', label: '运维自行处理' },
   { name: 'requiredCompletionDate', label: '要求完成日期' },
+  { name: 'expectedCompletionDate', label: '预计完成日期' },
 ] as const
 export const issueAssociations = [
   { id: 'integrationProjectId', name: 'integrationProjectName', label: '集成项目', path: '/integration-projects/' },
@@ -17,3 +18,9 @@ export const issueAssociations = [
   { id: 'softwareProductId', name: 'softwareProductName', label: '软件产品', path: '/software-products/' },
 ] as const
 export type IssueAssociation = typeof issueAssociations[number]
+
+export function dateFrom(value: string) {
+  if (!/^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$/.test(value)) return ''
+  const date = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : ''
+}

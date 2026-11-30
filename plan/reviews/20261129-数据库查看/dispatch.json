@@ -1,0 +1,10 @@
+{
+  "dispatcher": "/root",
+  "agent": "/root/formal_review",
+  "tool": "collaboration.spawn_agent",
+  "role": "ewan-plan-reviewer",
+  "run_id": "prdmanage-dbviewer-20261129-formal",
+  "subject_plan": "plan/plan-20261129-数据库查看.md",
+  "sha256": "a383f50c0e71969ffcab688426ceb4abb0b03bb7f6f7ed52d13a521722621533",
+  "reviewer_result_received": true
+}

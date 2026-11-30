@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -57,6 +58,15 @@ public final class SystemDtos {
     }
 
     public record UserOption(long userId, String displayName, String userNo, String departmentName, String status) {
+    }
+
+    public record WorkStats(int inProgress, int overdue, int superOverdue, int monthCompleted, int yearCompleted) {
+    }
+
+    public record PersonProfile(long id, String userNo, String displayName, String departmentName,
+                                String jobTitle, String phone, String email, String status,
+                                LocalDate businessDate, LocalDate monthStart, LocalDate yearStart, int superOverdueDays,
+                                WorkStats issues, WorkStats presales, WorkStats rdTasks) {
     }
 
     public record PasswordReset(@NotNull @PositiveOrZero Long version,

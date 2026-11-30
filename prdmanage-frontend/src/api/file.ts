@@ -4,6 +4,7 @@ import type { EntityId } from '../utils/decimalString'
 export const MAX_ATTACHMENT_BYTES = 52_428_800
 export type UploadPurpose = 'RD_TASK_ATTACHMENT' | 'ISSUE_ATTACHMENT' | 'ISSUE_PROBLEM_IMAGE' | 'ISSUE_SOLUTION_IMAGE'
   | 'DEVICE_IMAGE' | 'INTEGRATION_TASK_ATTACHMENT' | 'DOCUMENT_VERSION' | 'COMMENT_ATTACHMENT'
+  | 'PRESALES_ATTACHMENT' | 'PRESALES_REQUIREMENT_IMAGE' | 'PRESALES_SOLUTION_IMAGE' | 'PRESALES_REPORT_IMAGE'
 export interface PrivateFile {
   fileId: EntityId
   originalName: string

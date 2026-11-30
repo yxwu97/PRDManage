@@ -15,7 +15,7 @@ export function clearListStates() {
   cache.clear()
 }
 
-export function useListState<T extends Record<string, string>>(key: string, defaults: T) {
+export function useListState<T extends Record<string, string>>(key: string, defaults: T, options?: { reset?: boolean }) {
   const current = cache.get(key) as ListState<T> | undefined
   const state = current ?? reactive({
     draft: { ...defaults } as T,
@@ -41,6 +41,11 @@ export function useListState<T extends Record<string, string>>(key: string, defa
   function changeSort(sort: string) {
     state.sort = sort
     state.pageNum = 1
+  }
+
+  if (current && options?.reset) {
+    reset()
+    state.sort = ''
   }
 
   return { state, query, reset, changeSize, changeSort }

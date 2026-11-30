@@ -14,6 +14,8 @@ import com.prdmanage.module.file.UploadPurpose;
 import com.prdmanage.module.rd.RdProjectLocks.ProjectState;
 import com.prdmanage.module.rd.RdTaskMapper.LockedTask;
 import com.prdmanage.module.rd.RdTaskMapper.TaskLinks;
+import com.prdmanage.module.rd.RdTypes.OwnerRef;
+import com.prdmanage.module.rd.RdTypes.Role;
 import com.prdmanage.module.rd.RdTypes.Task;
 import com.prdmanage.module.rd.RdTypes.TaskDetail;
 import com.prdmanage.module.rd.RdTypes.TaskStatus;
@@ -27,6 +29,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -42,11 +45,13 @@ class RdTaskService {
     private final SystemLookups lookups;
     private final OperationAudit audit;
     private final BusinessClock clock;
+    private final int superOverdueDays;
     private final TransactionTemplate writes;
 
     RdTaskService(RdTaskMapper tasks, RdTaskRelations relations, RdTaskLocks locks, ObjectAccessService access,
                   FileBindingService files, NumberSequenceService sequences, SystemLookups lookups,
-                  OperationAudit audit, BusinessClock clock, TransactionTemplate transaction) {
+                  OperationAudit audit, BusinessClock clock, TransactionTemplate transaction,
+                  @Value("${prdmanage.cockpit.issue-super-overdue-days}") int superOverdueDays) {
         this.tasks = tasks;
         this.relations = relations;
         this.locks = locks;
@@ -56,6 +61,7 @@ class RdTaskService {
         this.lookups = lookups;
         this.audit = audit;
         this.clock = clock;
+        this.superOverdueDays = superOverdueDays;
         this.writes = new TransactionTemplate(transaction.getTransactionManager());
         writes.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
     }
@@ -66,9 +72,12 @@ class RdTaskService {
             access.requireReadable(actor, new ObjectKey(RD_PROJECT, filter.projectId()));
         }
         long offset = RdQueries.offset(pageNum, pageSize);
-        var query = filter.query(actor, access);
-        var rows = tasks.list(query, RdTaskFilter.order(sort), offset, pageSize, clock.businessDate());
-        return new PageResult<>(rows, tasks.count(query), pageNum, pageSize);
+        var businessDate = clock.businessDate();
+        var query = filter.query(actor, access, businessDate, superOverdueDays);
+        var rows = tasks.list(query, RdTaskFilter.order(sort), offset, pageSize, businessDate);
+        var ownersByTask = tasks.ownersByTasks(rows.stream().map(Task::id).toList());
+        var items = rows.stream().map(row -> row.withOwners(ownersByTask.getOrDefault(row.id(), List.of()))).toList();
+        return new PageResult<>(items, tasks.count(query), pageNum, pageSize);
     }
 
     @Transactional(readOnly = true)
@@ -192,7 +201,10 @@ class RdTaskService {
 
     private TaskDetail row(long id) {
         var task = tasks.find(id, clock.businessDate()).orElseThrow(RdChecks::notFound);
-        return new TaskDetail(task, relations.participants(id), relations.attachments(id));
+        var participants = relations.participants(id);
+        var owners = participants.stream().filter(person -> person.role() == Role.OWNER)
+                .map(person -> new OwnerRef(person.userId(), person.displayName())).toList();
+        return new TaskDetail(task.withOwners(owners), participants, relations.attachments(id));
     }
 
     private void priority(Long desired, Long current) {

@@ -7,6 +7,7 @@ export const commentObjectPaths = {
   RD_PROJECT: '/rd-projects',
   RD_TASK: '/tasks',
   ISSUE: '/issues',
+  PRESALES_SUPPORT: '/presales-supports',
   HARDWARE_PRODUCT: '/products/hardware',
   SOFTWARE_PRODUCT: '/software-products',
   DEVICE_MODEL: '/device-models',

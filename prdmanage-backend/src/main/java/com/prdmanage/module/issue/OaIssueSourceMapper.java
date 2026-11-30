@@ -17,13 +17,13 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 class OaIssueSourceMapper {
-    static final int MAPPING_VERSION = 3;
+    static final int MAPPING_VERSION = 4;
 
     record Mapping(Long proposedBy, LocalDate proposedOn, boolean proposerFallback, boolean dateFallback,
                    Long projectId, String solutionHtml, WorkOrderFields fields, List<Long> ownerIds,
-                   boolean ownersConfirmed, boolean productConfirmed) {
+                   boolean ownersConfirmed, boolean productConfirmed, boolean historicalClosed) {
         static final Mapping EMPTY = new Mapping(null, null, false, false, null, null, WorkOrderFields.EMPTY,
-                List.of(), false, false);
+                List.of(), false, false, false);
 
         Mapping {
             if (fields == null) fields = WorkOrderFields.EMPTY;
@@ -32,7 +32,12 @@ class OaIssueSourceMapper {
 
         Mapping withOwners(List<Long> ids, boolean confirmed) {
             return new Mapping(proposedBy, proposedOn, proposerFallback, dateFallback, projectId, solutionHtml,
-                    fields, ids, confirmed, productConfirmed);
+                    fields, ids, confirmed, productConfirmed, historicalClosed);
+        }
+
+        Mapping withExpectedCompletionDate(LocalDate date) {
+            return new Mapping(proposedBy, proposedOn, proposerFallback, dateFallback, projectId, solutionHtml,
+                    fields.withExpectedCompletionDate(date), ownerIds, ownersConfirmed, productConfirmed, historicalClosed);
         }
     }
     record LegacyDefaults(Long proposedBy, LocalDate proposedOn) {}
@@ -176,11 +181,38 @@ class OaIssueSourceMapper {
                 .params(hash, id).update();
     }
 
+    boolean flagExpectedDateConflict(long issueId, String hash) {
+        return jdbc.sql("""
+                UPDATE t_issue_oa_source SET pending_conflict=TRUE
+                 WHERE issue_id=:id AND NOT pending_conflict AND (reviewed_hash IS NULL OR reviewed_hash<>:hash)
+                """).param("id", issueId).param("hash", hash).update() == 1;
+    }
+
     void confirmCustomer(long id, Long customer) {
         jdbc.sql("UPDATE t_issue SET customer_id=:customer,version=version+1,update_time=:now WHERE id=:id")
                 .param("customer", customer).param("now", clock.utcDateTime()).param("id", id).update();
         jdbc.sql("UPDATE t_issue_oa_source SET customer_confirmed=TRUE,pending_customer=FALSE WHERE issue_id=?")
                 .param(id).update();
+    }
+
+    void markHistoricalClosed(long issueId) {
+        jdbc.sql("""
+                UPDATE t_issue_oa_source
+                SET mapping_values=JSON_SET(COALESCE(mapping_values, JSON_OBJECT()), '$.historicalClosed', CAST('true' AS JSON))
+                WHERE issue_id=:id
+                """).param("id", issueId).update();
+    }
+
+    void clearHistoricalClosed(long issueId) {
+        jdbc.sql("""
+                UPDATE t_issue_oa_source SET mapping_values=JSON_REMOVE(mapping_values, '$.historicalClosed')
+                WHERE issue_id=:id AND JSON_CONTAINS_PATH(mapping_values, 'one', '$.historicalClosed')
+                """).param("id", issueId).update();
+    }
+
+    void flagHistoricalArchiveConflict(long issueId) {
+        jdbc.sql("UPDATE t_issue_oa_source SET pending_conflict=TRUE WHERE issue_id=:id AND NOT pending_conflict")
+                .param("id", issueId).update();
     }
 
     void confirmOwners(long issueId) {

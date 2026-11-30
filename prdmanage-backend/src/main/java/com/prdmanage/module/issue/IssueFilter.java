@@ -3,9 +3,11 @@ package com.prdmanage.module.issue;
 import static com.prdmanage.module.issue.IssueTypes.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.access.ObjectAccessService;
 import com.prdmanage.module.access.TargetType;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -15,11 +17,31 @@ import java.util.Map;
 
 record IssueFilter(String q, Type type, List<Status> status, Long priorityItemId, String moduleItemId,
                    Long rdProjectId, Long integrationProjectId, Long productId, Long deviceModelId,
-                   Long softwareProductId, Long proposedBy, Long ownerId, Long userId, boolean unlinked, String oaPending) {
+                   Long softwareProductId, Long proposedBy, Long ownerId, boolean unassignedOwner, boolean overdue,
+                   Long userId, boolean unlinked, String oaPending, LocalDate proposedFrom, LocalDate proposedTo,
+                   boolean superOverdue, LocalDate completedFrom, LocalDate completedTo) {
     private static final Map<String, String> SORT = Map.of("updateTime", "i.update_time", "issueNo", "i.issue_no",
             "title", "i.title", "proposedOn", "i.proposed_on", "status", "i.status");
 
-    Query query(CurrentUser actor, ObjectAccessService access) {
+    private static final String COMPLETION = "COALESCE(i.actual_completion_date, i.resolved_on, i.closed_on)";
+
+    IssueFilter {
+        if (ownerId != null && unassignedOwner) {
+            throw IssueChecks.field("unassignedOwner", "无责任人筛选不能与指定责任人同时使用");
+        }
+        validateProposedYear(proposedFrom, "proposedFrom");
+        validateProposedYear(proposedTo, "proposedTo");
+        if (proposedFrom != null && proposedTo != null && proposedFrom.isAfter(proposedTo)) {
+            throw IssueChecks.field("proposedTo", "申请截止日期不能早于起始日期");
+        }
+        validateYear(completedFrom, "completedFrom", "完成日期");
+        validateYear(completedTo, "completedTo", "完成日期");
+        if (completedFrom != null && completedTo != null && completedFrom.isAfter(completedTo)) {
+            throw IssueChecks.field("completedTo", "完成截止日期不能早于起始日期");
+        }
+    }
+
+    Query query(CurrentUser actor, ObjectAccessService access, LocalDate businessDate, int superOverdueDays) {
         var scope = access.scope(actor, TargetType.ISSUE, "i");
         var terms = new ArrayList<String>();
         Map<String, Object> params = new LinkedHashMap<>(scope.parameters());
@@ -41,10 +63,16 @@ record IssueFilter(String q, Type type, List<Status> status, Long priorityItemId
         add(terms, params, deviceModelId, "model", "model.id=:model");
         add(terms, params, softwareProductId, "software", "software.id=:software");
         add(terms, params, proposedBy, "proposer", "i.proposed_by=:proposer");
+        add(terms, params, proposedFrom, "proposedFrom", "i.proposed_on >= :proposedFrom");
+        add(terms, params, proposedTo, "proposedTo", "i.proposed_on <= :proposedTo");
         add(terms, params, ownerId, "owner", """
                 EXISTS (SELECT 1 FROM t_issue_participant p WHERE p.issue_id=i.id AND p.role='OWNER'
                          AND p.user_id=:owner)
                 """);
+        if (unassignedOwner) {
+            terms.add("NOT EXISTS (SELECT 1 FROM t_issue_participant p WHERE p.issue_id=i.id AND p.role='OWNER')");
+        }
+        addCompletionFilters(terms, params, businessDate, superOverdueDays);
         add(terms, params, userId, "person", """
                 (:person IN (i.proposed_by,i.assigned_by,i.resolved_by,i.closed_by)
                  OR EXISTS (SELECT 1 FROM t_issue_participant p WHERE p.issue_id=i.id AND p.user_id=:person))
@@ -52,6 +80,28 @@ record IssueFilter(String q, Type type, List<Status> status, Long priorityItemId
         if (unlinked) {
             terms.add("i.rd_project_id IS NULL");
         }
+        addOaPending(terms);
+        return new Query(" WHERE " + String.join(" AND ", terms), Map.copyOf(params));
+    }
+
+    private void addCompletionFilters(List<String> terms, Map<String, Object> params, LocalDate businessDate,
+                                      int superOverdueDays) {
+        if (overdue || superOverdue) {
+            terms.add("i.status<>'CLOSED' AND i.expected_completion_date<:businessDate");
+            params.put("businessDate", businessDate);
+        }
+        if (superOverdue) {
+            terms.add("DATEDIFF(:businessDate, i.expected_completion_date) > :superOverdueDays");
+            params.put("superOverdueDays", superOverdueDays);
+        }
+        if (completedFrom != null || completedTo != null) {
+            terms.add("i.status IN ('RESOLVED','CLOSED')");
+            add(terms, params, completedFrom, "completedFrom", COMPLETION + " >= :completedFrom");
+            add(terms, params, completedTo, "completedTo", COMPLETION + " <= :completedTo");
+        }
+    }
+
+    private void addOaPending(List<String> terms) {
         if (oaPending != null && !oaPending.isBlank()) {
             String predicate = switch (oaPending) {
                 case "ALL" -> "(s.pending_customer OR s.pending_product OR s.pending_type OR s.pending_conflict)";
@@ -63,7 +113,6 @@ record IssueFilter(String q, Type type, List<Status> status, Long priorityItemId
             };
             terms.add("EXISTS (SELECT 1 FROM t_issue_oa_source s WHERE s.issue_id=i.id AND " + predicate + ")");
         }
-        return new Query(" WHERE " + String.join(" AND ", terms), Map.copyOf(params));
     }
 
     static IssueFilter fromExport(JsonNode node) {
@@ -71,7 +120,31 @@ record IssueFilter(String q, Type type, List<Status> status, Long priorityItemId
                 exportStatuses(node), id(node, "priorityItemId"), text(node, "moduleItemId"),
                 id(node, "rdProjectId"), id(node, "integrationProjectId"), id(node, "productId"),
                 id(node, "deviceModelId"), id(node, "softwareProductId"), id(node, "proposedBy"),
-                id(node, "ownerId"), id(node, "userId"), flag(node, "unlinked"), text(node, "oaPending"));
+                id(node, "ownerId"), flag(node, "unassignedOwner"), flag(node, "overdue"),
+                id(node, "userId"), flag(node, "unlinked"), text(node, "oaPending"),
+                proposedDate(node == null ? null : node.get("proposedFrom"), "proposedFrom"),
+                proposedDate(node == null ? null : node.get("proposedTo"), "proposedTo"),
+                flag(node, "superOverdue"),
+                proposedDate(node == null ? null : node.get("completedFrom"), "completedFrom"),
+                proposedDate(node == null ? null : node.get("completedTo"), "completedTo"));
+    }
+
+    static LocalDate proposedDate(String value, String field) {
+        return proposedDate(TextNode.valueOf(value), field);
+    }
+
+    private static LocalDate proposedDate(JsonNode value, String field) {
+        return IssueRules.businessDate(value, null, field, false);
+    }
+
+    private static void validateProposedYear(LocalDate date, String field) {
+        validateYear(date, field, "申请日期");
+    }
+
+    private static void validateYear(LocalDate date, String field, String label) {
+        if (date != null && date.getYear() < 1000) {
+            throw IssueChecks.field(field, label + "年份不能早于 1000");
+        }
     }
 
     static String exportSort(JsonNode node) {

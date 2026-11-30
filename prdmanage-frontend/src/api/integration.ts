@@ -1,4 +1,5 @@
 import { request } from '../utils/http'
+import type { EntityId, EntityVersion } from '../utils/decimalString'
 import type { Page } from './system'
 import type { PageQuery } from './rd'
 
@@ -20,6 +21,7 @@ export interface ProjectFilter {
 
 export interface ProjectWrite {
   name: string
+  oaCustomerNames?: string | null
   customerTypeItemId: string
   projectType: ProjectType
   partnerName: string
@@ -52,6 +54,39 @@ export interface IntegrationProject extends Omit<ProjectWrite, ProjectOptional |
   city: string | null
   address: string | null
   description: string | null
+}
+
+export interface MergeCandidate {
+  id: EntityId
+  version: EntityVersion
+  projectNo: string
+  name: string
+  oaCustomerNames?: string | null
+  status: ProjectStatus
+  archived: boolean
+  createTime: string
+  issueCount: number
+  presalesSupportCount: number
+  deviceCount: number
+  taskCount: number
+  documentCount: number
+  contactCount: number
+}
+
+export interface ProjectMergeRequest {
+  targetProjectId: EntityId
+  items: Pick<MergeCandidate, 'id' | 'version'>[]
+}
+
+export interface ProjectMergeResult {
+  project: IntegrationProject
+  mergedCount: number
+  migratedIssues: number
+  migratedPresalesSupports: number
+  migratedDevices: number
+  migratedTasks: number
+  migratedDocuments: number
+  migratedContacts: number
 }
 
 export interface ContactWrite {
@@ -134,6 +169,14 @@ export const integrationApi = {
   project: (id: string) => request<IntegrationProject>({ url: project(id) }),
   saveProject: (data: ProjectWrite, id?: string) => request<IntegrationProject>({
     method: id ? 'put' : 'post', url: id ? project(id) : '/integration-projects', data,
+  }),
+  mergePreview: (ids: EntityId[]) => {
+    const params = new URLSearchParams()
+    ids.forEach(id => params.append('ids', id))
+    return request<MergeCandidate[]>({ url: '/integration-projects/merge-preview', params })
+  },
+  mergeProjects: (data: ProjectMergeRequest) => request<ProjectMergeResult>({
+    method: 'post', url: '/integration-projects/merge', data,
   }),
   transition: (id: string, action: ProjectAction, version: string) => request<IntegrationProject>({
     method: 'post', url: project(id) + '/transitions', data: { action, version },

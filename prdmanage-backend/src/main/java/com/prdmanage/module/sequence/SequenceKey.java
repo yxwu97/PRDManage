@@ -4,6 +4,7 @@ public enum SequenceKey {
     RD_TASK_PACKAGE,
     RD_TASK,
     ISSUE,
+    PRESALES_SUPPORT,
     CUSTOMER,
     OA_USER(5, 99_999),
     OA_HARDWARE(5, 99_999),

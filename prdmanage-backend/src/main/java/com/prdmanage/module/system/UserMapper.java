@@ -11,7 +11,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class UserMapper {
+public class UserMapper {
 
     private static final String FIELDS = """
             u.id,u.user_no,u.display_name,u.department_id,d.name AS department_name,u.job_title,u.phone,
@@ -19,6 +19,7 @@ class UserMapper {
             u.version,u.create_time,u.update_time
             """;
     private static final String JOIN = " FROM t_user u JOIN t_department d ON d.id=u.department_id ";
+    private static final String OPTION_FIELDS = "u.id AS user_id,u.display_name,u.user_no,d.name AS department_name,u.status";
     private static final String SEARCH = """
             WHERE (u.display_name LIKE :pattern ESCAPE '!' OR LOWER(u.user_no) LIKE LOWER(:pattern) ESCAPE '!')
             """;
@@ -41,7 +42,7 @@ class UserMapper {
                 .param("id", id).query(LockedUser.class).optional();
     }
 
-    void lockLoginNumberAllocation() {
+    public void lockLoginNumberAllocation() {
         jdbc.sql("SELECT next_value FROM t_number_sequence WHERE sequence_key='OA_USER' FOR UPDATE")
                 .query(Long.class).single();
     }
@@ -69,11 +70,17 @@ class UserMapper {
     PageResult<UserOption> options(String pattern, boolean includeInactive, SystemChecks.Page page) {
         String where = JOIN + SEARCH + (includeInactive ? "" : " AND u.status='ACTIVE' ");
         int total = jdbc.sql("SELECT COUNT(*) " + where).param("pattern", pattern).query(Integer.class).single();
-        var rows = jdbc.sql("SELECT u.id AS user_id,u.display_name,u.user_no,d.name AS department_name,u.status" + where
+        var rows = jdbc.sql("SELECT " + OPTION_FIELDS + where
                         + "ORDER BY u.display_name,u.id LIMIT :size OFFSET :start")
                 .param("pattern", pattern).param("size", page.size()).param("start", page.offset())
                 .query(UserOption.class).list();
         return new PageResult<>(rows, total, page.number(), page.size());
+    }
+
+    PageResult<UserOption> optionById(long userId, SystemChecks.Page page) {
+        var rows = jdbc.sql("SELECT " + OPTION_FIELDS + JOIN + "WHERE u.id=:userId")
+                .param("userId", userId).query(UserOption.class).list();
+        return new PageResult<>(rows, rows.size(), 1, page.size());
     }
 
     long insert(String number, UserWrite data, String passwordHash, LocalDateTime now) {

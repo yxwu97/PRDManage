@@ -1,0 +1,8 @@
+{
+  "role": "ewan-plan-reviewer",
+  "skill": "ewan-plan-review",
+  "run_id": "prdmanage-plan-20261129-presales07-formal",
+  "dispatcher_id": "/root",
+  "record_path": "plan/reviews/20261129-售前技术支持优化07/dispatch.json",
+  "record_sha256": "d259a635b5bf50d53a68c4d0f4238d4328815b37a1ae981a57e5cc3e9598ca60"
+}

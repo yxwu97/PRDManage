@@ -3,7 +3,7 @@ import type { PageQuery } from './rd'
 import type { Page } from './system'
 import { request } from '../utils/http'
 
-export type CollaborationGroup = 'RD_PROJECT' | 'INTEGRATION_PROJECT' | 'TASK' | 'ISSUE' | 'PRODUCT' | 'DEVICE_MODEL'
+export type CollaborationGroup = 'RD_PROJECT' | 'INTEGRATION_PROJECT' | 'TASK' | 'ISSUE' | 'PRESALES_SUPPORT' | 'PRODUCT' | 'DEVICE_MODEL'
 
 export interface CollaborationTarget {
   targetType: CommentTarget

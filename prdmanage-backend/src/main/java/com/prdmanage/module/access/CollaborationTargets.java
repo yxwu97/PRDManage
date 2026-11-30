@@ -98,6 +98,7 @@ public class CollaborationTargets {
         INTEGRATION_TASK("TASK", "t_integration_task", "name", "task_no", "/integration-tasks",
                 "JOIN t_integration_project parent ON parent.id=source.project_id", "(parent.archived_at IS NOT NULL)"),
         ISSUE("ISSUE", "t_issue", "title", "issue_no", "/issues", "", "FALSE"),
+        PRESALES_SUPPORT("PRESALES_SUPPORT", "t_presales_support", "title", "support_no", "/presales-supports", "", "FALSE"),
         HARDWARE_PRODUCT("PRODUCT", "t_product", "name", "product_no", "/products/hardware", "", "FALSE"),
         SOFTWARE_PRODUCT("PRODUCT", "t_software_product", "name", "product_no", "/software-products", "", "FALSE"),
         DEVICE_MODEL("DEVICE_MODEL", "t_device_model", "name", "model_no", "/device-models", "", "FALSE");

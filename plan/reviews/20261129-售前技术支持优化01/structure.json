@@ -1,0 +1,26 @@
+{
+  "plan": "/Users/software/PRDManage/plan/plan-20261129-售前技术支持优化01.md",
+  "shape": "document",
+  "repo": "/Users/software/PRDManage",
+  "stats": {
+    "lines": 196,
+    "headings": 17,
+    "stages": 0,
+    "tasks": 8,
+    "acceptance_items": 7
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "W007",
+      "message": "1 处模糊授权（按需/必要时/如需要），需确认是否已界定边界",
+      "line": 189
+    },
+    {
+      "code": "W009",
+      "message": "计划内链接指向不存在的路径：../data/宁波流程数据导出接口文档%20(2",
+      "line": 11,
+      "hint": "/Users/software/PRDManage/data/宁波流程数据导出接口文档%20(2"
+    }
+  ]
+}

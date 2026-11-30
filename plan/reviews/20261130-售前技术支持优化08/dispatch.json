@@ -1,0 +1,10 @@
+{
+  "dispatcher": "/root",
+  "agent": "/root/review",
+  "tool": "collaboration.spawn_agent",
+  "role": "ewan-plan-reviewer",
+  "run_id": "presales08-20261130-r1",
+  "subject_plan": "plan/plan-20261130-售前技术支持优化08.md",
+  "sha256": "5052d341ad72c1e898b800904f2966412c1ce15b2730b8b53c8ef309afed0bc7",
+  "reviewer_result_received": true
+}

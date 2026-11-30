@@ -1,6 +1,7 @@
 package com.prdmanage.module.issue;
 
 import com.prdmanage.module.sequence.SequenceKey;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -33,12 +34,14 @@ class OaIssueReferenceMapper {
         }
 
         String select() {
+            String aliases = this == PROJECT ? "oa_customer_names" : "NULL";
             return "SELECT id," + number + " AS number," + name + " AS name," + usable + " AS usable,"
-                    + active + " AS active FROM " + table;
+                    + active + " AS active," + aliases + " AS oa_customer_names FROM " + table;
         }
     }
 
-    record Candidate(long id, String number, String name, boolean usable, boolean active) {}
+    record Candidate(long id, String number, String name, boolean usable, boolean active, String oaCustomerNames) {}
+    record ProjectStamp(long rowCount, long maxId, BigDecimal versionSum) {}
     record Model(long id, long productId, String modelNo) {}
 
     private final JdbcClient jdbc;
@@ -49,6 +52,18 @@ class OaIssueReferenceMapper {
 
     List<Candidate> all(Kind kind) {
         return jdbc.sql(kind.select()).query(Candidate.class).list();
+    }
+
+    void lockProjectCreation() {
+        jdbc.sql("SELECT next_value FROM t_number_sequence WHERE sequence_key='OA_PROJECT' FOR UPDATE")
+                .query(Long.class).single();
+    }
+
+    ProjectStamp projectStamp() {
+        return jdbc.sql("""
+                SELECT COUNT(*) AS row_count,COALESCE(MAX(id),0) AS max_id,COALESCE(SUM(version),0) AS version_sum
+                FROM t_integration_project
+                """).query(ProjectStamp.class).single();
     }
 
     List<Candidate> exact(Kind kind, String name) {

@@ -5,7 +5,8 @@ import { describeError } from '../../composables/useFormFeedback'
 import { displayFragment, richImageIds, serializeRichText } from './richText'
 import { useRichImages } from './useRichImages'
 
-const props = defineProps<{ id?: string; label: string; purpose: Extract<UploadPurpose, 'ISSUE_PROBLEM_IMAGE' | 'ISSUE_SOLUTION_IMAGE'> }>()
+const props = defineProps<{ id?: string; label: string; purpose: Extract<UploadPurpose,
+  'ISSUE_PROBLEM_IMAGE' | 'ISSUE_SOLUTION_IMAGE' | 'PRESALES_REQUIREMENT_IMAGE' | 'PRESALES_SOLUTION_IMAGE' | 'PRESALES_REPORT_IMAGE'> }>()
 const html = defineModel<string>({ required: true })
 const emit = defineEmits<{ busy: [boolean] }>()
 const host = ref<HTMLElement>()

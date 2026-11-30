@@ -9,3 +9,19 @@ export const projectTypes: Record<ProjectType, string> = {
 export const deviceStatuses: Record<DeviceStatus, string> = { ACTIVE: '启用', DISABLED: '停用' }
 export const warrantyUnits: Record<WarrantyUnit, string> = { DAY: '天', MONTH: '月', YEAR: '年' }
 export const projectSorts = { '': '最近更新', 'name,ASC': '项目名称升序', 'projectNo,ASC': '项目编号升序' }
+
+// Mirrors the Java whitespace and separator categories used by OaCustomerNames.
+const spaces = /[\p{Z}\u0009-\u000d\u001c-\u001f]+/gu
+const edgeSpaces = new RegExp(`^${spaces.source}|${spaces.source}$`, 'gu')
+
+export function trimCustomerName(name: string) {
+  return name.replace(edgeSpaces, '')
+}
+
+export function stripProjectSeparators(name: string) {
+  return name.replace(/[|｜]/g, '')
+}
+
+export function normalizeCustomerNameKey(name: string) {
+  return trimCustomerName(name.normalize('NFKC').replace(spaces, ' '))
+}

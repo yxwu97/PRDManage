@@ -1,6 +1,7 @@
 package com.prdmanage.module.integration;
 
 import static com.prdmanage.module.integration.IntegrationTypes.*;
+import static com.prdmanage.module.integration.IntegrationMergeTypes.*;
 
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.sequence.NumberSequenceService;
@@ -10,7 +11,9 @@ import com.prdmanage.common.Result;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.util.MultiValueMap;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,12 +22,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/integration-projects")
 class IntegrationProjectController {
     private final IntegrationProjectService projects;
+    private final IntegrationProjectMergeService merges;
 
     private final NumberSequenceService numbers;
 
-    IntegrationProjectController(IntegrationProjectService projects, NumberSequenceService numbers) {
+    IntegrationProjectController(IntegrationProjectService projects, IntegrationProjectMergeService merges,
+                                 NumberSequenceService numbers) {
         this.numbers = numbers;
         this.projects = projects;
+        this.merges = merges;
     }
 
     @GetMapping
@@ -33,6 +39,18 @@ class IntegrationProjectController {
                                     @RequestParam(defaultValue="1") int pageNum,
                                     @RequestParam(defaultValue="10") int pageSize) {
         return Result.ok(projects.list(actor, filter, sort, pageNum, pageSize));
+    }
+
+    @GetMapping("/merge-preview")
+    Result<List<MergeCandidate>> mergePreview(@AuthenticationPrincipal CurrentUser actor,
+                                             @RequestParam MultiValueMap<String, String> parameters) {
+        return Result.ok(merges.preview(actor, parameters.get("ids")));
+    }
+
+    @PostMapping("/merge")
+    Result<ProjectMergeResult> merge(@AuthenticationPrincipal CurrentUser actor,
+                                      @Valid @RequestBody ProjectMergeRequest data) {
+        return Result.ok(merges.merge(actor, data));
     }
 
     @GetMapping("/{id}")

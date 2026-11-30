@@ -3,10 +3,10 @@ package com.prdmanage.module.issue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.prdmanage.module.integration.OaCustomerNames;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -58,7 +58,7 @@ final class OaIssueBatch {
     }
 
     static String normalizedName(String raw) {
-        return customerName(Normalizer.normalize(raw, Normalizer.Form.NFKC));
+        return OaCustomerNames.normalizeKey(raw);
     }
 
     static String trim(String value) {
@@ -144,6 +144,19 @@ final class OaIssueBatch {
             return types.size() == 1 && types.first().strip().equals("问题") ? IssueTypes.Type.BUG : IssueTypes.Type.REQUIREMENT;
         }
 
+        Value<String> projectName() {
+            var names = new TreeSet<String>();
+            for (String raw : values("KEHMC")) {
+                if (normalizedName(raw).isEmpty()) continue;
+                String name = normalizedName(OaCustomerNames.cleanProjectName(raw));
+                if (name.isEmpty() || name.codePointCount(0, name.length()) > 120) {
+                    return new Value<>(null, State.INVALID);
+                }
+                names.add(name);
+            }
+            return unique(names);
+        }
+
         Value<String> name(String field) {
             return scalar(field, OaIssueBatch::normalizedName, true);
         }
@@ -170,6 +183,11 @@ final class OaIssueBatch {
                 values.add(date);
             }
             return unique(values);
+        }
+
+        Value<LocalDate> expectedCompletionDate() {
+            var expected = date("YUJWCRQ");
+            return expected.present() ? expected : date("YUJJCRQ");
         }
 
         Engineers engineers() {

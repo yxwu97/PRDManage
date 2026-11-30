@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-class IssueObjectLinks {
+public class IssueObjectLinks {
     private final ObjectAccessService access;
     private final JdbcClient jdbc;
 
@@ -25,14 +25,14 @@ class IssueObjectLinks {
         this.jdbc = jdbc;
     }
 
-    void lockIntegrationProject(CurrentUser actor, Long previous, Long desired) {
+    public void lockIntegrationProject(CurrentUser actor, Long previous, Long desired) {
         if (Objects.equals(previous, desired)) return;
         if (previous != null && (desired == null || previous < desired)) lockExistingProject(previous);
         lockNewTarget(actor, INTEGRATION_PROJECT, previous, desired);
         if (previous != null && desired != null && previous > desired) lockExistingProject(previous);
     }
 
-    void lockCatalog(CurrentUser actor, Links previous, Links desired) {
+    public void lockCatalog(CurrentUser actor, Links previous, Links desired) {
         lockNewTarget(actor, HARDWARE_PRODUCT, previous.productId(), desired.productId());
         lockNewTarget(actor, DEVICE_MODEL, previous.deviceModelId(), desired.deviceModelId());
         lockNewTarget(actor, SOFTWARE_PRODUCT, previous.softwareProductId(), desired.softwareProductId());
@@ -50,16 +50,21 @@ class IssueObjectLinks {
     }
 
     static String visibleJoins(ObjectAccessService access, CurrentUser actor, Map<String, Object> parameters) {
-        return join(access, actor, parameters, RD_PROJECT, "t_rd_project", "project", "rd_project_id")
+        return visibleJoins(access, actor, parameters, "i");
+    }
+
+    public static String visibleJoins(ObjectAccessService access, CurrentUser actor,
+                                      Map<String, Object> parameters, String tableAlias) {
+        return join(access, actor, parameters, RD_PROJECT, "t_rd_project", "project", "rd_project_id", tableAlias)
                 + join(access, actor, parameters, INTEGRATION_PROJECT, "t_integration_project",
-                        "integration", "integration_project_id")
-                + join(access, actor, parameters, HARDWARE_PRODUCT, "t_product", "product", "product_id")
-                + join(access, actor, parameters, DEVICE_MODEL, "t_device_model", "model", "device_model_id")
-                + join(access, actor, parameters, SOFTWARE_PRODUCT, "t_software_product", "software", "software_product_id");
+                        "integration", "integration_project_id", tableAlias)
+                + join(access, actor, parameters, HARDWARE_PRODUCT, "t_product", "product", "product_id", tableAlias)
+                + join(access, actor, parameters, DEVICE_MODEL, "t_device_model", "model", "device_model_id", tableAlias)
+                + join(access, actor, parameters, SOFTWARE_PRODUCT, "t_software_product", "software", "software_product_id", tableAlias);
     }
 
     private static String join(ObjectAccessService access, CurrentUser actor, Map<String, Object> parameters,
-                               TargetType type, String table, String alias, String column) {
+                               TargetType type, String table, String alias, String column, String tableAlias) {
         var scope = access.scope(actor, type, alias);
         String predicate = scope.predicate();
         for (var entry : scope.parameters().entrySet()) {
@@ -67,11 +72,12 @@ class IssueObjectLinks {
             predicate = predicate.replaceAll(":" + Pattern.quote(entry.getKey()) + "\\b", ":" + key);
             parameters.put(key, entry.getValue());
         }
-        return " LEFT JOIN " + table + " " + alias + " ON " + alias + ".id=i." + column + " AND (" + predicate + ")";
+        return " LEFT JOIN " + table + " " + alias + " ON " + alias + ".id=" + tableAlias + "." + column
+                + " AND (" + predicate + ")";
     }
 
-    record Links(Long integrationProjectId, Long productId, Long deviceModelId, Long softwareProductId) {
-        static final Links EMPTY = new Links(null, null, null, null);
+    public record Links(Long integrationProjectId, Long productId, Long deviceModelId, Long softwareProductId) {
+        public static final Links EMPTY = new Links(null, null, null, null);
 
         static Links from(Create input) {
             return new Links(input.integrationProjectId(), input.productId(), input.deviceModelId(),

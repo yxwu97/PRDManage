@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-final class RdQueries {
-    static final String PROJECT_TREE = """
+public final class RdQueries {
+    public static final String PROJECT_TREE = """
             WITH RECURSIVE project_tree AS (
               SELECT id, CAST(archived_at IS NOT NULL AS UNSIGNED) AS archived
                 FROM t_rd_project WHERE parent_id IS NULL
@@ -23,6 +23,9 @@ final class RdQueries {
 
     private final List<String> conditions = new ArrayList<>();
     private final Map<String, Object> parameters = new LinkedHashMap<>();
+
+    RdQueries() {
+    }
 
     void where(String condition) {
         conditions.add(condition);

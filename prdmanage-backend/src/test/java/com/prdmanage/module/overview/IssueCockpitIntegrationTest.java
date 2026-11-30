@@ -163,10 +163,10 @@ class IssueCockpitIntegrationTest {
         try {
             addCompletionFixtures();
             var summary = get("issue-metrics", "", adminToken, 200);
-            assertOwnerCounts(summary, ALICE, 0, 2);
-            assertOwnerCounts(summary, BOB, 2, 3);
+            assertOwnerCounts(summary, ALICE, 0, 1, 2);
+            assertOwnerCounts(summary, BOB, 2, 3, 3);
             assertOwner(summary, RETIRED, "CK-RETIRED", 0, 0);
-            assertOwnerCounts(summary, RETIRED, 3, 2);
+            assertOwnerCounts(summary, RETIRED, 3, 1, 2);
             assertThat(strings(summary.path("ownerOptions"), "userNo")).containsExactly("CK-ALICE", "CK-BOB");
             assertThat(strings(summary.path("ownerOptions"), "status")).containsOnly("ACTIVE");
             var all = get("issue-metrics", "?includeInactive=true", adminToken, 200).path("ownerOptions");
@@ -249,11 +249,13 @@ class IssueCockpitIntegrationTest {
         var dual = find(items, "objectId", YESTERDAY);
         assertThat(dual.path("projectKey").path("targetId").asText()).isEqualTo(Long.toString(RD));
         assertThat(dual.path("overdueDays").asInt()).isOne();
+        assertThat(dual.path("dueDate").asText()).isEqualTo(DAY.minusDays(1).toString());
         assertThat(strings(dual.path("owners"), "userId")).containsExactly(Long.toString(ALICE), Long.toString(BOB));
         assertThat(find(items, "objectId", AT_THRESHOLD).path("superOverdue").asBoolean()).isFalse();
         var unlinked = find(items, "objectId", ABOVE_THRESHOLD);
         assertThat(unlinked.path("superOverdue").asBoolean()).isTrue();
         assertThat(unlinked.path("projectKey").isNull()).isTrue();
+        assertThat(strings(items, "objectId")).doesNotContain("991144", "991145");
 
         String filter = "?category=OVERDUE&objectType=ISSUE";
         var owned = get("alerts", filter + "&ownerId=" + BOB, adminToken, 200);
@@ -516,9 +518,10 @@ class IssueCockpitIntegrationTest {
         assertThat(row.path("superOverdue").asInt()).isEqualTo(superOverdue);
     }
 
-    private void assertOwnerCounts(JsonNode summary, long id, int completed, int open) {
+    private void assertOwnerCounts(JsonNode summary, long id, int completed, int unresolved, int open) {
         var row = find(summary.path("byOwner"), "ownerId", id);
         assertThat(row.path("monthCompleted").asInt(-1)).isEqualTo(completed);
+        assertThat(row.path("unresolvedCount").asInt(-1)).isEqualTo(unresolved);
         assertThat(row.path("openCount").asInt(-1)).isEqualTo(open);
     }
 
@@ -687,16 +690,22 @@ class IssueCockpitIntegrationTest {
         for (int i = 0; i < monthly.size(); i++) {
             issue(991151L + i, "UNASSIGNED", LocalDate.parse(monthly.get(i)), null, null, null, null, null);
         }
+        jdbc.sql("""
+                UPDATE t_issue SET required_completion_date=CASE
+                    WHEN id=:superOverdue THEN :future WHEN id=:overdue THEN NULL ELSE :past END
+                WHERE id IN (:superOverdue,:overdue,991144,991145)
+                """).param("superOverdue", ABOVE_THRESHOLD).param("overdue", YESTERDAY)
+                .param("future", DAY.plusDays(5)).param("past", DAY.minusDays(18)).update();
     }
 
     private void issue(long id, String status, LocalDate proposed, LocalDate due, LocalDate actual, LocalDate closed,
                        Long rd, Long integration) {
         jdbc.sql("""
                 INSERT INTO t_issue (id,issue_no,title,type,status,proposed_by,proposed_on,problem_html,
-                                     required_completion_date,actual_completion_date,closed_on,rd_project_id,
+                                     required_completion_date,expected_completion_date,actual_completion_date,closed_on,rd_project_id,
                                      integration_project_id,create_time,update_time)
                 VALUES (:id,CONCAT('CK-',:id),'工单验收','BUG',:status,:actor,:proposed,'<p>样本</p>',
-                        :due,:actual,:closed,:rd,:integration,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
+                        :due,:due,:actual,:closed,:rd,:integration,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
                 """).param("id", id).param("status", status).param("actor", ALICE).param("proposed", proposed)
                 .param("due", due).param("actual", actual).param("closed", closed).param("rd", rd)
                 .param("integration", integration).update();

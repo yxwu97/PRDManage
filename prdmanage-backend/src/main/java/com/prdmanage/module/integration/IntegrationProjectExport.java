@@ -37,9 +37,11 @@ class IntegrationProjectExport implements ExportAdapter {
                 IntegrationQuery.text(input, "partnerName"), IntegrationQuery.text(input, "province"),
                 IntegrationQuery.text(input, "city"), IntegrationQuery.enumValue(input, "archive", Archive.class));
         var rows = projects.list(projects.selection(actor, access, filters), IntegrationQuery.exportSort(request.sort()),
-                offset, limit).stream().<List<?>>map(row -> Arrays.asList(row.projectNo(),row.name(),row.customerTypeLabel(),
-                row.projectType(),row.partnerName(),row.province(),row.city(),row.status(),row.acceptedOn(),row.managerName()))
+                offset, limit).stream().<List<?>>map(row -> Arrays.asList(row.projectNo(), row.name(), row.oaCustomerNames(),
+                row.customerTypeLabel(), row.projectType(), row.partnerName(), row.province(), row.city(),
+                row.status(), row.acceptedOn(), row.managerName()))
                 .toList();
-        return new ExportRows(List.of("项目编号","项目名称","客户类型","项目类型","合作商","省份","城市","状态","验收日期","负责人"), rows);
+        return new ExportRows(List.of("项目编号", "项目名称", "OA关联客户名称", "客户类型", "项目类型", "合作商",
+                "省份", "城市", "状态", "验收日期", "负责人"), rows);
     }
 }

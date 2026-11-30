@@ -135,6 +135,10 @@ onMounted(load)
 </template>
 <style scoped>
 .project-summary { padding: 20px; }
-.project-summary :deep(.record-details) { grid-template-columns: repeat(2, minmax(66px, max-content) minmax(100px, 1fr)); }
+.project-summary :deep(.record-details) { grid-template-columns: repeat(2, minmax(66px, max-content) minmax(0, 1fr)); }
+.project-summary :deep(.record-details dd.full-span) { grid-column: 2 / -1; }
 .integration-tabs { margin-block: 16px 12px; }
+@media (max-width: 760px) {
+  .project-summary :deep(.record-details) { grid-template-columns: minmax(66px, max-content) minmax(0, 1fr); }
+}
 </style>

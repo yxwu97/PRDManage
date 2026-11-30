@@ -340,6 +340,7 @@ class OaSyncRunIntegrationTest {
         assertThat(closed.path("participants").size()).isEqualTo(2);
         closed.path("participants").forEach(person -> assertThat(person.path("role").asText()).isEqualTo("OWNER"));
         assertThat(closed.path("closedOn").isNull()).isTrue();
+        assertThat(closed.path("resolvedOn").asText()).isEqualTo("2026-11-22");
         assertLifecycleAudit(sourceIssue("CLOSE"), run, null, "CLOSED", null, "2026-11-24");
         for (String suffix : List.of("BAD", "DIFF", "EMPTY")) assertLifecycle(suffix, "UNASSIGNED", null);
         for (String suffix : List.of("BAD", "DIFF", "AMB")) assertPendingConflict(sourceIssue(suffix), "1");
@@ -376,7 +377,7 @@ class OaSyncRunIntegrationTest {
         var reopened = assertLifecycle("V2C", "IN_PROGRESS", null);
         assertThat(reopened.path("closedOn").asText()).isEqualTo("2026-11-25");
         assertThat(reopened.path("participants").get(0).path("userId").asText()).isEqualTo(owner);
-        assertThat(assertLifecycle("V2R", "IN_PROGRESS", null).path("resolvedOn").asText()).isEqualTo("2026-11-20");
+        assertThat(assertLifecycle("V2R", "IN_PROGRESS", null).path("resolvedOn").isNull()).isTrue();
         assertThat(Long.parseLong(issueVersion(closedId))).isEqualTo(Long.parseLong(version) + 1);
         assertThat(Long.parseLong(issueVersion(resolvedId))).isEqualTo(Long.parseLong(resolvedVersion) + 1);
         assertLifecycleAudit(closedId, replay, "CLOSED", "IN_PROGRESS", "2026-11-24", null);
@@ -387,6 +388,75 @@ class OaSyncRunIntegrationTest {
         assertCounts(repeat, 0, 0, 2, 0);
         assertThat(List.of(issueVersion(closedId), issueVersion(resolvedId))).isEqualTo(reviewed);
         System.out.printf("V05 v2 reopen=%s repeat=%s%n", replay, repeat);
+    }
+
+    @Test
+    void upgradesV3ExpectedDateOnceAndPreservesLaterManualOrFrozenValues() throws Exception {
+        Files.createFile(work.resolve("release"));
+        var editable = mappedRow("V3E", "历史处理中", "历史客户A");
+        var terminal = mappedRow("V3C", "历史已关闭", "历史客户B");
+        for (var row : List.of(editable, terminal)) row.put("YUJWCRQ", "2026-12-05");
+        terminal.put("GUIDRQ", "2026-11-25");
+        terminal.put("LIUCZT", "已归档");
+        rows = List.of(editable, terminal);
+        awaitStatus(start(), "SUCCEEDED");
+        var ids = List.of(sourceIssue("V3E"), sourceIssue("V3C"));
+        for (String id : ids) setV3ExpectedDateBaseline(id);
+        String upgrade = start();
+        awaitStatus(upgrade, "SUCCEEDED");
+        assertCounts(upgrade, 0, 2, 0, 0);
+        String editableId = ids.get(0), terminalId = ids.get(1);
+        assertThat(assertLifecycle("V3E", "IN_PROGRESS", null).path("expectedCompletionDate").asText()).isEqualTo("2026-12-05");
+        assertThat(assertLifecycle("V3C", "CLOSED", "2026-11-25").path("expectedCompletionDate").asText()).isEqualTo("2026-12-05");
+        for (String id : ids) {
+            assertPendingConflict(id, "0");
+            assertThat(value("SELECT mapping_values->>'$.fields.expectedCompletionDate' FROM t_issue_oa_source WHERE issue_id=" + id))
+                    .isEqualTo("2026-12-05");
+        }
+        var versions = List.of(issueVersion(editableId), issueVersion(terminalId));
+        String repeat = start();
+        awaitStatus(repeat, "SUCCEEDED");
+        assertCounts(repeat, 0, 0, 2, 0);
+        assertThat(List.of(issueVersion(editableId), issueVersion(terminalId))).isEqualTo(versions);
+        api("PUT", "/issues/" + editableId, Map.of("version", versions.get(0), "expectedCompletionDate", "2026-12-07"), 200);
+        terminal.put("YUJWCRQ", "2026-12-09");
+        String manualVersion = issueVersion(editableId);
+        String changed = start();
+        awaitStatus(changed, "SUCCEEDED");
+        assertCounts(changed, 0, 2, 0, 0);
+        assertPendingConflict(editableId, "1");
+        assertThat(value("SELECT expected_completion_date FROM t_issue WHERE id=" + editableId)).isEqualTo("2026-12-07");
+        assertThat(value("SELECT expected_completion_date FROM t_issue WHERE id=" + terminalId)).isEqualTo("2026-12-05");
+        assertThat(List.of(issueVersion(editableId), issueVersion(terminalId))).containsExactly(manualVersion, versions.get(1));
+        System.out.printf("V02 expected date v3 upgrade=%s repeat=%s manual-and-frozen=%s%n", upgrade, repeat, changed);
+    }
+
+    @Test
+    void updatesOaResolutionAndKeepsHistoricalLifecycleWhenArchiveIsInvalid() throws Exception {
+        Files.createFile(work.resolve("release"));
+        var resolved = mappedRow("RES", "OA 已解决", "历史客户A");
+        var archived = mappedRow("ARC", "OA 已归档", "历史客户B");
+        archived.put("GUIDRQ", "2026-11-26");
+        archived.put("LIUCZT", "已归档");
+        rows = List.of(resolved, archived);
+        awaitStatus(start(), "SUCCEEDED");
+        String resolvedId = sourceIssue("RES"), archivedId = sourceIssue("ARC");
+        execute("UPDATE t_issue_oa_source SET mapping_version=3 WHERE issue_id=" + resolvedId);
+        resolved.put("SHIJWCRQ", "2026-11-24");
+        archived.put("SHIJWCRQ", "2026-11-24");
+        archived.put("GUIDRQ", "2026-02-30");
+        String replay = start();
+        awaitStatus(replay, "SUCCEEDED");
+        assertCounts(replay, 0, 2, 0, 0);
+        var detail = assertLifecycle("RES", "RESOLVED", null);
+        assertThat(detail.path("resolvedOn").asText()).isEqualTo("2026-11-24");
+        assertThat(detail.path("expectedCompletionDate").asText()).isEqualTo("2026-11-30");
+        assertThat(detail.path("participants").size()).isEqualTo(2);
+        assertThat(detail.path("resolvedBy").isNull()).isTrue();
+        assertPendingConflict(resolvedId, "0");
+        assertThat(assertLifecycle("ARC", "CLOSED", "2026-11-26").path("resolvedOn").isNull()).isTrue();
+        assertPendingConflict(archivedId, "1");
+        System.out.printf("V02 OA resolved and invalid archive replay=%s%n", replay);
     }
 
     @Test
@@ -462,6 +532,93 @@ class OaSyncRunIntegrationTest {
         assertThat(detail.path("productId").asText()).isEqualTo(product);
         assertThat(detail.path("deviceModelId").isNull()).isTrue();
         assertThat(value("SELECT user_no FROM t_user WHERE id=" + person)).isEqualTo(oldNumber);
+    }
+
+    @Test
+    void matchesProjectNamesBeforeAliasesAndCleansNewCustomerProjects() throws Exception {
+        Files.createFile(work.resolve("release"));
+        String exactName = tag + "深大图书馆";
+        String sharedAlias = tag + "共有别名";
+        var main = createCustomerProject(tag + "深圳大学图书馆", "Ａ" + tag + "　 North  Library|" + exactName + "｜" + sharedAlias);
+        var exact = createCustomerProject(exactName, sharedAlias);
+        String invalid = " |｜　| ";
+        String cleanName = tag + "新客户图书馆";
+        rows = List.of(customerRow("ALIAS1", "A" + tag + " North Library"),
+                customerRow("ALIAS2", "Ａ" + tag + "　 North　Library"),
+                customerRow("EXACT", exactName), customerRow("AMBIGUOUS", sharedAlias),
+                customerRow("INVALID", invalid), customerRow("NEW", " " + tag + "新|客户｜图书馆 "),
+                customerRow("NEWAGAIN", cleanName));
+
+        long serial = Long.parseLong(sequence("OA_PROJECT"));
+        String run = start();
+        awaitStatus(run, "SUCCEEDED");
+        assertCounts(run, 7, 0, 0, 0);
+        assertCustomerMatch("ALIAS1", main.path("id").asText());
+        assertCustomerMatch("ALIAS2", main.path("id").asText());
+        assertCustomerMatch("EXACT", exact.path("id").asText());
+        assertCustomerMatch("AMBIGUOUS", null);
+        assertCustomerMatch("INVALID", null);
+        String created = linkedCustomerProject("NEW");
+        assertThat(created).isNotBlank();
+        assertCustomerMatch("NEW", created);
+        assertCustomerMatch("NEWAGAIN", created);
+        var project = api("GET", "/integration-projects/" + created, null, 200);
+        assertThat(project.path("name").asText()).isEqualTo(cleanName);
+        assertThat(project.path("oaCustomerNames").asText()).isEqualTo(cleanName);
+        assertThat(Long.parseLong(sequence("OA_PROJECT"))).isEqualTo(serial + 1);
+    }
+
+    @Test
+    void picksUpAnAliasAddedAfterTheBatchProjectCacheWasBuilt() throws Exception {
+        String warmName = tag + "缓存预热";
+        String changedName = tag + "批次内更新项目";
+        var warm = createCustomerProject(warmName, "");
+        var changed = createCustomerProject(changedName, tag + "初始别名");
+        String alias = "A" + tag + " 批次别名";
+        rows = List.of(customerRow("WARM", warmName), customerRow("AFTER", alias));
+        long serial = Long.parseLong(sequence("OA_PROJECT"));
+
+        installBlock("WARM");
+        Files.createFile(work.resolve("release"));
+        String run = start();
+        try {
+            waitFor("first project lookup completed within OA batch", this::enteredGate);
+            var update = customerProjectInput(changedName, "Ａ" + tag + "　　批次别名");
+            update.put("version", changed.path("version").asText());
+            api("PUT", "/integration-projects/" + changed.path("id").asText(), update, 200);
+        } finally {
+            value("SELECT RELEASE_LOCK('" + tag + "')");
+        }
+
+        awaitStatus(run, "SUCCEEDED");
+        assertCounts(run, 2, 0, 0, 0);
+        assertCustomerMatch("WARM", warm.path("id").asText());
+        assertCustomerMatch("AFTER", changed.path("id").asText());
+        assertThat(Long.parseLong(sequence("OA_PROJECT"))).isEqualTo(serial);
+    }
+
+    private JsonNode createCustomerProject(String name, String aliases) throws Exception {
+        return api("POST", "/integration-projects", customerProjectInput(name, aliases), 200);
+    }
+
+    private ObjectNode customerProjectInput(String name, String aliases) throws Exception {
+        String category = value("SELECT id FROM t_dictionary_item WHERE item_code='OA_UNCLASSIFIED'");
+        return JSON.createObjectNode().put("name", name).put("oaCustomerNames", aliases)
+                .put("customerTypeItemId", category).put("projectType", "OTHER");
+    }
+
+    private Map<String, String> customerRow(String suffix, String customer) {
+        return Map.of("DANH", tag + suffix, "XIANGXMS", "客户归集验收 " + suffix, "KEHMC", customer, "RENWULX", "问题");
+    }
+
+    private String linkedCustomerProject(String suffix) throws Exception {
+        return value("SELECT integration_project_id FROM t_issue WHERE id=" + sourceIssue(suffix));
+    }
+
+    private void assertCustomerMatch(String suffix, String projectId) throws Exception {
+        assertThat(linkedCustomerProject(suffix)).as("project linked from " + suffix).isEqualTo(projectId);
+        assertThat(value("SELECT pending_customer FROM t_issue_oa_source WHERE issue_id=" + sourceIssue(suffix)))
+                .as("customer status for " + suffix).isEqualTo(projectId == null ? "1" : "0");
     }
 
     @Test
@@ -600,6 +757,9 @@ class OaSyncRunIntegrationTest {
         assertThat(api("PUT", path, update, 409).path("errorCode").asText()).isNotBlank();
         var invalid = workOrder("错误").put("version", issueVersion(issue)).put("requiredCompletionDate", "2026-02-30");
         assertThat(api("PUT", path, invalid, 422).path("fieldErrors").has("requiredCompletionDate")).isTrue();
+        invalid.put("requiredCompletionDate", "2026-11-30").put("expectedCompletionDate", "2026-02-30");
+        assertThat(api("PUT", path, invalid, 422).path("fieldErrors").has("expectedCompletionDate")).isTrue();
+        invalid.put("expectedCompletionDate", "2026-12-05");
         invalid.put("requiredCompletionDate", "2026-11-30").put("codeOrStructureChange", "长".repeat(121));
         assertThat(api("PUT", path, invalid, 422).path("fieldErrors").has("codeOrStructureChange")).isTrue();
         var clear = JSON.createObjectNode().put("version", issueVersion(issue));
@@ -752,6 +912,155 @@ class OaSyncRunIntegrationTest {
         System.out.printf("V03 queued=%s crash=%s replay=%s stopped=%s committed=%d%n", queued, interrupted, replay, stopped, done);
     }
 
+    @Test
+    void historicalClosePreservesOaFieldsUntilManualReopen() throws Exception {
+        Files.createFile(work.resolve("release"));
+        var first = mappedRow("HIST", "原 OA 内容", "历史关闭客户");
+        first.put("SHENQRQ", "2025-08-20");
+        first.put("YUJWCRQ", "2025-09-02");
+        rows = List.of(first);
+        awaitStatus(start(), "SUCCEEDED");
+        String id = sourceIssue("HIST");
+
+        String endpoint = "/issues/historical-status";
+        var selected = Map.of("id", id, "version", issueVersion(id));
+        var invalid = Map.of("cutoffDate", "2025-08-19", "scope", "SELECTED", "items", List.of(selected));
+        var response = request("POST", endpoint, invalid);
+        assertThat(response.statusCode()).isEqualTo(422);
+        var error = JSON.readTree(response.body()).path("data");
+        assertThat(error.path("errorCode").asText()).isEqualTo("VALIDATION_FAILED");
+        assertThat(error.path("conflicts").get(0).asText()).isEqualTo(tag + "HIST");
+        var detail = readHistoricalState(id, "IN_PROGRESS", null);
+        assertThat(detail.path("description").isNull()).isTrue();
+        assertThat(detail.path("transitions")).isEmpty();
+
+        var valid = Map.of("cutoffDate", "2025-08-20", "scope", "SELECTED", "items", List.of(selected));
+        assertThat(api("POST", endpoint, valid, 200).path("updatedCount").asInt()).isOne();
+        String manualDate = "2025-09-02";
+        var closed = readHistoricalState(id, "CLOSED", manualDate);
+        var description = closed.path("description").asText();
+        assertThat(description).contains("强制历史状态更新，源状态：处理中").endsWith("，更新人：OA 验收");
+        assertThat(closed.path("transitions").get(0).path("action").asText()).isEqualTo("BATCH_STATUS");
+        assertThat(value("SELECT COUNT(*) FROM t_operation_log WHERE action='HISTORICAL_STATUS' AND target_id=" + id))
+                .isEqualTo("1");
+        assertThat(archivalFlag(id)).isEqualTo("true");
+
+        var contradictory = new HashMap<>(first);
+        contradictory.put("XIANGXMS", "变更后的 OA 内容");
+        contradictory.put("LIUCZT", "未归档");
+        contradictory.put("GUIDRQ", "2025-09-24");
+        contradictory.put("SHIJWCRQ", "2025-09-23");
+        rows = List.of(contradictory);
+        awaitStatus(start(), "SUCCEEDED");
+        var stillClosed = readHistoricalState(id, "CLOSED", manualDate);
+        assertThat(stillClosed.path("description").asText()).isEqualTo(description);
+        assertThat(stillClosed.path("resolvedOn").isNull()).isTrue();
+        assertThat(archivalFlag(id)).isEqualTo("true");
+        assertThat(value("SELECT pending_conflict FROM t_issue_oa_source WHERE issue_id=" + id)).isEqualTo("1");
+
+        preserveHistoryWhenOrdinaryUserReopens(id);
+        reopenAndSyncIssue(first, id);
+    }
+
+    private void preserveHistoryWhenOrdinaryUserReopens(String id) throws Exception {
+        var department = value("SELECT id FROM t_department WHERE dept_no='ROOT'");
+        var user = api("POST", "/users", Map.of("displayName", "历史更新普通验收" + tag, "departmentId", department,
+                "initialPassword", password), 200);
+        String adminToken = token;
+        try {
+            token = api("POST", "/auth/login", Map.of("userNo", user.path("userNo").asText(), "password", password), 200)
+                    .path("accessToken").asText();
+            api("GET", "/issues/historical-status/candidates", null, 403);
+            api("POST", "/issues/historical-status", Map.of("cutoffDate", "2025-08-20", "scope", "ALL_MATCHING"), 403);
+            api("PUT", "/issues/" + id, Map.of("version", issueVersion(id), "status", "IN_PROGRESS"), 200);
+            assertThat(archivalFlag(id)).isEqualTo("true");
+        } finally {
+            token = adminToken;
+        }
+        api("PUT", "/issues/" + id, Map.of("version", issueVersion(id), "status", "CLOSED",
+                "actualCompletionDate", "2025-09-02"), 200);
+    }
+
+    private void reopenAndSyncIssue(Map<String, String> first, String id) throws Exception {
+        api("PUT", "/issues/" + id, Map.of("version", issueVersion(id), "status", "IN_PROGRESS"), 200);
+        assertThat(archivalFlag(id)).isNull();
+        var pending = new HashMap<>(first);
+        pending.put("XIANGXMS", "重开后 OA 内容");
+        pending.put("SHIJWCRQ", "2025-09-23");
+        rows = List.of(pending);
+        awaitStatus(start(), "SUCCEEDED");
+        assertThat(readHistoricalState(id, "RESOLVED", null).path("resolvedOn").asText()).isEqualTo("2025-09-23");
+    }
+
+    private JsonNode readHistoricalState(String id, String status, String date) throws Exception {
+        var detail = api("GET", "/issues/" + id, null, 200);
+        assertThat(detail.path("status").asText()).isEqualTo(status);
+        assertThat(detail.path("actualCompletionDate").asText(null)).isEqualTo(date);
+        return detail;
+    }
+
+    private String archivalFlag(String id) throws Exception {
+        return value("SELECT JSON_EXTRACT(mapping_values,'$.historicalClosed') FROM t_issue_oa_source WHERE issue_id=" + id);
+    }
+
+    @Test
+    void previewsAndClosesIssuesWithAllFourArchiveDatePriorities() throws Exception {
+        String cutoff = "2025-06-20";
+        var sourceDates = List.of(
+                List.of("2025-06-25", "2025-06-26", "2025-06-27"),
+                List.of("NULL", "2025-06-26", "2025-06-27"),
+                List.of("NULL", "NULL", "2025-06-27"),
+                List.of("NULL", "NULL", "NULL"));
+        var expected = List.of("2025-06-25", "2025-06-26", "2025-06-27", cutoff);
+        var numbers = new java.util.ArrayList<String>();
+        var selected = new java.util.ArrayList<Map<String, String>>();
+        for (int index = 0; index < sourceDates.size(); index++) {
+            String number = tag + "PRIORITY" + index;
+            numbers.add(number);
+            selected.add(seedHistoricalIssue(number, cutoff, sourceDates.get(index)));
+        }
+        var candidates = api("GET", "/issues/historical-status/candidates?cutoffDate=" + cutoff + "&pageSize=100",
+                null, 200).path("page").path("items");
+        for (int index = 0; index < numbers.size(); index++) {
+            assertHistoricalCandidate(candidates, numbers.get(index), expected.get(index));
+        }
+        var result = api("POST", "/issues/historical-status",
+                Map.of("cutoffDate", cutoff, "scope", "SELECTED", "items", selected), 200);
+        assertThat(result.path("updatedCount").asInt()).isEqualTo(4);
+        assertThat(result.path("skippedCount").asInt()).isZero();
+        for (int index = 0; index < selected.size(); index++) {
+            var detail = api("GET", "/issues/" + selected.get(index).get("id"), null, 200);
+            assertThat(detail.path("actualCompletionDate").asText()).isEqualTo(expected.get(index));
+            assertThat(detail.path("status").asText()).isEqualTo("CLOSED");
+            assertThat(detail.path("description").asText()).startsWith("已有说明\n强制历史状态更新");
+        }
+    }
+
+    private Map<String, String> seedHistoricalIssue(String number, String cutoff, List<String> dates) throws Exception {
+        try (var insert = db.prepareStatement("""
+                INSERT INTO t_issue(issue_no,title,type,status,proposed_by,proposed_on,problem_html,description,
+                    actual_completion_date,expected_completion_date,required_completion_date,create_time,update_time)
+                SELECT ?, '优先级验收', 'BUG', 'RESOLVED', id, ?, '<p>验收工单</p>', '已有说明', ?, ?, ?,
+                    UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) FROM t_user WHERE user_no=?
+                """)) {
+            insert.setString(1, number);
+            insert.setString(2, cutoff);
+            for (int i = 0; i < dates.size(); i++) {
+                String date = dates.get(i);
+                insert.setDate(i + 3, "NULL".equals(date) ? null : java.sql.Date.valueOf(date));
+            }
+            insert.setString(6, account);
+            assertThat(insert.executeUpdate()).isOne();
+        }
+        return Map.of("id", value("SELECT id FROM t_issue WHERE issue_no='" + number + "'"), "version", "0");
+    }
+
+    private static void assertHistoricalCandidate(JsonNode candidates, String number, String target) {
+        var match = java.util.stream.StreamSupport.stream(candidates.spliterator(), false)
+                .filter(item -> number.equals(item.path("issueNo").asText())).findFirst();
+        assertThat(match).hasValueSatisfying(row -> assertThat(row.path("targetActualCompletionDate").asText()).isEqualTo(target));
+    }
+
     private boolean enteredGate() throws Exception {
         return value("SELECT IS_USED_LOCK('" + tag + "entered')") != null;
     }
@@ -824,6 +1133,7 @@ class OaSyncRunIntegrationTest {
         assertThat(detail.path("proposerName").asText()).isEqualTo(tag + "申请人" + suffix);
         assertThat(detail.path("proposedOn").asText()).isEqualTo("2026-11-18");
         assertThat(detail.path("requiredCompletionDate").asText()).isEqualTo("2026-11-30");
+        assertThat(detail.path("expectedCompletionDate").asText()).isEqualTo("2026-11-30");
         assertThat(detail.path("status").asText()).isEqualTo("IN_PROGRESS");
         assertThat(detail.path("actualCompletionDate").isNull()).isTrue();
         assertThat(detail.path("transitions").isEmpty()).isTrue();
@@ -845,12 +1155,21 @@ class OaSyncRunIntegrationTest {
         assertThat(detail.path("status").asText()).isEqualTo(status);
         assertThat(detail.path("actualCompletionDate").asText(null)).isEqualTo(date);
         assertThat(detail.path("transitions").isEmpty()).isTrue();
-        assertThat(value("SELECT mapping_version FROM t_issue_oa_source WHERE issue_id=" + issue)).isEqualTo("3");
+        assertThat(value("SELECT mapping_version FROM t_issue_oa_source WHERE issue_id=" + issue)).isEqualTo("4");
         return detail;
     }
 
     private void assertPendingConflict(String issue, String expected) throws Exception {
         assertThat(value("SELECT pending_conflict FROM t_issue_oa_source WHERE issue_id=" + issue)).isEqualTo(expected);
+    }
+
+    private void setV3ExpectedDateBaseline(String issue) throws Exception {
+        execute("UPDATE t_issue SET expected_completion_date=required_completion_date WHERE id=" + issue);
+        execute("""
+                UPDATE t_issue_oa_source SET mapping_version=3,
+                    mapping_values=JSON_SET(mapping_values, '$.fields.expectedCompletionDate', '2026-11-30')
+                WHERE issue_id=
+                """ + issue);
     }
 
     private void assertLifecycleAudit(String issue, String run, String before, String after,
@@ -871,7 +1190,7 @@ class OaSyncRunIntegrationTest {
                 UPDATE t_issue SET issue_no='HIST-%s',proposed_on=CURRENT_DATE,
                     proposed_by=(SELECT id FROM t_user WHERE user_no='%s'),custom_integration_type=NULL,
                     oa_task_type=NULL,code_or_structure_change=NULL,operations_self_handling=NULL,
-                    required_completion_date=NULL,solution_html=NULL,status='%s'
+                    required_completion_date=NULL,expected_completion_date=NULL,solution_html=NULL,status='%s'
                  WHERE id=%s
                 """.formatted(tag + suffix, account, status, issue));
     }
@@ -953,7 +1272,8 @@ class OaSyncRunIntegrationTest {
     private ObjectNode workOrder(String label) {
         return JSON.createObjectNode().put("customIntegrationType", label + "定制").put("oaTaskType", label + "任务")
                 .put("codeOrStructureChange", label + "代码").put("operationsSelfHandling", label + "运维")
-                .put("requiredCompletionDate", label.equals("初始") ? "2026-11-30" : "2026-12-01");
+                .put("requiredCompletionDate", label.equals("初始") ? "2026-11-30" : "2026-12-01")
+                .put("expectedCompletionDate", label.equals("初始") ? "2026-12-05" : "2026-12-07");
     }
 
     private void assertWorkOrder(JsonNode actual, String label) {

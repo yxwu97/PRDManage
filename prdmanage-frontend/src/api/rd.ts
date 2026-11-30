@@ -1,6 +1,6 @@
 import { request } from '../utils/http'
 import type { EntityId, EntityVersion } from '../utils/decimalString'
-import type { Page, UserOption } from './system'
+import type { OwnerRef, Page, UserOption } from './system'
 import type { PrivateFile } from './file'
 
 export type ProjectType = 'HARDWARE' | 'SOFTWARE'
@@ -28,6 +28,10 @@ export interface TaskQuery extends PageQuery {
   plannedEndBefore?: string
   status?: TaskStatus
   mine?: boolean
+  overdue?: boolean
+  superOverdue?: boolean
+  completedFrom?: string
+  completedTo?: string
 }
 export interface ProjectWrite {
   projectNo: string
@@ -117,6 +121,7 @@ export interface Task extends Omit<TaskWrite, 'participants' | 'attachmentFileId
   status: TaskStatus
   priorityLabel: string | null
   ownerNames: string | null
+  owners: OwnerRef[]
   actualStartDate: string | null
   actualEndDate: string | null
   deliverable: string | null

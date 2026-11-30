@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import {
-  issueApi, type Issue, type IssueBatchDateMode, type IssueBatchStatusResult, type IssueBatchTarget,
+  issueApi, type Issue, type IssueBatchDateMode, type IssueBatchStatusResult, type IssueBatchStatusWrite, type IssueBatchTarget,
 } from '../../api/issue'
 import FormField from '../../components/common/FormField.vue'
 import ModalPanel from '../../components/common/ModalPanel.vue'
@@ -9,9 +9,12 @@ import { useFormFeedback } from '../../composables/useFormFeedback'
 import { ApiError } from '../../utils/http'
 import { issueStatuses } from './presentation'
 
+type BatchRow = Pick<Issue, 'id' | 'version' | 'status' | 'requiredCompletionDate'> &
+  ({ issueNo: string; supportNo?: never } | { supportNo: string; issueNo?: never })
 const props = defineProps<{
   target: IssueBatchTarget
-  rows: Pick<Issue, 'id' | 'version' | 'status' | 'issueNo' | 'requiredCompletionDate'>[]
+  rows: BatchRow[]
+  submitBatch?: (data: IssueBatchStatusWrite) => Promise<IssueBatchStatusResult>
 }>()
 const emit = defineEmits<{ close: []; completed: [IssueBatchStatusResult]; reload: [] }>()
 const { pending, failure, fields, submit } = useFormFeedback()
@@ -34,7 +37,7 @@ function save() {
   if (missingDate.value.length || stale.value) return
   return submit(async () => {
     try {
-      const result = await issueApi.batchStatus({
+      const result = await (props.submitBatch ?? issueApi.batchStatus)({
         items: props.rows.map(({ id, version }) => ({ id, version })),
         targetStatus: props.target,
         completionDateMode: mode.value,
@@ -65,7 +68,7 @@ function save() {
         <input :id="id" v-model="date" type="date" required :disabled="pending" :aria-describedby="descriptionId" />
       </FormField>
       <p v-if="missingDate.length" class="inline-error" role="alert">
-        有 {{ missingDate.length }} 条待处理记录缺少要求完成日期。涉及记录 {{ missingDate.map(row => row.issueNo).join('、') }}
+        有 {{ missingDate.length }} 条待处理记录缺少要求完成日期。涉及记录 {{ missingDate.map(row => row.supportNo ?? row.issueNo).join('、') }}
       </p>
       <p v-if="failure" class="inline-error" role="alert">{{ failure }}</p>
     </form>

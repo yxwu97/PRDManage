@@ -40,8 +40,10 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public PageResult<UserOption> options(String q, boolean includeInactive, int page, int size) {
-        return mapper.options(SystemChecks.pattern(q), includeInactive, SystemChecks.page(page, size));
+    public PageResult<UserOption> options(String q, Long userId, boolean includeInactive, int page, int size) {
+        var paging = SystemChecks.page(page, size);
+        return userId == null ? mapper.options(SystemChecks.pattern(q), includeInactive, paging)
+                : mapper.optionById(userId, paging);
     }
 
     public User get(long id) {

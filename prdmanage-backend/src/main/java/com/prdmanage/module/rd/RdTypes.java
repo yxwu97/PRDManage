@@ -86,12 +86,22 @@ public final class RdTypes {
                                  String deliverable) {
     }
 
+    public record OwnerRef(long userId, String displayName) {
+    }
+
     public record Task(long id, long projectId, String projectName, String projectNo, Long packageId,
                        String packageName, Long sourceIssueId, String sourceIssueNo, String sourceIssueTitle,
                        String taskNo, String name, TaskStatus status, Long priorityItemId, String priorityLabel, String ownerNames,
                        LocalDate plannedStartDate, LocalDate plannedEndDate, LocalDate actualStartDate,
                        LocalDate actualEndDate, String deliverable, String description, LocalDateTime createTime,
-                       LocalDateTime updateTime, long version, boolean archived, boolean overdue) {
+                       LocalDateTime updateTime, long version, boolean archived, boolean overdue,
+                       List<OwnerRef> owners) {
+        Task withOwners(List<OwnerRef> owners) {
+            return new Task(id, projectId, projectName, projectNo, packageId, packageName, sourceIssueId,
+                    sourceIssueNo, sourceIssueTitle, taskNo, name, status, priorityItemId, priorityLabel,
+                    ownerNames, plannedStartDate, plannedEndDate, actualStartDate, actualEndDate,
+                    deliverable, description, createTime, updateTime, version, archived, overdue, List.copyOf(owners));
+        }
     }
 
     public record Attachment(long fileId, String originalName, String mediaType, long sizeBytes,

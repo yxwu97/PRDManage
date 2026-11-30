@@ -5,12 +5,13 @@ import { idFrom, returnPath } from '../rd/presentation'
 
 export const typeLabels: Record<CommentTarget, string> = {
   RD_PROJECT: '研发项目', INTEGRATION_PROJECT: '集成项目', RD_TASK: '研发任务', INTEGRATION_TASK: '交付任务',
-  ISSUE: '需求与 Bug', HARDWARE_PRODUCT: '硬件产品', SOFTWARE_PRODUCT: '软件产品', DEVICE_MODEL: '设备型号',
+  ISSUE: '需求与 Bug', PRESALES_SUPPORT: '售前技术支持',
+  HARDWARE_PRODUCT: '硬件产品', SOFTWARE_PRODUCT: '软件产品', DEVICE_MODEL: '设备型号',
 }
 
 export const groupLabels: Record<CollaborationGroup, string> = {
   INTEGRATION_PROJECT: '集成项目', RD_PROJECT: '研发项目', TASK: '任务', ISSUE: '需求与 Bug',
-  PRODUCT: '产品', DEVICE_MODEL: '设备',
+  PRESALES_SUPPORT: '售前技术支持', PRODUCT: '产品', DEVICE_MODEL: '设备',
 }
 
 export function targetFrom(query: LocationQuery) {

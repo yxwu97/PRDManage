@@ -54,6 +54,14 @@ function width(count: number) {
   return count / Math.max(1, max.value) * 100 + '%'
 }
 
+function ownerIssueLink(row: WorkbenchIssues['currentByOwner'][number], from: string, overdue = false) {
+  return { path: '/issues', query: {
+    status: 'UNASSIGNED,IN_PROGRESS,RESOLVED', from,
+    ...(row.userId ? { ownerId: row.userId, ownerName: row.displayName } : { unassignedOwner: 'true' }),
+    ...(overdue ? { overdue: 'true' } : {}),
+  } }
+}
+
 async function load() {
   if (disposed) return
   const request = ++generation
@@ -136,10 +144,12 @@ onBeforeUnmount(() => { disposed = true; generation++ })
               <thead><tr><th scope="col" class="table-name">责任人</th><th scope="col">未关闭</th><th scope="col">逾期未关闭</th></tr></thead>
               <tbody>
                 <tr v-for="row in result.currentByOwner" :key="row.userId ?? 'unassigned'">
-                  <td class="table-name"><span class="overview-owner-name">{{ row.displayName }}</span>
+                  <td class="table-name"><RouterLink class="text-button overview-owner-name"
+                    :to="ownerIssueLink(row, $route.fullPath)">{{ row.displayName }}</RouterLink>
                     <small v-if="row.userNo">{{ row.userNo }}</small></td>
-                  <td>{{ row.openCount }}</td>
-                  <td :class="{ late: row.overdueCount > 0 }">{{ row.overdueCount }}</td>
+                  <td><RouterLink class="text-button" :to="ownerIssueLink(row, $route.fullPath)">{{ row.openCount }}</RouterLink></td>
+                  <td :class="{ late: row.overdueCount > 0 }"><RouterLink class="text-button"
+                    :to="ownerIssueLink(row, $route.fullPath, true)">{{ row.overdueCount }}</RouterLink></td>
                 </tr>
               </tbody>
             </table>
@@ -258,6 +268,7 @@ onBeforeUnmount(() => { disposed = true; generation++ })
 .workbench-owners { max-height: 282px; overflow: auto; }
 .workbench-owners thead { position: sticky; top: 0; background: var(--surface); }
 .counts-table :is(th, td):nth-child(n + 2) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.counts-table .late .text-button { color: inherit; }
 .stacked-cell { width: 34%; min-width: 80px; }
 .stacked-bar { display: flex; height: 10px; overflow: hidden; border-radius: 2px; }
 .stacked-done { background: var(--accent); }

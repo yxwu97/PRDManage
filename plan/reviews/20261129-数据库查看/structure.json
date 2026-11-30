@@ -1,0 +1,20 @@
+{
+  "plan": "/Users/software/PRDManage/plan/plan-20261129-数据库查看.md",
+  "shape": "document",
+  "repo": "/Users/software/PRDManage",
+  "stats": {
+    "lines": 156,
+    "headings": 13,
+    "stages": 0,
+    "tasks": 5,
+    "acceptance_items": 6
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "W005",
+      "message": "2/6 条验收项没有任务内显式引用（引用线索，语义覆盖须独立核验）",
+      "hint": "V03, V04"
+    }
+  ]
+}

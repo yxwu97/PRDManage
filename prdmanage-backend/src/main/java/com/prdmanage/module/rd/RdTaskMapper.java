@@ -1,11 +1,18 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.rd.RdTypes.OwnerRef;
 import com.prdmanage.module.rd.RdTypes.Task;
 import com.prdmanage.module.rd.RdTypes.TaskStatus;
 import com.prdmanage.module.rd.RdTypes.TaskWrite;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -41,7 +48,7 @@ class RdTaskMapper {
 
     Optional<Task> find(long id, LocalDate businessDate) {
         return jdbc.sql(RdQueries.PROJECT_TREE + PROJECTION + FROM + " WHERE t.id=:id")
-                .param("id", id).param("businessDate", businessDate).query(Task.class).optional();
+                .param("id", id).param("businessDate", businessDate).query(RdTaskMapper::task).optional();
     }
 
     Optional<LockedTask> state(long id, String mode) {
@@ -52,7 +59,38 @@ class RdTaskMapper {
         return query.bind(jdbc, RdQueries.PROJECT_TREE + PROJECTION + FROM + query.whereSql()
                         + " ORDER BY " + sort + " LIMIT :limit OFFSET :offset")
                 .param("businessDate", businessDate).param("limit", limit).param("offset", offset)
-                .query(Task.class).list();
+                .query(RdTaskMapper::task).list();
+    }
+
+    Map<Long, List<OwnerRef>> ownersByTasks(Collection<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        Map<Long, List<OwnerRef>> owners = new HashMap<>();
+        jdbc.sql("""
+                SELECT relation.task_id, u.id AS user_id, u.display_name
+                FROM t_rd_task_participant relation JOIN t_user u ON u.id=relation.user_id
+                WHERE relation.task_id IN (:ids) AND relation.role='OWNER'
+                ORDER BY relation.task_id, u.id
+                """).param("ids", ids).query((row, index) -> new TaskOwner(row.getLong("task_id"),
+                        new OwnerRef(row.getLong("user_id"), row.getString("display_name"))))
+                .list().forEach(row -> owners.computeIfAbsent(row.taskId(), id -> new ArrayList<>()).add(row.owner()));
+        return owners;
+    }
+
+    private static Task task(ResultSet row, int index) throws SQLException {
+        return new Task(row.getLong("id"), row.getLong("project_id"), row.getString("project_name"),
+                row.getString("project_no"), row.getObject("package_id", Long.class), row.getString("package_name"),
+                row.getObject("source_issue_id", Long.class), row.getString("source_issue_no"),
+                row.getString("source_issue_title"), row.getString("task_no"), row.getString("name"),
+                TaskStatus.valueOf(row.getString("status")), row.getObject("priority_item_id", Long.class),
+                row.getString("priority_label"), row.getString("owner_names"),
+                row.getObject("planned_start_date", LocalDate.class), row.getObject("planned_end_date", LocalDate.class),
+                row.getObject("actual_start_date", LocalDate.class), row.getObject("actual_end_date", LocalDate.class),
+                row.getString("deliverable"), row.getString("description"),
+                row.getObject("create_time", LocalDateTime.class), row.getObject("update_time", LocalDateTime.class),
+                row.getLong("version"), row.getBoolean("archived"), row.getBoolean("overdue"), List.of());
+    }
+
+    private record TaskOwner(long taskId, OwnerRef owner) {
     }
 
     int count(RdQueries query) {

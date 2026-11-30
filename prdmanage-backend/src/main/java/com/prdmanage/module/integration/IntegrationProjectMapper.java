@@ -36,7 +36,9 @@ class IntegrationProjectMapper {
         query.scope(access.scope(actor, TargetType.INTEGRATION_PROJECT, "p"), "project_");
         query.where(filter.archive() == Archive.ARCHIVED ? "p.archived_at IS NOT NULL" : "p.archived_at IS NULL");
         if (IntegrationChecks.optional(filter.q()) != null) {
-            query.where("(p.name LIKE :q ESCAPE '!' OR p.project_no LIKE :q ESCAPE '!')", "q", IntegrationQuery.like(filter.q()));
+            query.where("""
+                    (p.name LIKE :q ESCAPE '!' OR p.project_no LIKE :q ESCAPE '!' OR p.oa_customer_names LIKE :q ESCAPE '!')
+                    """, "q", IntegrationQuery.like(filter.q()));
         }
         if (filter.status() != null) query.where("p.status=:status", "status", filter.status().name());
         if (filter.projectType() != null) query.where("p.project_type=:type", "type", filter.projectType().name());
@@ -65,7 +67,8 @@ class IntegrationProjectMapper {
 
     Optional<ProjectState> state(long id, String lock) {
         return jdbc.sql("""
-                SELECT id,name,project_no,manager_id,customer_type_item_id,status,accepted_on,version,
+                SELECT id,name,oa_customer_names,project_no,manager_id,customer_type_item_id,
+                     project_type,partner_name,province,city,status,accepted_on,version,
                      archived_at IS NOT NULL AS archived FROM t_integration_project WHERE id=:id
                 """ + lock).param("id", id).query(ProjectState.class).optional();
     }
@@ -73,9 +76,9 @@ class IntegrationProjectMapper {
     long create(String number, ProjectWrite data, LocalDateTime now) {
         var key = new GeneratedKeyHolder();
         fields("""
-                INSERT INTO t_integration_project(project_no,name,customer_type_item_id,project_type,partner_name,
+                INSERT INTO t_integration_project(project_no,name,oa_customer_names,customer_type_item_id,project_type,partner_name,
                     province,city,address,longitude,latitude,manager_id,status,description,create_time,update_time)
-                VALUES(:number,:name,:customer,:type,:partner,:province,:city,:address,:longitude,:latitude,
+                VALUES(:number,:name,:oaCustomerNames,:customer,:type,:partner,:province,:city,:address,:longitude,:latitude,
                     :manager,'NOT_STARTED',:description,:now,:now)
                 """, data, now).param("number", number).update(key, "id");
         return key.getKey().longValue();
@@ -83,7 +86,7 @@ class IntegrationProjectMapper {
 
     void update(long id, ProjectWrite data, LocalDateTime now) {
         IntegrationChecks.updated(fields("""
-                UPDATE t_integration_project SET name=:name,customer_type_item_id=:customer,
+                UPDATE t_integration_project SET name=:name,oa_customer_names=:oaCustomerNames,customer_type_item_id=:customer,
                     project_type=:type,partner_name=:partner,province=:province,city=:city,address=:address,
                     longitude=:longitude,latitude=:latitude,manager_id=:manager,description=:description,
                     update_time=:now,version=version+1 WHERE id=:id AND version=:version
@@ -91,7 +94,8 @@ class IntegrationProjectMapper {
     }
 
     private JdbcClient.StatementSpec fields(String sql, ProjectWrite data, LocalDateTime now) {
-        return jdbc.sql(sql).param("name", data.name().strip()).param("customer", data.customerTypeItemId())
+        return jdbc.sql(sql).param("name", data.name()).param("oaCustomerNames", data.oaCustomerNames())
+                .param("customer", data.customerTypeItemId())
                 .param("type", data.projectType().name()).param("partner", IntegrationChecks.optional(data.partnerName()))
                 .param("province", IntegrationChecks.optional(data.province())).param("city", IntegrationChecks.optional(data.city()))
                 .param("address", IntegrationChecks.optional(data.address())).param("longitude", data.longitude())
@@ -133,6 +137,7 @@ class IntegrationProjectMapper {
                     OR EXISTS(SELECT 1 FROM t_installed_device WHERE project_id=:id)
                     OR EXISTS(SELECT 1 FROM t_integration_task WHERE project_id=:id)
                     OR EXISTS(SELECT 1 FROM t_issue WHERE integration_project_id=:id)
+                    OR EXISTS(SELECT 1 FROM t_presales_support WHERE integration_project_id=:id)
                 """).param("id", id).query(Boolean.class).single();
     }
 
@@ -147,6 +152,7 @@ class IntegrationProjectMapper {
         return query.bind(jdbc, "SELECT COUNT(*) FROM t_issue i" + query.where()).query(Integer.class).single();
     }
 
-    record ProjectState(long id, String name, String projectNo, Long managerId, long customerTypeItemId,
+    record ProjectState(long id, String name, String oaCustomerNames, String projectNo, Long managerId, long customerTypeItemId,
+                        ProjectType projectType, String partnerName, String province, String city,
                         ProjectStatus status, LocalDate acceptedOn, long version, boolean archived) {}
 }

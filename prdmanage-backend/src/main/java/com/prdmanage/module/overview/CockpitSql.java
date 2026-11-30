@@ -81,8 +81,8 @@ final class CockpitSql {
         return """
                   SELECT 'OVERDUE','ISSUE',i.id,i.issue_no,i.title,
                     CASE WHEN r.id IS NOT NULL THEN 'RD_PROJECT' WHEN p.id IS NOT NULL THEN 'INTEGRATION_PROJECT' END,
-                    COALESCE(r.id,p.id),COALESCE(r.name,p.name),i.required_completion_date,NULL,NULL,
-                    DATEDIFF(:day,i.required_completion_date),DATEDIFF(:day,i.required_completion_date)>:superOverdueDays
+                    COALESCE(r.id,p.id),COALESCE(r.name,p.name),i.expected_completion_date,NULL,NULL,
+                    DATEDIFF(:day,i.expected_completion_date),DATEDIFF(:day,i.expected_completion_date)>:superOverdueDays
                   FROM scoped_issues i
                   LEFT JOIN %s r ON r.id=i.rd_project_id
                   LEFT JOIN %s p ON p.id=i.integration_project_id
@@ -94,7 +94,7 @@ final class CockpitSql {
         return """
                 scoped_issues AS (
                   SELECT i.id,i.issue_no,i.title,i.type,i.status,i.version,i.priority_item_id,
-                    i.proposed_on,i.required_completion_date,
+                    i.proposed_on,i.expected_completion_date,
                     COALESCE(i.actual_completion_date,i.resolved_on,i.closed_on) completion_date,
                     COALESCE(i.actual_completion_date,i.closed_on) end_date,i.rd_project_id,i.integration_project_id
                   FROM t_issue i
@@ -102,11 +102,25 @@ final class CockpitSql {
     }
 
     static String openOverdue() {
-        return "i.status<>'CLOSED' AND i.required_completion_date<:day";
+        return "i.status<>'CLOSED' AND i.expected_completion_date<:day";
     }
 
     static String issueWhere(OverviewQuery query, ProjectQuery project) {
-        String base = " WHERE " + query.scope(TargetType.ISSUE, "i");
+        return projectWhere(query, project, TargetType.ISSUE);
+    }
+
+    static String presalesScope(OverviewQuery query, ProjectQuery project) {
+        return """
+                scoped_presales AS (
+                  SELECT i.id,i.status,i.proposed_on,
+                    COALESCE(i.actual_completion_date,i.resolved_on,i.closed_on) completion_date,
+                    COALESCE(i.actual_completion_date,i.closed_on) end_date
+                  FROM t_presales_support i
+                """ + projectWhere(query, project, TargetType.PRESALES_SUPPORT) + ")\n";
+    }
+
+    private static String projectWhere(OverviewQuery query, ProjectQuery project, TargetType target) {
+        String base = " WHERE " + query.scope(target, "i");
         if (project == null || project.projectId() == null) return base;
         query.put("projectId", project.projectId());
         return base + (project.projectType() == INTEGRATION_PROJECT

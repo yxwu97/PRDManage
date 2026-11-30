@@ -4,6 +4,7 @@ public enum TargetType {
     RD_PROJECT,
     RD_TASK,
     ISSUE,
+    PRESALES_SUPPORT,
     INTEGRATION_PROJECT,
     INTEGRATION_TASK,
     HARDWARE_PRODUCT,

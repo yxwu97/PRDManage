@@ -61,15 +61,17 @@ public class IntegrationProjectService {
 
     @Transactional
     public Project create(CurrentUser actor, ProjectWrite data, String number) {
-        validate(data, null);
-        long id = projects.create(number, data, clock.utcDateTime());
+        var input = normalized(data);
+        validate(input, null);
+        long id = projects.create(number, input, clock.utcDateTime());
         record(actor, id, "CREATE");
         return find(id);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public long createFromOa(CurrentUser actor, String number, String name, long customerType) {
-        var input = new ProjectWrite(name, customerType, ProjectType.OTHER,
+        var cleaned = OaCustomerNames.cleanProjectName(name);
+        var input = new ProjectWrite(cleaned, cleaned, customerType, ProjectType.OTHER,
                 null, null, null, null, null, null, null, null, null);
         return create(actor, input, number).id();
     }
@@ -78,8 +80,9 @@ public class IntegrationProjectService {
     public Project update(CurrentUser actor, long id, ProjectWrite data) {
         var current = lock(actor, id, data.version());
         requireOpen(current);
-        validate(data, current);
-        projects.update(id, data, clock.utcDateTime());
+        var input = normalized(data);
+        validate(input, current);
+        projects.update(id, input, clock.utcDateTime());
         record(actor, id, "UPDATE");
         return find(id);
     }
@@ -161,6 +164,16 @@ public class IntegrationProjectService {
         var row = projects.state(id, " FOR UPDATE").orElseThrow(IntegrationChecks::missing);
         IntegrationChecks.version(row.version(), version);
         return row;
+    }
+
+    private static ProjectWrite normalized(ProjectWrite data) {
+        String name = OaCustomerNames.cleanProjectName(data.name());
+        if (name.isEmpty()) throw IntegrationChecks.field("name", "项目名称不能为空");
+        if (OaCustomerNames.length(name) > 120) throw IntegrationChecks.field("name", "项目名称不能超过 120 个字符");
+        String aliases = OaCustomerNames.normalizeAndValidate(data.oaCustomerNames(), "oaCustomerNames");
+        return new ProjectWrite(name, aliases, data.customerTypeItemId(), data.projectType(), data.partnerName(),
+                data.province(), data.city(), data.address(), data.longitude(), data.latitude(), data.managerId(),
+                data.description(), data.version());
     }
 
     private void validate(ProjectWrite data, ProjectState old) {

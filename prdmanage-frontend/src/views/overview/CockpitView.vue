@@ -12,6 +12,7 @@ import AlertTable from './AlertTable.vue'
 import CockpitOverview from './CockpitOverview.vue'
 import IssueCockpitPanel from './IssueCockpitPanel.vue'
 import { categoryLabels } from './navigation'
+import PresalesCockpitPanel from './PresalesCockpitPanel.vue'
 import ProjectPicker from './ProjectPicker.vue'
 
 const route = useRoute()
@@ -22,7 +23,7 @@ const selectedProject = ref<ProjectOption | null>(null)
 const loading = ref(false)
 const failure = ref('')
 const forbidden = ref(false)
-const issueRefresh = ref(0)
+const trendRefresh = ref(0)
 let generation = 0
 const projectId = computed(() => isDecimalString(route.query.projectId) ? route.query.projectId : '')
 const project = computed<ProjectFilter | undefined>(() => projectId.value ? {
@@ -111,7 +112,7 @@ function removeInvalidProject() {
   if (projectId.value) pickProject(null)
 }
 function refresh() {
-  issueRefresh.value++
+  trendRefresh.value++
   void load()
 }
 function chooseView(view: string) {
@@ -152,8 +153,10 @@ function changePage(page: number) {
   </nav>
   <CockpitOverview v-if="!isAlerts && !forbidden" :data="summary" :project="project" :from="$route.fullPath" :loading="loading"
     :failure="failure" @alerts="chooseAlerts" @retry="load">
-    <IssueCockpitPanel :project="project" :refresh-key="issueRefresh"
+    <IssueCockpitPanel :project="project" :refresh-key="trendRefresh"
       @alerts="showOverdueIssues" @forbidden="exitForbidden" @invalid-project="removeInvalidProject" />
+    <PresalesCockpitPanel :project="project" :from="$route.fullPath" :refresh-key="trendRefresh"
+      @forbidden="exitForbidden" @invalid-project="removeInvalidProject" />
   </CockpitOverview>
   <LoadFeedback v-else-if="!forbidden" :loading="loading" :failure="failure" @retry="load">
     <template v-if="alerts">

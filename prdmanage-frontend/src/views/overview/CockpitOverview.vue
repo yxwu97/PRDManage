@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Cockpit, ProjectFilter } from '../../api/overview'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import AlertTable from './AlertTable.vue'
+import { presalesLink } from './navigation'
 
 const props = defineProps<{ data?: Cockpit; project?: ProjectFilter; from: string; loading: boolean; failure: string }>()
 const emit = defineEmits<{ alerts: [category?: string, objectType?: string, health?: string]; retry: [] }>()
@@ -42,6 +43,10 @@ function issues(active: boolean, module?: string | null) {
         <RouterLink class="surface overview-card metric-link" :to="issues(false)">
           <span>待分派工单数</span><strong>{{ data.metrics.unassignedIssues.requirement + data.metrics.unassignedIssues.bug }}</strong>
           <small>需求 {{ data.metrics.unassignedIssues.requirement }} · Bug {{ data.metrics.unassignedIssues.bug }}</small>
+        </RouterLink>
+        <RouterLink class="surface overview-card metric-link" :to="presalesLink(project, from)">
+          <span>售前技术支持</span><strong>{{ data.metrics.presalesSupports.total }}</strong>
+          <small>未完成 {{ data.metrics.presalesSupports.incomplete }}</small>
         </RouterLink>
         <button type="button" class="surface overview-card" @click="emit('alerts', 'ALL', undefined, 'AT_RISK')">
           <span>在研项目健康度</span><strong>{{ data.metrics.rdProjectHealth.healthy }} / {{ data.metrics.rdProjectHealth.total }}</strong>

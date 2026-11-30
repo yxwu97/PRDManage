@@ -9,7 +9,7 @@ import PersonSelect from '../../components/common/PersonSelect.vue'
 import { describeError, useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 import { idFrom, returnPath } from '../rd/presentation'
-import { projectTypes } from './presentation'
+import { projectTypes, stripProjectSeparators, trimCustomerName } from './presentation'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,7 +18,7 @@ const from = returnPath(route.query.from, '/integration-projects')
 const back = id ? { path: '/integration-projects/' + id, query: { from } } : from
 const projectNo = ref('')
 const draft = reactive<ProjectWrite>({
-  name: '', customerTypeItemId: '', projectType: 'LIBRARY', partnerName: '',
+  name: '', oaCustomerNames: '', customerTypeItemId: '', projectType: 'LIBRARY', partnerName: '',
   province: '', city: '', address: '', longitude: null, latitude: null, managerId: null, description: '',
 })
 const categories = ref<{ id: string; label: string }[]>([])
@@ -39,7 +39,7 @@ async function load() {
     archived.value = row.archived
     projectNo.value = row.projectNo
     Object.assign(draft, {
-      version: row.version, name: row.name, customerTypeItemId: row.customerTypeItemId,
+      version: row.version, name: row.name, oaCustomerNames: row.oaCustomerNames ?? '', customerTypeItemId: row.customerTypeItemId,
       projectType: row.projectType, partnerName: row.partnerName ?? '', province: row.province ?? '',
       city: row.city ?? '', address: row.address ?? '', longitude: row.longitude, latitude: row.latitude,
       managerId: row.managerId, description: row.description ?? '',
@@ -59,9 +59,23 @@ function coordinate(event: Event): number | null {
   return Number.isFinite(value) ? value : null
 }
 
+function updateName(event: Event) {
+  if (event instanceof InputEvent && event.isComposing) return
+  const input = event.target as HTMLInputElement
+  const cleaned = stripProjectSeparators(input.value)
+  if (input.value !== cleaned) {
+    const start = stripProjectSeparators(input.value.slice(0, input.selectionStart ?? input.value.length)).length
+    const end = stripProjectSeparators(input.value.slice(0, input.selectionEnd ?? input.value.length)).length
+    input.value = cleaned
+    input.setSelectionRange(start, end)
+  }
+  draft.name = cleaned
+}
+
 function save() {
   return submit(async () => {
-    const saved = await integrationApi.saveProject(draft, id)
+    const name = trimCustomerName(stripProjectSeparators(draft.name))
+    const saved = await integrationApi.saveProject({ ...draft, name }, id)
     notify(id ? '集成项目已保存' : '集成项目已创建')
     await router.push({ path: '/integration-projects/' + saved.id, query: { from } })
   })
@@ -79,8 +93,14 @@ onMounted(load)
           <FormField label="项目编号" v-slot="{ id: field }">
             <input :id="field" :value="projectNo" placeholder="保存后分配 OA-P- 五位顺序号" readonly />
           </FormField>
-          <FormField label="项目名称" required :error="fields.name" v-slot="{ id: field }">
-            <input :id="field" v-model.trim="draft.name" maxlength="120" required />
+          <FormField label="项目名称" required :error="fields.name" v-slot="{ id: field, descriptionId }">
+            <input :id="field" :value="draft.name" :aria-describedby="descriptionId" required
+              @input="updateName" @compositionend="updateName" />
+          </FormField>
+          <FormField label="OA关联客户名称" wide :error="fields.oaCustomerNames"
+            hint="多个客户名称以 | 分隔，每项最多 120 个字符，合计最多 12000 个字符。"
+            v-slot="{ id: field, descriptionId }">
+            <textarea :id="field" v-model="draft.oaCustomerNames" :aria-describedby="descriptionId" rows="3" />
           </FormField>
           <FormField label="客户类型" required :error="fields.customerTypeItemId" v-slot="{ id: field }">
             <select :id="field" v-model="draft.customerTypeItemId" required>

@@ -70,6 +70,39 @@ export interface UserOption {
   userNo: string
   departmentName: string
 }
+export type AccountOption = UserOption & { status: AccountStatus }
+
+export interface OwnerRef {
+  userId: EntityId
+  displayName: string
+}
+
+export interface WorkStats {
+  inProgress: number
+  overdue: number
+  superOverdue: number
+  monthCompleted: number
+  yearCompleted: number
+}
+
+export interface PersonProfile {
+  id: EntityId
+  userNo: string
+  displayName: string
+  departmentName: string
+  jobTitle: string | null
+  phone: string | null
+  email: string | null
+  status: AccountStatus
+  businessDate: string
+  monthStart: string
+  yearStart: string
+  superOverdueDays: number
+  issues: WorkStats
+  presales: WorkStats
+  rdTasks: WorkStats
+}
+
 export interface DictionaryWrite {
   dictCode: string
   name: string
@@ -110,9 +143,12 @@ export const departmentApi = {
 
 export const userApi = {
   ...resource<User, UserWrite, UserCreate>('/users'),
-  options: (q: string, includeInactive = false) => request<Page<UserOption & { status: AccountStatus }>>({
+  options: (q: string, includeInactive = false) => request<Page<AccountOption>>({
     method: 'get', url: '/users/options', params: { q, pageSize: 20, includeInactive: includeInactive || undefined },
   }),
+  optionById: (userId: EntityId) =>
+    request<Page<AccountOption>>({ url: '/users/options', params: { userId } }),
+  profile: (id: EntityId) => request<PersonProfile>({ url: `/users/${id}/profile` }),
   disable: (id: EntityId, version: EntityVersion) =>
     request<User>({ method: 'post', url: `/users/${id}/disable`, data: { version } }),
   enable: (id: EntityId, version: EntityVersion) =>

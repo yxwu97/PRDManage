@@ -1,0 +1,170 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "f062dbd090afcb87e49fba3549d0727dd91b33bf09cbe9722c5dbc5bdddfe941"
+    },
+    {
+      "path": "deploy/publish-local.py",
+      "state": "present",
+      "sha256": "19151c8f41494d862edb39eab44267077b83db13faadc77ed3b9dff6c1e17853"
+    },
+    {
+      "path": "design/model.md",
+      "state": "present",
+      "sha256": "4e660a4a3bd69966130276770ddb739da24b8a53defc80f95cfb472c7360155b"
+    },
+    {
+      "path": "design/总体设计.md",
+      "state": "present",
+      "sha256": "5ccb37ccb69157624de399cc174f050c60208f2a1a3a8df38bf97d3e87d19cf3"
+    },
+    {
+      "path": "design/数据库设计.md",
+      "state": "present",
+      "sha256": "118e5068f93f4354f034117981a70712fe7958a2c3b95738790468adb62bb678"
+    },
+    {
+      "path": "design/详细设计.md",
+      "state": "present",
+      "sha256": "2e058ce1d0b9f9a7038712054a71916afb874055b27f0d40ed04c8e1086c302e"
+    },
+    {
+      "path": "plan/plan-20261130-售前技术支持优化08.md",
+      "state": "present",
+      "sha256": "5052d341ad72c1e898b800904f2966412c1ce15b2730b8b53c8ef309afed0bc7"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/export/ExportController.java",
+      "state": "present",
+      "sha256": "c241c2c561282f61caf40790e171256c733144944370d0ae00bdaa5f09726db0"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueBulkStatusService.java",
+      "state": "present",
+      "sha256": "352262f465cad55be61a61c992f31f8fd7bd57c6aa266537b451d58fd4d433f6"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueRelations.java",
+      "state": "present",
+      "sha256": "d6a3ce99c3732668a157a6f3cabefe68e10dd982b760a60da304f41d9c8776d4"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueService.java",
+      "state": "present",
+      "sha256": "4701c1c0d8063c8f476b1fc26fd04cb2263f45a6424d86ef9f2dc107cd0027a6"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueTypes.java",
+      "state": "present",
+      "sha256": "463805e7336fd66418a157816a249ddb43958eb54ffec3efce995c4a21252ae6"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/OaPresalesLifecycle.java",
+      "state": "present",
+      "sha256": "f54a480e72684ce591e32fff4f34317e07f421e87ee09ed3ce8cf94c81afab85"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/OaPresalesMerge.java",
+      "state": "present",
+      "sha256": "032d6c279eb27e6118a0edd96f82dc74855a63bd7d3513db55355700a1669165"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/OaPresalesSourceMapper.java",
+      "state": "present",
+      "sha256": "fcd63eaa0dd7bdfa0764d323e7baefa37d3b8875114b7e9f756a2b1256bb7f16"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/OaPresalesSyncApplier.java",
+      "state": "present",
+      "sha256": "e01d07d570a10301989284b5beab7f4a0c2664b24b88b18aa0443a1cb5aefe85"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/PresalesBulkStatusService.java",
+      "state": "present",
+      "sha256": "da51aff08ed67deaeff84b875549822cab49907919ee90b712e35db638fff8c3"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/PresalesRelations.java",
+      "state": "present",
+      "sha256": "a8e5119d4d5bccdc2e975ed812a10e8906efa15bb81f18a6fd409c6eb23d037c"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/PresalesService.java",
+      "state": "present",
+      "sha256": "f92f1f96a09c5d726c0e39d12b41d9f4bb016932736651526b77063a47d8a24b"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/presales/PresalesTypes.java",
+      "state": "present",
+      "sha256": "609682f220bf97a154faa9b57402679bf3b17c8b45251a83851e3ecb76942407"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/rd/RdTaskController.java",
+      "state": "present",
+      "sha256": "6f6c7a70ac086fc5c2823d398f5cc8fac845da5d949fc2fcd452e74c26bb83e1"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/rd/RdTaskExportAdapter.java",
+      "state": "present",
+      "sha256": "32957bd5d29d1f75cb7d51342ae307ed62631de60caf0ea8821424ebd41e04ad"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/rd/RdTaskFilter.java",
+      "state": "present",
+      "sha256": "d863a686facdd0364dd2f89741e8ee7272d16b403de21574098dfb8f2744f807"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/presales/PresalesFilterTest.java",
+      "state": "present",
+      "sha256": "65d54f4d7b099e57a1e25df453dee95f42471dee48fa2caed494fafe1c4a7b83"
+    },
+    {
+      "path": "prdmanage-frontend/src/components/common/ExportDialog.vue",
+      "state": "present",
+      "sha256": "1ef2d4f7167ef4b614af2d37f952fa2c178ebe0a295407f5daad97531faa5fd7"
+    },
+    {
+      "path": "prdmanage-frontend/src/components/common/PersonSelect.vue",
+      "state": "present",
+      "sha256": "06abf828132b61710f2ac5d371fa07e16688c8b4eb082f6b4fe938d9a2593dba"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/issue/IssueList.vue",
+      "state": "present",
+      "sha256": "297339faa66bfd4b12a8520a15488109ba08dda13f93cd5a0246cb573708274b"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/presales/PresalesList.vue",
+      "state": "present",
+      "sha256": "9ee2e06421e7ae81931b189de884e9d9353569a7f4d3234b6bb65f360c3610a9"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/rd/TaskList.vue",
+      "state": "present",
+      "sha256": "466d30bb7f32de5c22eede346b65f7cfa10918ab792b7cec1398b7462fbc38b5"
+    },
+    {
+      "path": "prompt/prompt-20261130-售前技术支持优化08.md",
+      "state": "present",
+      "sha256": "2460caadb6fe103a22a3a226e0007c3dae4fa7f8501a2d88857cecdd5c60e345"
+    },
+    {
+      "path": "release/v1.13.0/prdmanage-backend-1.13.0.jar",
+      "state": "present",
+      "sha256": "6841de27312ef006a3050fb3b1fec97a8b2224cf0d7b19b4b748418026f9b43d"
+    },
+    {
+      "path": "rule/UI设计规范.md",
+      "state": "present",
+      "sha256": "b0cf5edcd2d8a0eb5531d0ddf0290b0a705195e8dced500f563361d3eebcb341"
+    },
+    {
+      "path": "rule/code_rule.md",
+      "state": "present",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+    }
+  ],
+  "git": null
+}

@@ -14,7 +14,7 @@ import org.jsoup.parser.Tag;
 import org.jsoup.select.NodeTraversor;
 import org.jsoup.select.NodeVisitor;
 
-final class OaIssueText {
+public final class OaIssueText {
     private static final Pattern ENCODED_TAG = Pattern.compile(
             "(?is)(?:&lt;|&#0*60;|&#x0*3c;)(/?([a-z][a-z0-9:-]*)(?:\\s+.*?)?\\s*/?)(?:&gt;|&#0*62;|&#x0*3e;)");
     private static final Pattern MARKUP = Pattern.compile("<!--|(?i:<!doctype\\s)|</?([a-zA-Z][a-zA-Z0-9:-]*)(?=[\\s/>])");
@@ -28,7 +28,7 @@ final class OaIssueText {
 
     private OaIssueText() {}
 
-    static String clean(String raw) {
+    public static String clean(String raw) {
         if (raw == null || raw.isEmpty()) return "";
         String markup = prepareMarkup(raw);
         if (markup == null) return normalize(Parser.unescapeEntities(raw, false));
@@ -53,7 +53,7 @@ final class OaIssueText {
         return normalize(visible.toString());
     }
 
-    static String html(String cleaned) {
+    public static String html(String cleaned) {
         if (cleaned.isEmpty()) return "";
         return Arrays.stream(cleaned.split("\n\n"))
                 .map(paragraph -> "<p>" + Entities.escape(paragraph).replace("\n", "<br>") + "</p>")

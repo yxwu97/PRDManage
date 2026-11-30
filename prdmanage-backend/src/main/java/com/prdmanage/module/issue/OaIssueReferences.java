@@ -7,8 +7,10 @@ import com.prdmanage.common.ApiException;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.catalog.ProductService;
 import com.prdmanage.module.integration.IntegrationProjectService;
+import com.prdmanage.module.integration.OaCustomerNames;
 import com.prdmanage.module.issue.OaIssueBatch.Value;
 import com.prdmanage.module.sequence.NumberSequenceService;
+import com.prdmanage.module.system.UserMapper;
 import com.prdmanage.module.system.UserService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -32,15 +34,15 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
-class OaIssueReferences {
+public class OaIssueReferences {
     private static final int MAX_OCCUPIED_NUMBERS = 100;
 
-    record Choice(Kind kind, String name, Candidate candidate, boolean create, boolean pending, List<Model> models) {
-        Long id() { return candidate == null ? null : candidate.id(); }
+    public record Choice(Kind kind, String name, Candidate candidate, boolean create, boolean pending, List<Model> models) {
+        public Long id() { return candidate == null ? null : candidate.id(); }
         boolean active() { return candidate != null && candidate.active(); }
     }
 
-    record Resolved(Long id, boolean pending) {}
+    public record Resolved(Long id, boolean pending) {}
 
     private record ArchiveKey(Kind kind, String name) {
         ArchiveKey(Choice choice) {
@@ -48,8 +50,8 @@ class OaIssueReferences {
         }
     }
 
-    record Reservations(Map<ArchiveKey, String> allocated) {
-        static final Reservations EMPTY = new Reservations(Map.of());
+    public record Reservations(Map<ArchiveKey, String> allocated) {
+        public static final Reservations EMPTY = new Reservations(Map.of());
 
         String number(Choice choice) {
             String number = allocated.get(new ArchiveKey(choice));
@@ -60,24 +62,26 @@ class OaIssueReferences {
 
     private final OaIssueReferenceMapper mapper;
     private final UserService users;
+    private final UserMapper userMapper;
     private final IntegrationProjectService projects;
     private final ProductService products;
     private final NumberSequenceService numbers;
 
     OaIssueReferences(OaIssueReferenceMapper mapper, UserService users, IntegrationProjectService projects,
-                      ProductService products, NumberSequenceService numbers) {
+                      ProductService products, NumberSequenceService numbers, UserMapper userMapper) {
         this.mapper = mapper;
         this.users = users;
+        this.userMapper = userMapper;
         this.projects = projects;
         this.products = products;
         this.numbers = numbers;
     }
 
-    Cache newCache() {
+    public Cache newCache() {
         return new Cache();
     }
 
-    Choice person(Cache cache, String name) {
+    public Choice person(Cache cache, String name) {
         if (name.codePointCount(0, name.length()) > 120) return pending(PERSON, name);
         return lookup(cache, PERSON, name, false);
     }
@@ -87,14 +91,18 @@ class OaIssueReferences {
     }
 
     Choice project(Cache cache, Value<String> value) {
-        return value.value() == null ? empty(PROJECT, value.invalid()) : lookup(cache, PROJECT, value.value(), false);
+        return project(cache, value.value(), value.invalid());
+    }
+
+    public Choice project(Cache cache, String name, boolean invalid) {
+        return name == null ? empty(PROJECT, invalid) : lookup(cache, PROJECT, name, false);
     }
 
     Choice hardware(Cache cache, Value<String> value) {
         return value.value() == null ? empty(HARDWARE, value.invalid()) : lookup(cache, HARDWARE, value.value(), true);
     }
 
-    Reservations reserve(List<Choice> choices, OaWorkflowClient.Token token) {
+    public Reservations reserve(List<Choice> choices, OaWorkflowClient.Token token) {
         var available = new EnumMap<Kind, Boolean>(Kind.class);
         var allocated = new HashMap<ArchiveKey, String>();
         for (Choice choice : choices) {
@@ -123,13 +131,20 @@ class OaIssueReferences {
         throw new ApiException(HttpStatus.CONFLICT, "OA_ARCHIVE_NO_CONFLICT", "连续自动建档编号已被占用");
     }
 
-    Resolved project(CurrentUser actor, Cache cache, Long current, Choice choice, boolean apply,
+    public Resolved project(CurrentUser actor, Cache cache, Long current, Choice choice, boolean apply,
                      Reservations reservations) {
-        if (apply) choice = resolveNumber(choice);
+        if (apply) {
+            choice = resolveNumber(choice);
+            if (choice.create()) {
+                mapper.lockProjectCreation();
+                choice = resolveNumber(lookup(cache, PROJECT, choice.name(), false));
+            }
+        }
         var ids = new TreeSet<Long>();
         if (current != null) ids.add(current);
         if (apply && choice.id() != null) ids.add(choice.id());
         var locked = mapper.byIds(PROJECT, List.copyOf(ids), true);
+        if (apply) cache.verifyProjectStamp();
         if (!apply || !choice.create()) {
             if (apply) verify(choice, locked);
             return new Resolved(apply && choice.id() != null ? choice.id() : current, choice.pending());
@@ -158,7 +173,7 @@ class OaIssueReferences {
         return new Resolved(choice.id(), choice.pending());
     }
 
-    People people(CurrentUser actor, Cache cache, List<Choice> choices) {
+    public People people(CurrentUser actor, Cache cache, List<Choice> choices) {
         var ids = choices.stream().map(Choice::id).filter(Objects::nonNull).distinct().sorted().toList();
         var locked = mapper.byIds(PERSON, ids, true);
         choices.forEach(choice -> verify(choice, locked));
@@ -169,7 +184,7 @@ class OaIssueReferences {
         return mapper.byIds(PERSON, ids, true).stream().anyMatch(Candidate::active);
     }
 
-    class People {
+    public class People {
         private final CurrentUser actor;
         private final Cache cache;
         private final Map<String, Long> created = new HashMap<>();
@@ -179,11 +194,19 @@ class OaIssueReferences {
             this.cache = cache;
         }
 
-        Resolved resolve(Choice desired) {
+        public Resolved resolve(Choice desired) {
             if (!desired.create()) return new Resolved(desired.id(), desired.pending());
             Long alreadyCreated = created.get(desired.name());
             if (alreadyCreated != null) return new Resolved(alreadyCreated, false);
-            var choice = resolveNumber(desired);
+            userMapper.lockLoginNumberAllocation();
+            var candidates = new LinkedHashMap<Long, Candidate>();
+            for (var row : mapper.all(PERSON)) {
+                if (OaIssueBatch.normalizedName(row.name()).equals(desired.name())) {
+                    candidates.put(row.id(), row);
+                }
+            }
+            var choice = candidates.isEmpty() ? resolveNumber(desired)
+                    : select(PERSON, desired.name(), candidates, List.of());
             if (!choice.create()) {
                 if (choice.id() != null) verify(choice, mapper.byIds(PERSON, List.of(choice.id()), true));
                 return new Resolved(choice.id(), choice.pending());
@@ -275,22 +298,54 @@ class OaIssueReferences {
         }
     }
 
-    static class RetryArchive extends RuntimeException {
+    public static class RetryArchive extends RuntimeException {
         RetryArchive() { super("OA 自动建档编号需重新预留"); }
         RetryArchive(DuplicateKeyException cause) { super(cause); }
     }
 
-    class Cache {
+    public class Cache {
         private final Map<Kind, Map<String, List<Candidate>>> indexes = new EnumMap<>(Kind.class);
+        private ProjectStamp projectStamp;
+        private Map<String, Map<Long, Candidate>> projectNames;
+        private Map<String, Map<Long, Candidate>> projectAliases;
         private Map<String, List<Model>> models;
 
         Map<Long, Candidate> names(Kind kind, String name) {
+            if (kind == PROJECT) return projectCandidates(name);
             var baseline = index(kind).getOrDefault(name, List.of());
             var candidates = new LinkedHashMap<Long, Candidate>();
             var current = mapper.byIds(kind, baseline.stream().map(Candidate::id).toList(), false);
             current.forEach(row -> add(candidates, row, name));
             mapper.exact(kind, name).forEach(row -> add(candidates, row, name));
             return candidates;
+        }
+
+        private Map<Long, Candidate> projectCandidates(String name) {
+            var stamp = mapper.projectStamp();
+            if (!stamp.equals(projectStamp)) loadProjects(stamp);
+            return projectNames.getOrDefault(name, projectAliases.getOrDefault(name, Map.of()));
+        }
+
+        private void loadProjects(ProjectStamp stamp) {
+            var rows = mapper.all(PROJECT);
+            if (!stamp.equals(mapper.projectStamp())) throw IssueChecks.versionConflict();
+            projectNames = new HashMap<>();
+            projectAliases = new HashMap<>();
+            for (Candidate row : rows) {
+                indexProject(projectNames, row.name(), row);
+                for (String alias : OaCustomerNames.split(row.oaCustomerNames())) {
+                    indexProject(projectAliases, alias, row);
+                }
+            }
+            projectStamp = stamp;
+        }
+
+        private void indexProject(Map<String, Map<Long, Candidate>> index, String name, Candidate row) {
+            index.computeIfAbsent(OaIssueBatch.normalizedName(name), key -> new LinkedHashMap<>()).put(row.id(), row);
+        }
+
+        private void verifyProjectStamp() {
+            if (!Objects.equals(projectStamp, mapper.projectStamp())) throw IssueChecks.versionConflict();
         }
 
         Map<String, List<Model>> models() {
@@ -301,8 +356,9 @@ class OaIssueReferences {
             return models;
         }
 
-        void invalidate() {
+        public void invalidate() {
             indexes.clear();
+            projectStamp = null;
             models = null;
         }
 
@@ -312,6 +368,10 @@ class OaIssueReferences {
         }
 
         private void remember(Kind kind, Candidate record) {
+            if (kind == PROJECT) {
+                projectStamp = null;
+                return;
+            }
             var index = indexes.get(kind);
             if (index == null) return;
             index.computeIfAbsent(OaIssueBatch.normalizedName(record.name()), name -> new ArrayList<>()).add(record);

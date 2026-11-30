@@ -1,0 +1,80 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "f062dbd090afcb87e49fba3549d0727dd91b33bf09cbe9722c5dbc5bdddfe941"
+    },
+    {
+      "path": "design/model.md",
+      "state": "present",
+      "sha256": "4706906023c65f62d968ce4ce22735cd6f8117f24007efca575dcc4c2f622fb5"
+    },
+    {
+      "path": "design/总体设计.md",
+      "state": "present",
+      "sha256": "66d28da1e79f5ec2dcad0b5eeebb73b1a99aab2396c25852a7527a068a261a00"
+    },
+    {
+      "path": "design/数据库设计.md",
+      "state": "present",
+      "sha256": "09f1401e028dc4db9b752eeda2f554fe0d83629e0ee4e6483e84fd7c109e5e8b"
+    },
+    {
+      "path": "design/详细设计.md",
+      "state": "present",
+      "sha256": "0938b890c4e4fbe8d511cb2c16fb8a97a6c47ede1f4ba4b8cc34dcecec523bec"
+    },
+    {
+      "path": "plan/plan-20261129-售前技术支持优化07.md",
+      "state": "present",
+      "sha256": "16996c8ecec03a4626ddc423f9671ca9ec0e67195c615d62e6df76773fa6b7d1"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueBatch.java",
+      "state": "present",
+      "sha256": "39e405be981e7a459a96445bee217e2d7db3da5ac0ec682a7772edc8ed955ff0"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueLifecycle.java",
+      "state": "present",
+      "sha256": "412f8d82f4a5c3f811d5cab9c250340bf9bb2d113f16c0c4c1a4d5df0fdeb218"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueMerge.java",
+      "state": "present",
+      "sha256": "637d1cec6df35cb05d6d8c2e9729ce936ab7302201bfc516c6757b253c5d8935"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueSourceMapper.java",
+      "state": "present",
+      "sha256": "78f6d66b82688def50993a8a3c7980473edecbe17055d8be2fb6bd15418356b1"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueSyncApplier.java",
+      "state": "present",
+      "sha256": "8402b531f1d50de9a795373a1ee2a83d390bd782aadbec115b05bf672103029c"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/issue/OaSyncRunIntegrationTest.java",
+      "state": "present",
+      "sha256": "bb7a8fd95ffb5f3f53b5ffadc113c22dea22ad5a7ee24b15e2f7d5b685bcc3f6"
+    },
+    {
+      "path": "prompt/prompt-20261129-售前技术支持优化07.md",
+      "state": "present",
+      "sha256": "80b71a0007292f027e5f0b8da445a0a862a5f1761f6e37c5e8f7c7c8f19166a8"
+    },
+    {
+      "path": "rule/UI设计规范.md",
+      "state": "present",
+      "sha256": "3b11ace58b40a9aea940a9235201cbe40fb2c125d58f2a5061d80330fa03c690"
+    },
+    {
+      "path": "rule/code_rule.md",
+      "state": "present",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+    }
+  ],
+  "git": null
+}

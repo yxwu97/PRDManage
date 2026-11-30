@@ -2,9 +2,15 @@
 import { computed } from 'vue'
 import { PAGE_SIZES } from '../../composables/useListState'
 
-const props = defineProps<{ total: number; pageNum: number; pageSize: number; disabled?: boolean }>()
+const props = defineProps<{ total: number | string; pageNum: number; pageSize: number; disabled?: boolean }>()
 const emit = defineEmits<{ page: [number]; size: [number] }>()
-const count = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
+const count = computed(() => {
+  if (typeof props.total === 'number') return Math.max(1, Math.ceil(props.total / props.pageSize))
+  const pageSize = BigInt(props.pageSize)
+  const last = (BigInt(props.total) + pageSize - 1n) / pageSize
+  // The database viewer API accepts signed int page numbers.
+  return Math.max(1, Number(last > 2147483647n ? 2147483647n : last))
+})
 const current = computed(() => Math.min(count.value, Math.max(1, props.pageNum)))
 const pages = computed(() => {
   const last = count.value

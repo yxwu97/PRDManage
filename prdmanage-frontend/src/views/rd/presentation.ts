@@ -19,14 +19,20 @@ export function idFrom(value: LocationQueryValue | LocationQueryValue[] | undefi
 export function returnPath(value: LocationQueryValue | LocationQueryValue[] | undefined, fallback: string) {
   if (typeof value !== 'string' || value.includes('\\')) return fallback
   const workspace = /^\/(?:\?|$)/.test(value)
-  const supported = /^\/(?:rd-projects|tasks|issues|workbench|cockpit|inbox|products|software-products|device-models|integration-projects|integration-tasks|documents|comment-center)(?:\/|\?|$)/.test(value)
+  const supported = /^\/(?:rd-projects|tasks|issues|presales-supports|workbench|cockpit|analytics|inbox|products|software-products|device-models|integration-projects|integration-tasks|documents|comment-center)(?:\/|\?|$)/.test(value)
   return workspace || supported ? value : fallback
 }
 
 export function objectBackLabel(from: string, fallback: string) {
   const path = from.split('?')[0]
+  if (path === '/' || path === '/workbench') return '返回工作台'
   if (path === '/inbox') return '返回收件箱'
   if (path === '/comment-center') return '返回评论中心'
   if (path === '/documents') return '返回文档中心'
+  if (path === '/analytics') return '返回统计分析'
+  if (path === '/cockpit') return '返回管理驾驶舱'
+  if (path === '/tasks') return '返回研发任务清单'
+  if (path === '/issues') return '返回工单清单'
+  if (path === '/presales-supports') return '返回售前技术支持清单'
   return fallback
 }

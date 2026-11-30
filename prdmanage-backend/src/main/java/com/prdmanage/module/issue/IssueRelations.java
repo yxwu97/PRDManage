@@ -5,9 +5,13 @@ import static com.prdmanage.module.issue.IssueTypes.*;
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.module.issue.IssueMapper.Stored;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -32,6 +36,21 @@ class IssueRelations {
                 WHERE p.issue_id=:id
                 ORDER BY CASE p.role WHEN 'OWNER' THEN 0 WHEN 'REVIEWER' THEN 1 ELSE 2 END,u.id
                 """).param("id", issueId).query(Participant.class).list();
+    }
+
+    Map<Long, List<OwnerRef>> ownersByIssues(Collection<Long> issueIds) {
+        if (issueIds.isEmpty()) return Map.of();
+        var owners = new LinkedHashMap<Long, List<OwnerRef>>();
+        jdbc.sql("""
+                SELECT p.issue_id,u.id,u.display_name
+                FROM t_issue_participant p JOIN t_user u ON u.id=p.user_id
+                WHERE p.issue_id IN (:ids) AND p.role='OWNER'
+                ORDER BY p.issue_id,p.user_id
+                """).param("ids", issueIds).query(rs -> {
+            var group = owners.computeIfAbsent(rs.getLong("issue_id"), id -> new ArrayList<>());
+            group.add(new OwnerRef(rs.getLong("id"), rs.getString("display_name")));
+        });
+        return owners;
     }
 
     void replaceParticipants(long issueId, List<ParticipantWrite> desired, boolean assigning) {
@@ -139,14 +158,23 @@ class IssueRelations {
         log(before, target, action, actor, now, null, null);
     }
 
+    void log(long issueId, Status source, Status target, TransitionAction action, long actor, LocalDateTime now) {
+        log(issueId, source, target, action, actor, now, null, null);
+    }
+
     private void log(Stored before, Status target, TransitionAction action, long actor, LocalDateTime now,
+                     String reason, String note) {
+        log(before.id(), before.status(), target, action, actor, now, reason, note);
+    }
+
+    private void log(long issueId, Status source, Status target, TransitionAction action, long actor, LocalDateTime now,
                      String reason, String note) {
         jdbc.sql("""
                 INSERT INTO t_issue_transition(issue_id,actor_id,action,from_status,to_status,reason,verification_note,
                     create_time)
                 VALUES(:id,:actor,:action,:before,:after,:reason,:note,:now)
-                """).param("id", before.id()).param("actor", actor).param("action", action.name())
-                .param("before", before.status().name()).param("after", target.name()).param("reason", reason)
+                """).param("id", issueId).param("actor", actor).param("action", action.name())
+                .param("before", source.name()).param("after", target.name()).param("reason", reason)
                 .param("note", note).param("now", now).update();
     }
 

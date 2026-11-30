@@ -55,7 +55,7 @@ class OaIssueMerge {
     Reservations reserveArchives(Cache cache, Item item, Stored issue, Source source,
                                  OaWorkflowClient.Token token) {
         var choices = new ArrayList<Choice>();
-        if (projectAllowed(issue, source)) choices.add(references.project(cache, item.name("KEHMC")));
+        if (projectAllowed(issue, source)) choices.add(references.project(cache, item.projectName()));
         if (hardwareAllowed(issue, source)) choices.add(references.hardware(cache, item.product()));
         return references.reserve(choices, token);
     }
@@ -71,7 +71,7 @@ class OaIssueMerge {
                         Reservations reservations) {
         Long current = issue == null ? null : issue.integrationProjectId();
         Long prior = source == null ? null : source.mapping().projectId();
-        var name = item.name("KEHMC");
+        var name = item.projectName();
         var chosen = references.project(cache, name);
         boolean allowed = projectAllowed(issue, source);
         var result = references.project(actor, cache, current, chosen, allowed && name.value() != null, reservations);
@@ -291,7 +291,8 @@ class OaIssueMerge {
             var applied = new Applied(title.applied, problem.applied, customer.applied,
                     new Product(hardware.applied, priorProduct.deviceModelId(), priorProduct.softwareProductId()));
             var mapping = new Mapping(proposer.applied, proposedOn.applied, proposerFallback, dateFallback, project.applied(),
-                    solution.applied, workOrder.applied(), owners.applied(), owners.confirmed(), previous.productConfirmed());
+                    solution.applied, workOrder.applied(), owners.applied(), owners.confirmed(), previous.productConfirmed(),
+                    previous.historicalClosed());
             boolean customerPending = (creating || !source.customerConfirmed())
                     && (customer.value == null || project.pending());
             var flags = new Flags(customerPending, pendingProduct, creating || !source.typeConfirmed(), conflict);
@@ -309,14 +310,15 @@ class OaIssueMerge {
         return body.changed() ? new Sanitized(body.value, List.of()) : null;
     }
 
-    private record WorkOrder(Field<String> custom, Field<String> task, Field<String> code, Field<String> self,
-                             Field<LocalDate> required) {
+    record WorkOrder(Field<String> custom, Field<String> task, Field<String> code, Field<String> self,
+                     Field<LocalDate> required, Field<LocalDate> expected) {
         WorkOrder(WorkOrderFields current, WorkOrderFields prior) {
             this(new Field<>(current.customIntegrationType(), prior.customIntegrationType()),
                     new Field<>(current.oaTaskType(), prior.oaTaskType()),
                     new Field<>(current.codeOrStructureChange(), prior.codeOrStructureChange()),
                     new Field<>(current.operationsSelfHandling(), prior.operationsSelfHandling()),
-                    new Field<>(current.requiredCompletionDate(), prior.requiredCompletionDate()));
+                    new Field<>(current.requiredCompletionDate(), prior.requiredCompletionDate()),
+                    new Field<>(current.expectedCompletionDate(), prior.expectedCompletionDate()));
         }
 
         boolean merge(Item item) {
@@ -325,15 +327,17 @@ class OaIssueMerge {
             conflict |= code.merge(item.text("XIUGDM"));
             conflict |= self.merge(item.text("YUNWCL"));
             conflict |= required.merge(item.date("YUJJCRQ"));
+            conflict |= expected.merge(item.expectedCompletionDate());
             return conflict;
         }
 
         WorkOrderFields current() {
-            return new WorkOrderFields(custom.value, task.value, code.value, self.value, required.value);
+            return new WorkOrderFields(custom.value, task.value, code.value, self.value, required.value, expected.value);
         }
 
         WorkOrderFields applied() {
-            return new WorkOrderFields(custom.applied, task.applied, code.applied, self.applied, required.applied);
+            return new WorkOrderFields(custom.applied, task.applied, code.applied, self.applied, required.applied,
+                    expected.applied);
         }
     }
 

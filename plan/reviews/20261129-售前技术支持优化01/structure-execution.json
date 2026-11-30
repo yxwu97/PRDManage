@@ -1,0 +1,21 @@
+{
+  "id": "structure",
+  "acceptance_ids": [
+    "structure"
+  ],
+  "command": [
+    "python3",
+    "/Users/ewanwu/.codex/skills/ewan-plan-review/scripts/check_plan_structure.py",
+    "plan/plan-20261129-售前技术支持优化01.md",
+    "--repo",
+    "/Users/software/PRDManage",
+    "--json"
+  ],
+  "cwd": "/Users/software/PRDManage",
+  "started_at": "2026-11-29T13:18:03.215092+00:00",
+  "finished_at": "2026-11-29T13:18:03.234246+00:00",
+  "returncode": 0,
+  "outcome": "passed",
+  "log_evidence_id": "structure-log",
+  "source_unchanged": true
+}

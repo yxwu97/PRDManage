@@ -6,6 +6,7 @@ public enum ExportResource {
     RD_PROJECTS("rd-projects"),
     TASKS("tasks"),
     ISSUES("issues"),
+    PRESALES_SUPPORTS("presales-supports"),
     INTEGRATION_PROJECTS("integration-projects"),
     PRODUCTS("products"),
     DEVICE_MODELS("device-models");

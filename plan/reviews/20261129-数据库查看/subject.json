@@ -1,0 +1,145 @@
+{
+  "files": [
+    {
+      "path": ".stackpilot/system.yaml",
+      "state": "present",
+      "sha256": "a90ab4e7500bad34f82df340deb8721bba15766197ed23335b07d527843549b0"
+    },
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "f062dbd090afcb87e49fba3549d0727dd91b33bf09cbe9722c5dbc5bdddfe941"
+    },
+    {
+      "path": "deploy/publish-local.py",
+      "state": "present",
+      "sha256": "19151c8f41494d862edb39eab44267077b83db13faadc77ed3b9dff6c1e17853"
+    },
+    {
+      "path": "design/总体设计.md",
+      "state": "present",
+      "sha256": "66d28da1e79f5ec2dcad0b5eeebb73b1a99aab2396c25852a7527a068a261a00"
+    },
+    {
+      "path": "design/数据库设计.md",
+      "state": "present",
+      "sha256": "09f1401e028dc4db9b752eeda2f554fe0d83629e0ee4e6483e84fd7c109e5e8b"
+    },
+    {
+      "path": "design/详细设计.md",
+      "state": "present",
+      "sha256": "378194adeb2eaa9d4fd97846a6f6a24759f9eb333daea65ac4cd995aa3c38df9"
+    },
+    {
+      "path": "plan/plan-20261129-售前技术支持优化01.md",
+      "state": "present",
+      "sha256": "fb4ed081daea39f6a50d9324c192ef122946c2ada3532edcc5e9e2f087de3c0b"
+    },
+    {
+      "path": "plan/plan-20261129-数据库查看.md",
+      "state": "present",
+      "sha256": "a383f50c0e71969ffcab688426ceb4abb0b03bb7f6f7ed52d13a521722621533"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/config/DatabaseMigration.java",
+      "state": "present",
+      "sha256": "b108bc0117f51d91deb61731010c0a7044a5c6a2cd7c5c004a6f4d5c348edc46"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/db/migration/V10__restore_admin_and_pinyin_logins.java",
+      "state": "present",
+      "sha256": "6145f7831b3bd09122a99f908cec6ec63a5bc592181816676a23f69712d7a49e"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/db/migration/V5__clean_oa_issue_titles.java",
+      "state": "present",
+      "sha256": "5c5ec94793e5c7b9b63e2e07c16817be9424417b3683276e666fef1e049cb0d5"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/application.yml",
+      "state": "present",
+      "sha256": "56429fc25fc8f5e3723b523252eef16f08f55da04507905a2c5fba2babb55def"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V11__remove_user_activation_state.sql",
+      "state": "present",
+      "sha256": "b4fa820d16b6125e52a2462f04b6e20be559f50c96955a8dfcb6ff188e9c7a03"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V12__integration_oa_customer_names.sql",
+      "state": "present",
+      "sha256": "457f8dc8639d36614cb5439ded6f3c45bf3441c62dd8adc9f3e8e574cae9abee"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V13__presales_support_and_oa_sync.sql",
+      "state": "present",
+      "sha256": "c396de256ab00897e96cf65f3deafeaba6821b1b179642b98f356dc47b2d1708"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V1__initialize_mvp.sql",
+      "state": "present",
+      "sha256": "96c9a4a296eae21d946aa7dcd373ac480844a132ff78de0ef620d851d3426c11"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V2__catalog_and_integration.sql",
+      "state": "present",
+      "sha256": "27814db6222b454578846fbadd22f6d191c21c3a75e801dbef56a10cf7ee73bd"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V3__documents_and_comment_attachments.sql",
+      "state": "present",
+      "sha256": "36caaa7e2ea62ba915fee769d6b13d7c3adb07976239de341937dd1a86d68092"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V4__oa_issue_sync.sql",
+      "state": "present",
+      "sha256": "6681b62b2a071a0ad171fe66f1067e5408d8750d273991a5cc75fdd5f048008f"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V6__oa_issue_work_order_fields.sql",
+      "state": "present",
+      "sha256": "719d2b425b243014fc2f20752217fbb9018643f77f9c8be8d062cf6f81eb2c65"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V7__oa_archive_numbers_and_issue_completion.sql",
+      "state": "present",
+      "sha256": "51ca17d260d66e84289d9ab56fb2b40dd63bb335ccafb3d1bc413e87b4410300"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V8__archive_number_history.sql",
+      "state": "present",
+      "sha256": "53dc2ad8952d515520f68df7944d1abb069a3eaf38b9d1342d8270f7d8f1a029"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V9__unify_archive_numbers.sql",
+      "state": "present",
+      "sha256": "2b829972435f22b7e2d8495de9f89e44d490b76cfe4e3a6dcf3e07d54f49f610"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/overview/IssueCockpitIntegrationTest.java",
+      "state": "present",
+      "sha256": "2fefba3f1aca9f16d32be27147731ec8d56f55cb2e322a7943e4982f955e1afd"
+    },
+    {
+      "path": "prompt/prompt-20261129-数据库查看.md",
+      "state": "present",
+      "sha256": "03ae153f53d6a5fa48dc808f71dcff490f8468b005f902060f9edbe09b4100b9"
+    },
+    {
+      "path": "release/v1.10.0/versions.json",
+      "state": "present",
+      "sha256": "e042bdb87328bba6d5187e28f8f36d1c1f2e4eefdd47d8467943ad2a170072fa"
+    },
+    {
+      "path": "rule/UI设计规范.md",
+      "state": "present",
+      "sha256": "3b11ace58b40a9aea940a9235201cbe40fb2c125d58f2a5061d80330fa03c690"
+    },
+    {
+      "path": "rule/code_rule.md",
+      "state": "present",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+    }
+  ],
+  "git": null
+}

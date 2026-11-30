@@ -36,10 +36,17 @@ class RdTaskController {
                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
                                  LocalDate plannedEndBefore,
                                  @RequestParam(defaultValue = "true") boolean mine,
+                                 @RequestParam(defaultValue = "false") boolean overdue,
+                                 @RequestParam(defaultValue = "false") boolean superOverdue,
+                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                                 LocalDate completedFrom,
+                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                                 LocalDate completedTo,
                                  @RequestParam(required = false) String sort,
                                  @RequestParam(defaultValue = "1") int pageNum,
                                  @RequestParam(defaultValue = "10") int pageSize) {
-        var filter = new RdTaskFilter(q, projectId, packageId, ownerId, status, plannedEndBefore, mine, false);
+        var filter = new RdTaskFilter(q, projectId, packageId, ownerId, status, plannedEndBefore, mine, false,
+                overdue, superOverdue, completedFrom, completedTo);
         return Result.ok(tasks.list(actor, filter, sort, pageNum, pageSize));
     }
 

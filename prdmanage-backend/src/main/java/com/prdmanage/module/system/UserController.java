@@ -43,10 +43,11 @@ class UserController {
 
     @GetMapping("/options")
     Result<PageResult<UserOption>> options(@RequestParam(required = false) @Size(max = 120) String q,
+                                           @RequestParam(required = false) @Positive Long userId,
                                            @RequestParam(defaultValue = "false") boolean includeInactive,
                                            @RequestParam(defaultValue = "1") int pageNum,
                                            @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.ok(service.options(q, includeInactive, pageNum, pageSize));
+        return Result.ok(service.options(q, userId, includeInactive, pageNum, pageSize));
     }
 
     @GetMapping("/{id}")

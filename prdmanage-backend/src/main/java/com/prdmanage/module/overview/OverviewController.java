@@ -47,10 +47,19 @@ class OverviewController {
     @GetMapping("/api/cockpit/issue-metrics")
     Result<IssueMetrics> issueMetrics(@AuthenticationPrincipal CurrentUser user,
                                       @RequestParam MultiValueMap<String, String> parameters) {
-        var filters = new IssueMetricsQuery(scalar(parameters, "projectType"), scalar(parameters, "projectId"),
-                parameters.get("ownerIds"), scalar(parameters, "ownerId"), scalar(parameters, "unassigned"),
+        return Result.ok(cockpit.issueMetrics(user, metricsQuery(parameters, scalar(parameters, "ownerId"))));
+    }
+
+    @GetMapping("/api/cockpit/presales-metrics")
+    Result<PresalesMetrics> presalesMetrics(@AuthenticationPrincipal CurrentUser user,
+                                           @RequestParam MultiValueMap<String, String> parameters) {
+        return Result.ok(cockpit.presalesMetrics(user, metricsQuery(parameters, null)));
+    }
+
+    private static IssueMetricsQuery metricsQuery(MultiValueMap<String, String> parameters, String ownerId) {
+        return new IssueMetricsQuery(scalar(parameters, "projectType"), scalar(parameters, "projectId"),
+                parameters.get("ownerIds"), ownerId, scalar(parameters, "unassigned"),
                 scalar(parameters, "includeTotal"), scalar(parameters, "includeInactive"));
-        return Result.ok(cockpit.issueMetrics(user, filters));
     }
 
     private static String scalar(MultiValueMap<String, String> parameters, String key) {

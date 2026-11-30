@@ -3,15 +3,16 @@ package com.prdmanage.module.issue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.prdmanage.common.ApiException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 
-final class IssueChecks {
+public final class IssueChecks {
     private IssueChecks() {
     }
 
-    static ApiException field(String field, String message) {
+    public static ApiException field(String field, String message) {
         return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", message,
                 Map.of("fieldErrors", Map.of(field, message)), null);
     }
@@ -39,11 +40,11 @@ final class IssueChecks {
                 Map.of("conflicts", numbers), null);
     }
 
-    static boolean present(JsonNode node) {
+    public static boolean present(JsonNode node) {
         return node != null && !node.isMissingNode();
     }
 
-    static Long optionalId(JsonNode node, Long prior, String field) {
+    public static Long optionalId(JsonNode node, Long prior, String field) {
         if (!present(node)) {
             return prior;
         }
@@ -53,7 +54,20 @@ final class IssueChecks {
         return id(node.isTextual() ? node.textValue() : null, field);
     }
 
-    static long id(String raw, String field) {
+    public static Long nullableLinkId(JsonNode node, Long prior, String field) {
+        if (!present(node)) return prior;
+        if (node.isNull() || node.isIntegralNumber() && node.asText().equals("0")
+                || node.isTextual() && (node.textValue().isBlank() || node.textValue().strip().equals("0"))) {
+            return null;
+        }
+        return optionalId(node, prior, field);
+    }
+
+    public static LocalDate businessDate(JsonNode node, LocalDate prior, String field, boolean allowBlank) {
+        return IssueRules.businessDate(node, prior, field, allowBlank);
+    }
+
+    public static long id(String raw, String field) {
         if (raw != null && raw.matches("[1-9][0-9]{0,18}")) {
             try {
                 return Long.parseLong(raw);
@@ -64,7 +78,7 @@ final class IssueChecks {
         throw field(field, "请提供十进制字符串标识");
     }
 
-    static String text(JsonNode node, String prior, String field) {
+    public static String text(JsonNode node, String prior, String field) {
         if (!present(node)) {
             return prior;
         }
@@ -77,14 +91,14 @@ final class IssueChecks {
         throw field(field, "请提供文本");
     }
 
-    static String boundedText(String value, String field) {
+    public static String boundedText(String value, String field) {
         if (value != null && value.getBytes(StandardCharsets.UTF_8).length > 65_535) {
             throw field(field, "文本超出长度限制");
         }
         return value;
     }
 
-    static String title(String value) {
+    public static String title(String value) {
         if (value == null || value.isBlank() || value.length() > 200) {
             throw field("title", "请输入不超过 200 字的标题");
         }

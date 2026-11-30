@@ -2,6 +2,7 @@ package com.prdmanage.module.issue;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.prdmanage.common.PageResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,7 +32,8 @@ final class IssueTypes {
             @NotBlank String problemHtml, String reproductionSteps, String description,
             List<@NotNull @Positive Long> attachmentFileIds, List<@NotNull @Positive Long> problemImageFileIds,
             JsonNode customIntegrationType, JsonNode oaTaskType, JsonNode codeOrStructureChange,
-            JsonNode operationsSelfHandling, JsonNode requiredCompletionDate, JsonNode solutionHtml,
+            JsonNode operationsSelfHandling, JsonNode requiredCompletionDate, JsonNode expectedCompletionDate,
+            JsonNode solutionHtml,
             List<@NotNull @Positive Long> solutionImageFileIds) {
         Create(Type type, String title, Long priorityItemId, Long importanceItemId, Long urgencyItemId,
                Long moduleItemId, Long rdProjectId, Long integrationProjectId, Long productId, Long deviceModelId,
@@ -40,7 +42,20 @@ final class IssueTypes {
             this(type, title, priorityItemId, importanceItemId, urgencyItemId, moduleItemId, rdProjectId,
                     integrationProjectId, productId, deviceModelId, softwareProductId, problemHtml,
                     reproductionSteps, description, attachmentFileIds, problemImageFileIds,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null);
+        }
+
+        Create(Type type, String title, Long priorityItemId, Long importanceItemId, Long urgencyItemId,
+               Long moduleItemId, Long rdProjectId, Long integrationProjectId, Long productId, Long deviceModelId,
+               Long softwareProductId, String problemHtml, String reproductionSteps, String description,
+               List<Long> attachmentFileIds, List<Long> problemImageFileIds, JsonNode customIntegrationType,
+               JsonNode oaTaskType, JsonNode codeOrStructureChange, JsonNode operationsSelfHandling,
+               JsonNode requiredCompletionDate, JsonNode solutionHtml, List<Long> solutionImageFileIds) {
+            this(type, title, priorityItemId, importanceItemId, urgencyItemId, moduleItemId, rdProjectId,
+                    integrationProjectId, productId, deviceModelId, softwareProductId, problemHtml,
+                    reproductionSteps, description, attachmentFileIds, problemImageFileIds, customIntegrationType,
+                    oaTaskType, codeOrStructureChange, operationsSelfHandling, requiredCompletionDate,
+                    null, solutionHtml, solutionImageFileIds);
         }
     }
 
@@ -52,13 +67,19 @@ final class IssueTypes {
             List<@NotNull @Valid ParticipantWrite> participants, List<@NotNull @Positive Long> attachmentFileIds,
             List<@NotNull @Positive Long> problemImageFileIds, JsonNode customIntegrationType, JsonNode oaTaskType,
             JsonNode codeOrStructureChange, JsonNode operationsSelfHandling, JsonNode requiredCompletionDate,
-            JsonNode solutionHtml, List<@NotNull @Positive Long> solutionImageFileIds,
+            JsonNode expectedCompletionDate, JsonNode solutionHtml, List<@NotNull @Positive Long> solutionImageFileIds,
             JsonNode status, JsonNode actualCompletionDate) {
     }
 
     record WorkOrderFields(String customIntegrationType, String oaTaskType, String codeOrStructureChange,
-                           String operationsSelfHandling, LocalDate requiredCompletionDate) {
-        static final WorkOrderFields EMPTY = new WorkOrderFields(null, null, null, null, null);
+                           String operationsSelfHandling, LocalDate requiredCompletionDate,
+                           LocalDate expectedCompletionDate) {
+        static final WorkOrderFields EMPTY = new WorkOrderFields(null, null, null, null, null, null);
+
+        WorkOrderFields withExpectedCompletionDate(LocalDate date) {
+            return new WorkOrderFields(customIntegrationType, oaTaskType, codeOrStructureChange,
+                    operationsSelfHandling, requiredCompletionDate, date);
+        }
     }
 
     record OaIdentity(String issueNo, long proposedBy, LocalDate proposedOn) {
@@ -83,6 +104,25 @@ final class IssueTypes {
     record BatchStatusResult(int changedCount, int skippedCount) {
     }
 
+    enum HistoricalScope { SELECTED, ALL_MATCHING }
+
+    record HistoricalCandidate(long id, String issueNo, String title, Status status,
+                               LocalDate proposedOn, LocalDate actualCompletionDate,
+                               LocalDate expectedCompletionDate, LocalDate requiredCompletionDate,
+                               LocalDate targetActualCompletionDate, long version) {
+    }
+
+    record HistoricalCandidatePage(LocalDate defaultCutoffDate, LocalDate cutoffDate,
+                                   PageResult<HistoricalCandidate> page) {
+    }
+
+    record HistoricalStatusRequest(@NotBlank String cutoffDate, @NotNull HistoricalScope scope,
+                                   @Size(max = 100) List<@NotNull @Valid BatchStatusItem> items) {
+    }
+
+    record HistoricalStatusResult(int updatedCount, int skippedCount) {
+    }
+
     record PriorityUpdate(@NotNull @PositiveOrZero Long version, JsonNode priorityItemId) {
     }
 
@@ -97,7 +137,18 @@ final class IssueTypes {
             Long integrationProjectId, String integrationProjectName, Long productId, String productName,
             Long deviceModelId, String deviceModelName, Long softwareProductId, String softwareProductName,
             long proposedBy, String proposerName,
-            LocalDate proposedOn, LocalDate requiredCompletionDate, String ownerNames, LocalDateTime updateTime, long version) {
+            LocalDate proposedOn, LocalDate requiredCompletionDate, LocalDate expectedCompletionDate,
+            String ownerNames, LocalDateTime updateTime, long version, List<OwnerRef> owners) {
+        Summary withOwners(List<OwnerRef> references) {
+            return new Summary(id, issueNo, title, type, status, priorityItemId, priorityLabel, importanceItemId,
+                    importanceLabel, urgencyItemId, urgencyLabel, moduleItemId, moduleLabel, moduleItemCode, rdProjectId,
+                    rdProjectNo, rdProjectName, integrationProjectId, integrationProjectName, productId, productName,
+                    deviceModelId, deviceModelName, softwareProductId, softwareProductName, proposedBy, proposerName,
+                    proposedOn, requiredCompletionDate, expectedCompletionDate, ownerNames, updateTime, version, references);
+        }
+    }
+
+    record OwnerRef(long userId, String displayName) {
     }
 
     record Detail(

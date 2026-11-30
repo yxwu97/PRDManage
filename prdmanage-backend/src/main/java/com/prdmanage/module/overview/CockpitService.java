@@ -31,17 +31,19 @@ class CockpitService {
     private final BusinessClock clock;
     private final AlertReader alerts;
     private final IssueCockpitReader issueReader;
+    private final PresalesCockpitReader presalesReader;
     private final IssueMonthlyTrend monthlyTrend;
     private final int superOverdueDays;
 
     CockpitService(JdbcClient jdbc, ObjectAccessService access, BusinessClock clock, AlertReader alerts,
-                   IssueCockpitReader issueReader, IssueMonthlyTrend monthlyTrend,
+                   IssueCockpitReader issueReader, PresalesCockpitReader presalesReader, IssueMonthlyTrend monthlyTrend,
                    @Value("${prdmanage.cockpit.issue-super-overdue-days}") int superOverdueDays) {
         this.jdbc = jdbc;
         this.access = access;
         this.clock = clock;
         this.alerts = alerts;
         this.issueReader = issueReader;
+        this.presalesReader = presalesReader;
         this.monthlyTrend = monthlyTrend;
         if (superOverdueDays < 1) throw new IllegalArgumentException("工单超级预警阈值须为正整数");
         this.superOverdueDays = superOverdueDays;
@@ -80,7 +82,8 @@ class CockpitService {
         String warranty = CockpitSql.warranty(query, work);
         String scope = CockpitSql.alerts(query, warranty, filters);
         String issues = CockpitSql.issueWhere(query, filters);
-        var metrics = metrics(query, warranty, scope, issues);
+        var presales = presalesReader.summary(query, CockpitSql.presalesScope(query, filters));
+        var metrics = metrics(query, warranty, scope, issues, presales);
         return new Cockpit(now, day(now), COCKPIT_SOURCES, metrics, alerts.prioritized(query, scope),
                 memberLoad(query, work), bugs(query, issues));
     }
@@ -90,10 +93,7 @@ class CockpitService {
         var project = IssueMetricsFilter.project(filters);
         validateProject(user, project.projectType(), project.projectId());
         var selection = IssueMetricsFilter.parse(filters);
-        var ownerNames = issueReader.ownerNames(selection.ownerIds());
-        if (!selection.legacyOwner() && ownerNames.size() != selection.ownerIds().size()) {
-            throw OverviewQuery.invalid("所选负责人不存在");
-        }
+        var ownerNames = ownerNames(selection);
         var now = clock.now();
         var businessDate = day(now);
         var query = query(user, now).put("ownerIds", selection.ownerIds());
@@ -104,7 +104,66 @@ class CockpitService {
         return new IssueMetrics(now, businessDate, superOverdueDays, current.overdue(), current.superOverdue(),
                 issueReader.byOwner(query, scope, businessDate), issueReader.ownerOptions(query, scope, selection.includeInactive()),
                 issueReader.missingEndDateCount(query, scope, owner), series.getFirst().points(), series,
-                monthlyTrend.load(query, scope, owner, businessDate));
+                monthlyTrend.load(query, scope, "scoped_issues", owner, businessDate));
+    }
+
+    public PresalesMetrics presalesMetrics(CurrentUser user, IssueMetricsQuery filters) {
+        requireAdmin(user);
+        var project = IssueMetricsFilter.project(filters);
+        validateProject(user, project.projectType(), project.projectId());
+        var selection = IssueMetricsFilter.parse(filters);
+        var names = ownerNames(selection);
+        var now = clock.now();
+        var businessDate = day(now);
+        var query = query(user, now).put("ownerIds", selection.ownerIds());
+        String scope = CockpitSql.presalesScope(query, project);
+        String owner = PresalesCockpitReader.ownerFilter(selection);
+        var current = presalesReader.summary(query, scope);
+        var series = presalesSeries(query, scope, selection, names, businessDate, current.incomplete());
+        return new PresalesMetrics(now, businessDate, current.total(), current.incomplete(),
+                presalesReader.byOwner(query, scope, businessDate),
+                presalesReader.ownerOptions(query, scope, selection.includeInactive()),
+                presalesReader.missingEndDateCount(query, scope, owner), series,
+                monthlyTrend.load(query, scope, "scoped_presales", owner, businessDate));
+    }
+
+    private Map<Long, String> ownerNames(IssueMetricsFilter selection) {
+        var names = issueReader.ownerNames(selection.ownerIds());
+        if (!selection.legacyOwner() && names.size() != selection.ownerIds().size()) {
+            throw OverviewQuery.invalid("所选负责人不存在");
+        }
+        return names;
+    }
+
+    private List<PresalesDailySeries> presalesSeries(OverviewQuery query, String scope, IssueMetricsFilter selection,
+                                                    Map<Long, String> names, LocalDate day, int total) {
+        query.put("historyStart", day.minusDays(29)).put("historyEnd", day.minusDays(1));
+        var series = new ArrayList<PresalesDailySeries>();
+        if (selection.includeTotal()) {
+            series.add(new PresalesDailySeries("TOTAL", "总数",
+                    presalesDaily(presalesReader.daily(query, scope, false), day, total)));
+        }
+        if (selection.unassigned()) {
+            var history = presalesReader.daily(query, scope, true);
+            series.add(new PresalesDailySeries("UNASSIGNED", "未分派",
+                    presalesDaily(history, day, presalesReader.currentUnassigned(query, scope))));
+        }
+        if (!selection.ownerIds().isEmpty()) {
+            var history = presalesReader.dailyByOwners(query, scope);
+            var current = presalesReader.currentByOwners(query, scope);
+            for (long id : selection.ownerIds()) {
+                var points = presalesDaily(history.getOrDefault(id, List.of()), day, current.getOrDefault(id, 0));
+                series.add(new PresalesDailySeries(Long.toString(id), names.get(id), points));
+            }
+        }
+        return series;
+    }
+
+    private static List<PresalesDaily> presalesDaily(List<PresalesDaily> history, LocalDate date, int today) {
+        var counts = history.stream().collect(Collectors.toMap(PresalesDaily::date, PresalesDaily::incomplete));
+        counts.put(date, today);
+        return date.minusDays(29).datesUntil(date.plusDays(1))
+                .map(day -> new PresalesDaily(day, counts.getOrDefault(day, 0))).toList();
     }
 
     private List<IssueDailySeries> issueSeries(OverviewQuery query, String scope, IssueMetricsFilter selection,
@@ -153,7 +212,7 @@ class CockpitService {
         return new Alerts(now, day(now), COCKPIT_SOURCES, result.counts(), result.page(), result.owners());
     }
 
-    private Metrics metrics(OverviewQuery query, String warranty, String alerts, String issues) {
+    private Metrics metrics(OverviewQuery query, String warranty, String alerts, String issues, PresalesCount presales) {
         var overdue = query.bind(jdbc, warranty + """
                 SELECT (SELECT COUNT(*) FROM rd_tasks WHERE planned_end_date<:day) rd_task,
                     (SELECT COUNT(*) FROM integration_tasks WHERE planned_end_date<:day) integration_task
@@ -176,7 +235,7 @@ class CockpitService {
         var warranties = query.bind(jdbc, warranty + """
                 SELECT COUNT(*) projects,COALESCE(SUM(device_count),0) devices FROM warranty
                 """).query(WarrantyCount.class).single();
-        return new Metrics(overdue, unassigned, health, warranties);
+        return new Metrics(overdue, unassigned, health, warranties, presales);
     }
 
     private List<MemberLoad> memberLoad(OverviewQuery query, String work) {

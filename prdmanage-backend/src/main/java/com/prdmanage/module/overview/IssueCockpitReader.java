@@ -30,16 +30,17 @@ class IssueCockpitReader {
             """;
     private static final String DAILY_SCOPE = """
             FROM dates d JOIN scoped_issues i ON i.proposed_on<=d.trend_date
-              AND i.required_completion_date<d.trend_date
+              AND i.expected_completion_date<d.trend_date
               AND (i.status<>'CLOSED' OR i.end_date>d.trend_date)
             """;
     static final String OWNER_SUMMARY = """
             SELECT p.user_id owner_id,COALESCE(u.display_name,'未分派') display_name,u.user_no,
               COUNT(CASE WHEN %1$s THEN 1 END) overdue,
-              COUNT(CASE WHEN %1$s AND DATEDIFF(:day,i.required_completion_date)>:superOverdueDays THEN 1 END)
+              COUNT(CASE WHEN %1$s AND DATEDIFF(:day,i.expected_completion_date)>:superOverdueDays THEN 1 END)
                 super_overdue,
               COUNT(CASE WHEN i.status IN ('RESOLVED','CLOSED') AND i.completion_date BETWEEN :monthStart AND :day
                 THEN 1 END) month_completed,
+              COUNT(CASE WHEN i.status IN ('UNASSIGNED','IN_PROGRESS') THEN 1 END) unresolved_count,
               COUNT(CASE WHEN i.status<>'CLOSED' THEN 1 END) open_count
             FROM scoped_issues i
             LEFT JOIN t_issue_participant p ON p.issue_id=i.id AND p.role='OWNER'
@@ -49,7 +50,7 @@ class IssueCockpitReader {
             ORDER BY p.user_id IS NULL,overdue DESC,open_count DESC,month_completed DESC,u.display_name,p.user_id
             """.formatted(CockpitSql.openOverdue());
     static final String DAILY_BY_OWNERS = DATES + "SELECT p.user_id owner_id,d.trend_date date,COUNT(*) overdue "
-            + DAILY_SCOPE + OWNER_JOIN + " WHERE i.required_completion_date<:historyEnd GROUP BY p.user_id,d.trend_date";
+            + DAILY_SCOPE + OWNER_JOIN + " WHERE i.expected_completion_date<:historyEnd GROUP BY p.user_id,d.trend_date";
     static final String CURRENT_BY_OWNERS = "SELECT p.user_id owner_id,COUNT(*) overdue FROM scoped_issues i "
             + OWNER_JOIN + " WHERE " + CockpitSql.openOverdue() + " GROUP BY p.user_id";
 
@@ -62,7 +63,7 @@ class IssueCockpitReader {
     IssueOverdue current(OverviewQuery query, String scope) {
         return query.bind(jdbc, "WITH " + scope + """
                 SELECT COUNT(*) overdue,
-                  COALESCE(SUM(DATEDIFF(:day,i.required_completion_date)>:superOverdueDays),0) super_overdue
+                  COALESCE(SUM(DATEDIFF(:day,i.expected_completion_date)>:superOverdueDays),0) super_overdue
                 FROM scoped_issues i
                 WHERE
                 """ + CockpitSql.openOverdue()).query(IssueOverdue.class).single();
@@ -109,7 +110,7 @@ class IssueCockpitReader {
         String filter = unassigned ? " AND " + UNASSIGNED : "";
         return query.bind(jdbc, "WITH RECURSIVE " + scope + DATES
                 + "SELECT d.trend_date date,COUNT(*) overdue " + DAILY_SCOPE
-                + " WHERE i.required_completion_date<:historyEnd" + filter + " GROUP BY d.trend_date")
+                + " WHERE i.expected_completion_date<:historyEnd" + filter + " GROUP BY d.trend_date")
                 .query(IssueDaily.class).list();
     }
 
@@ -117,14 +118,6 @@ class IssueCockpitReader {
         return query.bind(jdbc, "WITH RECURSIVE " + scope + DAILY_BY_OWNERS).query(DailyOwnerOverdue.class).list().stream()
                 .collect(Collectors.groupingBy(DailyOwnerOverdue::ownerId,
                         Collectors.mapping(row -> new IssueDaily(row.date(), row.overdue()), Collectors.toList())));
-    }
-
-    List<MonthCount> monthly(OverviewQuery query, String scope, String owner) {
-        return query.bind(jdbc, "WITH " + scope + """
-                SELECT DATE_FORMAT(i.proposed_on,'%Y-%m') month,COUNT(*) count
-                FROM scoped_issues i WHERE i.proposed_on BETWEEN :earliestMonth AND :day
-                  AND NOT (i.proposed_on>:previousThrough AND i.proposed_on<:previousNextMonth)
-                """ + owner + " GROUP BY month").query(MonthCount.class).list();
     }
 
     static String ownerFilter(IssueMetricsFilter selection) {
@@ -136,5 +129,4 @@ class IssueCockpitReader {
 
     record DailyOwnerOverdue(long ownerId, LocalDate date, int overdue) {}
     record CurrentOwnerOverdue(long ownerId, int overdue) {}
-    record MonthCount(String month, int count) {}
 }

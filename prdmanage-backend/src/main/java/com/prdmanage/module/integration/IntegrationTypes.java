@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.hibernate.validator.constraints.CodePointLength;
 
 final class IntegrationTypes {
     private IntegrationTypes() {}
@@ -21,20 +22,28 @@ final class IntegrationTypes {
     record ProjectFilter(String q, ProjectStatus status, ProjectType projectType, String partnerName,
                          String province, String city, Archive archive) {}
 
-    record Project(long id, String projectNo, String name, Long customerTypeItemId, String customerTypeLabel,
+    record Project(long id, String projectNo, String name, String oaCustomerNames,
+                   Long customerTypeItemId, String customerTypeLabel,
                    ProjectType projectType, String partnerName, String province, String city, String address,
                    BigDecimal longitude, BigDecimal latitude, Long managerId, String managerName,
                    ProjectStatus status, LocalDate acceptedOn, String description, long version,
                    boolean archived, LocalDateTime archivedAt, Long archivedBy,
                    LocalDateTime createTime, LocalDateTime updateTime) {}
 
-    record ProjectWrite(@NotBlank @Size(max=120) String name,
+    record ProjectWrite(@NotBlank String name, @CodePointLength(max=12000) String oaCustomerNames,
                         @NotNull @Positive Long customerTypeItemId, @NotNull ProjectType projectType,
                         @Size(max=120) String partnerName, @Size(max=40) String province, @Size(max=40) String city,
                         @Size(max=255) String address,
                         @DecimalMin("-180") @DecimalMax("180") @Digits(integer=3, fraction=7) BigDecimal longitude,
                         @DecimalMin("-90") @DecimalMax("90") @Digits(integer=2, fraction=7) BigDecimal latitude,
-                        @Positive Long managerId, @Size(max=12000) String description, @PositiveOrZero Long version) {}
+                        @Positive Long managerId, @Size(max=12000) String description, @PositiveOrZero Long version) {
+        ProjectWrite(String name, Long customerTypeItemId, ProjectType projectType, String partnerName,
+                     String province, String city, String address, BigDecimal longitude, BigDecimal latitude,
+                     Long managerId, String description, Long version) {
+            this(name, null, customerTypeItemId, projectType, partnerName, province, city, address,
+                    longitude, latitude, managerId, description, version);
+        }
+    }
     record ProjectTransition(@NotNull ProjectAction action, @NotNull @PositiveOrZero Long version) {}
     record Acceptance(@NotNull LocalDate acceptedOn, @NotNull @PositiveOrZero Long version) {}
     record AcceptanceResult(Project project, int calculatedCount, int pendingCount) {}

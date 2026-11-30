@@ -2,15 +2,18 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import FormField from '../../components/common/FormField.vue'
 import ModalPanel from '../../components/common/ModalPanel.vue'
-import { oaSyncApi, type OaRun, type OaSettings } from '../../api/oaSync'
+import { oaSyncApi, presalesOaSyncApi, type OaRun, type PresalesOaSettings } from '../../api/oaSync'
 import { describeError } from '../../composables/useFormFeedback'
 import { downloadBlob } from '../../utils/blob'
 import { ApiError } from '../../utils/http'
 
+const props = defineProps<{ mode?: 'issue' | 'presales' }>()
 const emit = defineEmits<{ finished: [] }>()
+const presales = props.mode === 'presales'
+const api = presales ? presalesOaSyncApi : oaSyncApi
 const open = ref(false)
 const busy = ref(false)
-const settings = ref<OaSettings>()
+const settings = ref<PresalesOaSettings>()
 const run = ref<OaRun | null>(null)
 const runId = ref<string>()
 const startDate = ref('')
@@ -52,7 +55,7 @@ function update(value: OaRun | null, context: AbortController) {
 
 async function read(context: AbortController, id?: string) {
   try {
-    const result = id ? await oaSyncApi.run(id, context.signal) : await oaSyncApi.latest(context.signal)
+    const result = id ? await api.run(id, context.signal) : await api.latest(context.signal)
     if (context.signal.aborted) return
     if (retryRead.value) failure.value = ''
     retryRead.value = false
@@ -93,7 +96,7 @@ async function show(forStart: boolean) {
 
 async function prepare(context: AbortController) {
   const [latest, config] = await Promise.allSettled([
-    oaSyncApi.latest(context.signal), oaSyncApi.settings(context.signal),
+    api.latest(context.signal), api.settings(context.signal),
   ])
   if (context.signal.aborted) return
   if (latest.status === 'rejected') throw latest.reason
@@ -113,7 +116,7 @@ async function start() {
   failure.value = ''
   dateError.value = ''
   try {
-    const started = await oaSyncApi.start({ startDate: startDate.value }, context.signal)
+    const started = await api.start({ startDate: startDate.value }, context.signal)
     if (context.signal.aborted) return
     runId.value = started.runId
     await read(context, started.runId)
@@ -147,7 +150,7 @@ async function stop() {
   failure.value = ''
   retryRead.value = false
   try {
-    update(await oaSyncApi.stop(id, context.signal), context)
+    update(await api.stop(id, context.signal), context)
   } catch (e) {
     if (!context.signal.aborted) {
       failure.value = describeError(e)
@@ -165,8 +168,9 @@ async function download() {
   busy.value = true
   failure.value = ''
   try {
-    const data = await oaSyncApi.failures(id, context.signal)
-    if (!context.signal.aborted) downloadBlob(data, 'oa-sync-' + id + '-failures.xlsx')
+    const data = await api.failures(id, context.signal)
+    const prefix = presales ? 'oa-sync-presales-' : 'oa-sync-'
+    if (!context.signal.aborted) downloadBlob(data, prefix + id + '-failures.xlsx')
   } catch (e) {
     if (!context.signal.aborted) failure.value = describeError(e)
   } finally {
@@ -179,7 +183,7 @@ onBeforeUnmount(reset)
 <template>
   <button type="button" class="button" @click="show(true)">同步</button>
   <button type="button" class="button" @click="show(false)">查看最近结果</button>
-  <ModalPanel v-model="open" title="OA 工单同步">
+  <ModalPanel v-model="open" :title="presales ? 'OA 售前技术支持同步' : 'OA 工单同步'">
     <p v-if="failure" role="alert" class="inline-error">{{ failure }}
       <button v-if="retryRead" type="button" class="text-button" :disabled="busy" @click="retry">重新读取</button>
     </p>

@@ -10,7 +10,7 @@ import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Component;
 
 @Component
-class IssueHtml {
+public class IssueHtml {
     private static final Pattern FILE_PREVIEW = Pattern.compile("/api/files/([1-9][0-9]{0,18})/preview");
     private static final int MAX_HTML_CHARS = 262_144;
     private static final String REMOVED_ELEMENTS =
@@ -20,7 +20,7 @@ class IssueHtml {
             .addAttributes("img", "src", "alt", "title")
             .addEnforcedAttribute("a", "rel", "nofollow noopener noreferrer"));
 
-    Sanitized sanitize(String html, String field) {
+    public Sanitized sanitize(String html, String field) {
         var sanitized = optionalSanitize(html, field);
         if (sanitized == null) {
             throw IssueChecks.field(field, html == null || html.isBlank() ? "请填写正文" : "请填写有效正文");
@@ -28,7 +28,7 @@ class IssueHtml {
         return sanitized;
     }
 
-    Sanitized optionalSanitize(String html, String field) {
+    public Sanitized optionalSanitize(String html, String field) {
         if (html == null || html.isBlank()) {
             return null;
         }
@@ -55,6 +55,6 @@ class IssueHtml {
         return new Sanitized(output.body().html(), List.copyOf(images));
     }
 
-    record Sanitized(String html, List<Long> imageIds) {
+    public record Sanitized(String html, List<Long> imageIds) {
     }
 }

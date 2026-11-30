@@ -1,12 +1,16 @@
 package com.prdmanage.module.export;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.prdmanage.common.ApiException;
 import com.prdmanage.common.CurrentUser;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -43,4 +47,18 @@ class ExportController {
                 .header("X-Content-Type-Options", "nosniff")
                 .body(output -> writer.write(request.format(), result, output));
     }
+
+    @PostMapping("/api/exports")
+    ResponseEntity<StreamingResponseBody> exportIssues(@AuthenticationPrincipal CurrentUser actor,
+                                                       @Valid @RequestBody IssueExport request) {
+        if (!ExportResource.ISSUES.path().equals(request.resource())) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "导出资源须为 issues");
+        }
+        return export(actor, request.resource(), new ExportRequest(request.filters(), request.sort(),
+                request.scope(), request.format(), request.pageNum(), request.pageSize()));
+    }
+
+    record IssueExport(@NotNull String resource, JsonNode filters, JsonNode sort,
+                       @NotNull ExportRequest.Scope scope, @NotNull ExportRequest.Format format,
+                       Integer pageNum, Integer pageSize) {}
 }

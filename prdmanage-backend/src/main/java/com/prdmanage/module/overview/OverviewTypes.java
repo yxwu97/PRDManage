@@ -63,8 +63,9 @@ final class OverviewTypes {
     record IssueCount(int requirement, int bug) {}
     record HealthCount(int healthy, int attention, int highRisk, int total) {}
     record WarrantyCount(int projects, int devices) {}
+    record PresalesCount(int total, int incomplete) {}
     record Metrics(TaskCount overdueTasks, IssueCount unassignedIssues, HealthCount rdProjectHealth,
-                   WarrantyCount warranty90) {}
+                   WarrantyCount warranty90, PresalesCount presalesSupports) {}
     record LoadValues(int total, int overdue) {}
     record MemberLoad(long ownerId, String displayName, LoadValues rdTask, LoadValues integrationTask) {}
     record ModuleBugs(Long moduleItemId, String moduleName, int count) {}
@@ -90,7 +91,7 @@ final class OverviewTypes {
 
     record IssueOverdue(int overdue, int superOverdue) {}
     record IssueOwnerOverdue(Long ownerId, String displayName, String userNo, int overdue, int superOverdue,
-                             int monthCompleted, int openCount) {}
+                             int monthCompleted, int unresolvedCount, int openCount) {}
     record IssueOwnerOption(long userId, String displayName, String userNo, String status) {}
     record IssueDaily(LocalDate date, int overdue) {}
     record IssueDailySeries(String key, String label, List<IssueDaily> points) {}
@@ -99,4 +100,11 @@ final class OverviewTypes {
     record IssueMetrics(Instant asOf, LocalDate businessDate, int superOverdueDays, int overdue, int superOverdue,
                         List<IssueOwnerOverdue> byOwner, List<IssueOwnerOption> ownerOptions, int missingEndDateCount,
                         List<IssueDaily> daily, List<IssueDailySeries> dailySeries, List<IssueMonthly> monthly) {}
+    record PresalesOwnerMetrics(Long ownerId, String displayName, String userNo, int incompleteCount,
+                                int monthCompleted, int yearCompleted) {}
+    record PresalesDaily(LocalDate date, int incomplete) {}
+    record PresalesDailySeries(String key, String label, List<PresalesDaily> points) {}
+    record PresalesMetrics(Instant asOf, LocalDate businessDate, int total, int incomplete,
+                           List<PresalesOwnerMetrics> byOwner, List<IssueOwnerOption> ownerOptions,
+                           int missingEndDateCount, List<PresalesDailySeries> dailySeries, List<IssueMonthly> monthly) {}
 }

@@ -9,6 +9,7 @@ import { useNotice } from '../composables/useNotice'
 import { useInboxCount } from '../composables/useInboxCount'
 import ReleaseInfo from '../components/common/ReleaseInfo.vue'
 import DetailsDrawer from '../components/common/DetailsDrawer.vue'
+import { clearKnownPeople } from '../components/common/personOptionCache'
 import InboxList from '../views/inbox/InboxList.vue'
 
 const route = useRoute()
@@ -25,6 +26,7 @@ const projectLinks = [
   { to: '/tasks', title: '我的任务', icon: '▤' },
   { to: '/integration-tasks', title: '交付任务', icon: '▱' },
   { to: '/issues', title: '需求与 Bug', icon: '◈' },
+  { to: '/presales-supports', title: '售前技术支持', icon: '◈' },
 ]
 const catalogLinks = [
   { to: '/products', title: '产品管理', icon: '◫', active: /^\/(?:products|software-products)(?:\/|$)/ },
@@ -40,6 +42,7 @@ const systemLinks = [
   { to: '/system/dictionaries', title: '数据字典', icon: '▤' },
   { to: '/system/oa-sync', title: 'OA 同步配置', icon: '↻' },
   { to: '/system/file-cleanup', title: '文件清理', icon: '▱' },
+  { to: '/system/database', title: '数据库查看', icon: '◰' },
 ]
 const nickname = computed(() => session.user?.displayName ?? session.user?.userNo ?? '')
 const sectionTitle = computed(() => typeof route.meta.section === 'string' ? route.meta.section : '')
@@ -52,6 +55,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (inboxPoll !== undefined) window.clearInterval(inboxPoll)
   resetInbox()
+  clearKnownPeople()
 })
 
 async function logout() {
@@ -62,6 +66,7 @@ async function logout() {
   } finally {
     session.clear()
     clearListStates()
+    clearKnownPeople()
     await router.replace({ name: 'login' })
   }
 }
@@ -78,6 +83,7 @@ async function logout() {
         <RouterLink class="nav-link" to="/" exact-active-class="selected"><span aria-hidden="true">⌂</span>工作台</RouterLink>
         <RouterLink v-if="session.user?.systemAdmin && router.hasRoute('cockpit')" class="nav-link"
           to="/cockpit" exact-active-class="selected"><span aria-hidden="true">◫</span>管理驾驶舱</RouterLink>
+        <RouterLink class="nav-link" to="/analytics" exact-active-class="selected"><span aria-hidden="true">▥</span>统计分析</RouterLink>
         <section class="nav-group">
           <h2>项目工作区</h2>
           <RouterLink v-for="link in projectLinks" :key="link.to" :to="link.to" class="nav-link"
@@ -132,7 +138,7 @@ async function logout() {
       </header>
       <main class="workspace-content" :aria-label="viewTitle">
         <RouterView v-slot="{ Component, route: child }">
-          <component :is="Component" :key="child.fullPath" />
+          <component :is="Component" :key="child.name === 'system-database' || child.name === 'analytics' ? child.name : child.fullPath" />
         </RouterView>
       </main>
     </div>

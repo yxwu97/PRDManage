@@ -29,6 +29,8 @@ const base = listPath(kind, parentId)
 const profile = profiles[kind]
 const nameColumns = new Set([profile.titleKey, 'departmentName', 'parentId', 'leaderId'])
 function columnClass(key: string) {
+  if (kind === 'users' && key === 'displayName') return 'table-name user-name'
+  if (kind === 'users' && key === 'departmentName') return 'table-name user-department'
   if (nameColumns.has(key)) return 'table-name'
   return key === 'description' || key === 'jobTitle' ? 'table-summary' : undefined
 }
@@ -239,10 +241,10 @@ async function fullDetails() {
     </header>
     <LoadFeedback :loading="loading" :failure="failure" :empty="rows.length === 0" @retry="load">
       <div class="table-scroll">
-        <table>
+        <table :class="{ 'users-table': kind === 'users' }">
           <thead><tr>
             <th v-for="column in profile.columns" :key="column.key" scope="col" :class="columnClass(column.key)">{{ column.label }}</th>
-            <th scope="col">操作</th>
+            <th scope="col" :class="{ 'user-actions': kind === 'users' }">操作</th>
           </tr></thead>
           <tbody>
             <tr v-for="row in rows" :key="row.id">
@@ -264,7 +266,7 @@ async function fullDetails() {
                   {{ display(row, column.key) }}
                 </span>
               </td>
-              <td>
+              <td :class="{ 'user-actions': kind === 'users' }">
                 <div class="actions">
                   <RouterLink class="text-button" :to="base + '/' + row.id">详情</RouterLink>
                   <RouterLink class="text-button" :to="base + '/' + row.id + '/edit'">编辑</RouterLink>
@@ -323,6 +325,10 @@ async function fullDetails() {
 <style scoped>
 .record-name { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
 .record-name .text-button { min-width: 0; }
+.users-table .user-name { width: 130px; min-width: 85px; max-width: 130px; }
+.users-table .user-department { width: 170px; min-width: 105px; max-width: 170px; }
+.users-table .user-actions { width: 230px; min-width: 195px; white-space: nowrap; }
+.users-table .user-actions .actions { flex-wrap: nowrap; }
 .tree-toggle { flex: none; padding-inline: 3px; }
 .user-action-form { display: grid; gap: 12px; }
 .user-action-form p { margin: 0; }

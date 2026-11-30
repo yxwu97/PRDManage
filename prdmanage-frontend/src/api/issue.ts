@@ -3,7 +3,7 @@ import type { EntityId, EntityVersion } from '../utils/decimalString'
 import type { PrivateFile } from './file'
 import type { PageQuery, Participant, ParticipantWrite } from './rd'
 import type { OaReason } from './oaSync'
-import type { Page } from './system'
+import type { OwnerRef, Page } from './system'
 
 export type IssueType = 'REQUIREMENT' | 'BUG'
 export type IssueStatus = 'UNASSIGNED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
@@ -23,7 +23,14 @@ export interface IssueQuery extends PageQuery, Partial<IssueAssociationIds<Entit
   priorityItemId?: EntityId
   moduleItemId?: EntityId | 'UNCLASSIFIED'
   ownerId?: EntityId
+  unassignedOwner?: boolean
+  overdue?: boolean
+  superOverdue?: boolean
+  completedFrom?: string
+  completedTo?: string
   proposedBy?: EntityId
+  proposedFrom?: string
+  proposedTo?: string
   userId?: EntityId
   oaPending?: 'ALL' | OaReason
   unlinked?: boolean
@@ -34,6 +41,7 @@ interface IssueWorkOrderFields {
   codeOrStructureChange: string | null
   operationsSelfHandling: string | null
   requiredCompletionDate: string | null
+  expectedCompletionDate: string | null
 }
 export interface IssueWrite extends IssueAssociationIds<EntityId | null>, Partial<IssueWorkOrderFields> {
   title: string
@@ -86,7 +94,9 @@ export interface Issue extends IssueAssociationIds<EntityId | null> {
   proposerName: string
   proposedOn: string
   requiredCompletionDate: IssueWorkOrderFields['requiredCompletionDate']
+  expectedCompletionDate: IssueWorkOrderFields['expectedCompletionDate']
   ownerNames: string | null
+  owners: OwnerRef[]
   updateTime: string
   version: EntityVersion
 }
@@ -103,7 +113,7 @@ export interface IssueTransition {
   verificationNote: string | null
   createTime: string
 }
-export interface IssueDetail extends Issue, Omit<IssueWorkOrderFields, 'requiredCompletionDate'> {
+export interface IssueDetail extends Issue, Omit<IssueWorkOrderFields, 'requiredCompletionDate' | 'expectedCompletionDate'> {
   problemHtml: string
   solutionHtml: string | null
   hasOaSource: boolean
@@ -143,8 +153,58 @@ export interface IssueBatchStatusResult {
   skippedCount: number
 }
 
+interface HistoricalCandidateFields {
+  id: EntityId
+  version: EntityVersion
+  title: string
+  status: IssueStatus
+  proposedOn: string
+  actualCompletionDate: string | null
+  expectedCompletionDate: string | null
+  requiredCompletionDate: string | null
+  targetActualCompletionDate: string
+}
+
+export type HistoricalCandidate = HistoricalCandidateFields & (
+  { issueNo: string; supportNo?: never } | { issueNo?: never; supportNo: string }
+)
+
+export interface HistoricalCandidatePage {
+  defaultCutoffDate: string
+  cutoffDate: string
+  page: Page<HistoricalCandidate>
+}
+
+export interface HistoricalCandidateQuery {
+  cutoffDate?: string
+  pageNum: number
+  pageSize: number
+}
+
+export type HistoricalScope = 'SELECTED' | 'ALL_MATCHING'
+export type HistoricalStatusWrite = { cutoffDate: string } & (
+  { scope: 'SELECTED'; items: { id: EntityId; version: EntityVersion }[] }
+  | { scope: 'ALL_MATCHING' }
+)
+
+export interface HistoricalStatusResult {
+  updatedCount: number
+  skippedCount: number
+}
+
+export function historicalStatusApi(base: string) {
+  const url = `${base}/historical-status`
+  return {
+    historicalCandidates: (params: HistoricalCandidateQuery) =>
+      request<HistoricalCandidatePage>({ url: `${url}/candidates`, params }),
+    historicalStatus: (data: HistoricalStatusWrite) =>
+      request<HistoricalStatusResult>({ method: 'post', url, data }),
+  }
+}
+
 const base = '/issues'
 export const issueApi = {
+  ...historicalStatusApi(base),
   list: (params: IssueQuery) => request<Page<Issue>>({ url: base, params }),
   get: (id: EntityId) => request<IssueDetail>({ url: `${base}/${id}` }),
   create: (data: IssueCreate) =>

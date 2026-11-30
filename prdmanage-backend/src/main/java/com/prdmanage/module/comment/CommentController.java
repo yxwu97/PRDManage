@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping({
-    "/api/{resource:rd-projects|tasks|issues|software-products|device-models|integration-projects|integration-tasks}/{targetId}/comments",
+    "/api/{resource:rd-projects|tasks|issues|presales-supports|software-products|device-models|integration-projects|integration-tasks}/{targetId}/comments",
     "/api/products/{resource:hardware}/{targetId}/comments"
 })
 class CommentController {
@@ -96,6 +96,7 @@ class CommentController {
             case "rd-projects" -> TargetType.RD_PROJECT;
             case "tasks" -> TargetType.RD_TASK;
             case "issues" -> TargetType.ISSUE;
+            case "presales-supports" -> TargetType.PRESALES_SUPPORT;
             case "hardware" -> TargetType.HARDWARE_PRODUCT;
             case "software-products" -> TargetType.SOFTWARE_PRODUCT;
             case "device-models" -> TargetType.DEVICE_MODEL;

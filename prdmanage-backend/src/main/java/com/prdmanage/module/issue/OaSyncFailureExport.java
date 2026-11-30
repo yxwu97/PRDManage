@@ -12,11 +12,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 @Component
-class OaSyncFailureExport {
+public class OaSyncFailureExport {
     private final OaSyncRunMapper runs;
-    OaSyncFailureExport(OaSyncRunMapper runs) { this.runs = runs; }
+    public OaSyncFailureExport(OaSyncRunMapper runs) { this.runs = runs; }
 
-    OaSyncRunMapper.Snapshot requireExportable(long runId) {
+    public OaSyncRunMapper.Snapshot requireExportable(long runId) {
         var run = runs.get(runId);
         if (!run.failureExportable()) {
             throw new ApiException(HttpStatus.CONFLICT, "OA_FAILURES_UNAVAILABLE", "批次仍在运行或没有可导出的失败记录");
@@ -24,7 +24,7 @@ class OaSyncFailureExport {
         return run;
     }
 
-    void write(OaSyncRunMapper.Snapshot run, OutputStream output) throws IOException {
+    public void write(OaSyncRunMapper.Snapshot run, OutputStream output) throws IOException {
         try (var book = new SXSSFWorkbook(100)) {
             book.setCompressTempFiles(true);
             var rows = new Rows(book);

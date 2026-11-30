@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "path": "plan/plan-20261129-售前技术支持优化01.md",
+      "state": "present",
+      "sha256": "bf2104be280f339846ae2eec6f4a69445c7593e8c21a84864c904328fe786ef7"
+    },
+    {
+      "path": "prompt/prompt-20261129-售前技术支持优化01.md",
+      "state": "present",
+      "sha256": "3ab700bfefbe8ab4a23c07290424b918e6afb6fc1ab45145b6f8610a85e4995c"
+    }
+  ],
+  "git": null
+}

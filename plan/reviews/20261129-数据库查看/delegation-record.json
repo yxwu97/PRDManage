@@ -1,0 +1,8 @@
+{
+  "role": "ewan-plan-reviewer",
+  "skill": "ewan-plan-review",
+  "run_id": "prdmanage-dbviewer-20261129-formal",
+  "dispatcher_id": "/root",
+  "record_path": "plan/reviews/20261129-数据库查看/dispatch.json",
+  "record_sha256": "a9ab8cd1a43d8482ebe18340ae59108db93d8206ec823a098355dfe0b225b62a"
+}

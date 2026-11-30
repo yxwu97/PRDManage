@@ -20,6 +20,7 @@ import com.prdmanage.module.rd.RdProjectLocks;
 import com.prdmanage.module.sequence.NumberSequenceService;
 import com.prdmanage.module.sequence.SequenceKey;
 import com.prdmanage.module.system.OperationAudit;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionDefinition;
@@ -50,12 +52,14 @@ class IssueService {
     private final NumberSequenceService numbers;
     private final OperationAudit audit;
     private final BusinessClock clock;
+    private final int superOverdueDays;
     private final TransactionTemplate writes;
 
     IssueService(IssueMapper issues, IssueRelations relations, IssueRules rules, IssueHtml html, IssueContent content,
                  ObjectAccessService access, RdProjectLocks projects, RdIssueTaskLinks derivedTasks,
                  IssueObjectLinks objectLinks, NumberSequenceService numbers, OperationAudit audit,
-                 BusinessClock clock, TransactionTemplate tx, OaIssueSourceMapper oaSources) {
+                 BusinessClock clock, TransactionTemplate tx, OaIssueSourceMapper oaSources,
+                 @Value("${prdmanage.cockpit.issue-super-overdue-days}") int superOverdueDays) {
         this.oaSources = oaSources;
         this.issues = issues;
         this.relations = relations;
@@ -69,15 +73,18 @@ class IssueService {
         this.numbers = numbers;
         this.audit = audit;
         this.clock = clock;
+        this.superOverdueDays = superOverdueDays;
         this.writes = new TransactionTemplate(tx.getTransactionManager());
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     @Transactional(readOnly = true)
     public PageResult<Summary> list(CurrentUser actor, IssueFilter filter, String sort, int pageNum, int pageSize) {
-        var query = filter.query(actor, access);
+        var query = filter.query(actor, access, clock.businessDate(), superOverdueDays);
         var items = issues.list(actor, query, IssueFilter.order(sort), IssueFilter.offset(pageNum, pageSize), pageSize);
-        return new PageResult<>(items, issues.count(actor, query), pageNum, pageSize);
+        var owners = relations.ownersByIssues(items.stream().map(Summary::id).toList());
+        var summaries = items.stream().map(item -> item.withOwners(owners.getOrDefault(item.id(), List.of()))).toList();
+        return new PageResult<>(summaries, issues.count(actor, query), pageNum, pageSize);
     }
 
     @Transactional(readOnly = true)
@@ -142,14 +149,14 @@ class IssueService {
                 current.reproductionSteps(), current.description(),
                 solution == null ? current.solutionHtml() : solution.html(), change.fields());
         rules.validateDictionaries(values, current);
-        issues.update(current, values, change.identity(), change.customer(), lifecycle.status(),
-                lifecycle.actualCompletionDate(), clock.utcDateTime());
+        issues.update(current, values, change.identity(), change.customer(), lifecycle, clock.utcDateTime());
         content.bind(actor, current.id(), problem, null, null, solution == null ? null : new SolutionWrite(solution, null));
         audit.record(actor.id(), TargetType.ISSUE.name(), current.id(), "OA_UPDATE", lifecycle.audit(runId, current));
     }
 
-    void updateFrozenFromOa(CurrentUser actor, Stored current, String number, OaIssueLifecycle lifecycle, long runId) {
-        issues.updateFrozen(current, number, lifecycle, clock.utcDateTime());
+    void updateFrozenFromOa(CurrentUser actor, Stored current, String number, LocalDate expectedCompletionDate,
+                            OaIssueLifecycle lifecycle, long runId) {
+        issues.updateFrozen(current, number, expectedCompletionDate, lifecycle, clock.utcDateTime());
         audit.record(actor.id(), TargetType.ISSUE.name(), current.id(), "OA_UPDATE", lifecycle.audit(runId, current));
     }
 
@@ -186,7 +193,8 @@ class IssueService {
                         .put("priorityItemIdAfter", Objects.toString(priority, null));
                 audit.record(actor.id(), TargetType.ISSUE.name(), issueId, "UPDATE_PRIORITY", changes);
             }
-            return issues.summary(actor, issueId).orElseThrow(IssueChecks::notFound);
+            var summary = issues.summary(actor, issueId).orElseThrow(IssueChecks::notFound);
+            return summary.withOwners(relations.ownersByIssues(List.of(issueId)).getOrDefault(issueId, List.of()));
         });
     }
 
@@ -239,6 +247,9 @@ class IssueService {
         var now = clock.utcDateTime();
         var edits = lifecycle(actor, current, input, target, now);
         issues.updateLifecycle(current, edits, now);
+        if (actor.systemAdmin() && current.status() == Status.CLOSED && target != Status.CLOSED && current.hasOaSource()) {
+            oaSources.clearHistoricalClosed(current.id());
+        }
         recordEdit(actor, current, edits, now);
         return loadDetail(actor, current.id());
     }
@@ -323,10 +334,13 @@ class IssueService {
         var summary = issues.summary(actor, issueId).orElseThrow(IssueChecks::notFound);
         var extra = issues.extra(issueId);
         var fields = extra.workOrderFields();
-        return new Detail(summary, extra.problemHtml(), extra.solutionHtml(), extra.reproductionSteps(),
+        var participants = relations.participants(issueId);
+        var owners = participants.stream().filter(person -> person.role() == Role.OWNER)
+                .map(person -> new OwnerRef(person.userId(), person.displayName())).toList();
+        return new Detail(summary.withOwners(owners), extra.problemHtml(), extra.solutionHtml(), extra.reproductionSteps(),
                 extra.description(), extra.assignedBy(), extra.assignerName(), extra.assignedAt(),
                 extra.resolvedBy(), extra.resolverName(), extra.resolvedOn(), extra.resolvedAt(),
-                extra.closedBy(), extra.closerName(), extra.closedOn(), extra.actualCompletionDate(), relations.participants(issueId),
+                extra.closedBy(), extra.closerName(), extra.closedOn(), extra.actualCompletionDate(), participants,
                 relations.attachments(issueId), relations.transitions(issueId), extra.hasOaSource(),
                 fields.customIntegrationType(), fields.oaTaskType(), fields.codeOrStructureChange(), fields.operationsSelfHandling());
     }

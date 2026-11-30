@@ -56,7 +56,7 @@ const draft = reactive<IssueWrite & { solutionHtml: string }>({
   deviceModelId: idFrom(route.query.deviceModelId) ?? null,
   softwareProductId: idFrom(route.query.softwareProductId) ?? null,
   customIntegrationType: '', oaTaskType: '', codeOrStructureChange: '', operationsSelfHandling: '',
-  requiredCompletionDate: '', solutionHtml: '', attachmentFileIds: [], problemImageFileIds: [],
+  requiredCompletionDate: '', expectedCompletionDate: '', solutionHtml: '', attachmentFileIds: [], problemImageFileIds: [],
 })
 const dictionaryFields = [
   { name: 'priorityItemId', label: '优先级', oldLabel: 'priorityLabel' },
@@ -117,6 +117,7 @@ function issueFields() {
     ...(type.value !== 'BUG' ? { moduleItemId: null } : {}),
     attachmentFileIds: files.value.map(file => file.fileId), problemImageFileIds: richImageIds(draft.problemHtml),
     requiredCompletionDate: draft.requiredCompletionDate || null,
+    expectedCompletionDate: draft.expectedCompletionDate || null,
     solutionImageFileIds: richImageIds(draft.solutionHtml),
   }
 }
@@ -214,7 +215,8 @@ onMounted(load)
             </template>
             <FormField v-for="item in issueWorkOrderFields" :key="item.name" :label="item.label"
               :error="fields[item.name]" v-slot="{ id: field }">
-              <input v-if="item.name === 'requiredCompletionDate'" :id="field" v-model="draft.requiredCompletionDate" type="date" />
+              <input v-if="item.name === 'requiredCompletionDate' || item.name === 'expectedCompletionDate'"
+                :id="field" v-model="draft[item.name]" type="date" min="1000-01-01" max="9999-12-31" />
               <input v-else :id="field" v-model="draft[item.name]" maxlength="120" />
             </FormField>
             <FormField label="问题描述" required wide :error="fields.problemHtml || fields.problemImageFileIds" v-slot="{ id: field }">

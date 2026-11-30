@@ -33,7 +33,7 @@ class WorkbenchIssueService {
         var query = new OverviewQuery(access, user).put("day", day);
         String scope = CockpitSql.issueScope(query, null);
         return new WorkbenchIssues(asOf, day, reader.openCount(query, scope), reader.currentByOwner(query, scope),
-                reader.periods(query, scope, day), monthlyTrend.load(query, scope, "", day),
+                reader.periods(query, scope, day), monthlyTrend.load(query, scope, "scoped_issues", "", day),
                 reader.recent(query, scope, user.id(), filters.sort(), page));
     }
 }

@@ -15,12 +15,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class OaSyncSettingsService {
+public class OaSyncSettingsService {
     static final String WORKFLOW_TYPE = "BSCM04";
     private static final String WORKFLOW_PATH = "/TuShu/getWorkflowInfo";
 
     record Settings(boolean enabled, String endpointUrl, String startDate, int timeoutSeconds,
-                    Long priorityItemId, long version, String workflowType) {}
+                    Long priorityItemId, long version, String workflowType) implements OaWorkflowClient.Settings {}
     record Write(Boolean enabled, String endpointUrl, String startDate, Integer timeoutSeconds,
                  Long priorityItemId, Long version) {}
 
@@ -32,8 +32,7 @@ class OaSyncSettingsService {
                           @Value("${prdmanage.oa-sync.allowed-urls}") String allowedUrls) {
         this.jdbc = jdbc;
         this.audit = audit;
-        this.allowedUrls = Arrays.stream(allowedUrls.split(",")).map(String::strip)
-                .filter(url -> !url.isEmpty()).map(OaSyncSettingsService::endpoint).toList();
+        this.allowedUrls = parseAllowedUrls(allowedUrls);
     }
 
     Settings get() {
@@ -55,7 +54,7 @@ class OaSyncSettingsService {
         return snapshot;
     }
 
-    static void validateOverrideStartDate(String startDate) {
+    public static void validateOverrideStartDate(String startDate) {
         if (startDate == null) return;
         String error = startDateError(startDate);
         if (error != null) throw IssueChecks.field("startDate", error);
@@ -82,21 +81,28 @@ class OaSyncSettingsService {
     }
 
     private void validate(Settings settings) {
-        URI url = endpoint(settings.endpointUrl());
-        if (allowedUrls.stream().noneMatch(allowed -> sameEndpoint(allowed, url))) {
-            throw invalid("OA 地址未列入部署批准的接口地址");
-        }
-        String dateError = startDateError(settings.startDate());
-        if (dateError != null) throw invalid(dateError);
-        if (settings.timeoutSeconds() < 5 || settings.timeoutSeconds() > 600) {
-            throw invalid("请求超时须为 5 至 600 秒");
-        }
+        validateConnection(allowedUrls, settings.endpointUrl(), settings.startDate(), settings.timeoutSeconds());
         if (settings.priorityItemId() == null || !jdbc.sql("""
                 SELECT EXISTS(SELECT 1 FROM t_dictionary_item i JOIN t_dictionary d ON d.id = i.dictionary_id
                   WHERE i.id = ? AND d.dict_code = 'ISSUE_PRIORITY' AND d.status = 'ACTIVE' AND i.status = 'ACTIVE')
                 """).param(settings.priorityItemId()).query(Boolean.class).single()) {
             throw invalid("请选择启用的工单优先级");
         }
+    }
+
+    public static List<URI> parseAllowedUrls(String allowedUrls) {
+        return Arrays.stream(allowedUrls.split(",")).map(String::strip)
+                .filter(url -> !url.isEmpty()).map(OaSyncSettingsService::endpoint).toList();
+    }
+
+    public static void validateConnection(List<URI> allowedUrls, String endpointUrl, String startDate, int timeout) {
+        URI url = endpoint(endpointUrl);
+        if (allowedUrls.stream().noneMatch(allowed -> sameEndpoint(allowed, url))) {
+            throw invalid("OA 地址未列入部署批准的接口地址");
+        }
+        String dateError = startDateError(startDate);
+        if (dateError != null) throw invalid(dateError);
+        if (timeout < 5 || timeout > 600) throw invalid("请求超时须为 5 至 600 秒");
     }
 
     private static String startDateError(String startDate) {

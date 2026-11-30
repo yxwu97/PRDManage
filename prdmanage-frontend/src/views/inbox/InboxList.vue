@@ -23,7 +23,7 @@ const busy = ref('')
 const total = ref(0)
 const items = ref<InboxMessage[]>([])
 const targetNames = {
-  RD_PROJECT: '研发项目', RD_TASK: '研发任务', ISSUE: '需求与 Bug',
+  RD_PROJECT: '研发项目', RD_TASK: '研发任务', ISSUE: '需求与 Bug', PRESALES_SUPPORT: '售前技术支持',
   HARDWARE_PRODUCT: '硬件产品', SOFTWARE_PRODUCT: '软件产品', DEVICE_MODEL: '设备型号',
   INTEGRATION_PROJECT: '集成项目', INTEGRATION_TASK: '交付任务',
 }

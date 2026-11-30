@@ -1,0 +1,744 @@
+{
+  "modules": [
+    "组织与系统",
+    "研发项目与任务",
+    "需求与 Bug",
+    "OA 工单同步",
+    "售前技术支持",
+    "产品与设备台账",
+    "集成项目交付",
+    "协作与文件",
+    "数据库迁移"
+  ],
+  "commonColumns": {
+    "id": "记录主键",
+    "create_time": "记录创建时间（UTC）",
+    "update_time": "记录最近更新时间（UTC）",
+    "version": "记录乐观锁版本号",
+    "archived_at": "归档时间（UTC），为空表示未归档",
+    "archived_by": "执行归档的用户 ID"
+  },
+  "maskedColumns": [
+    "t_user.password_hash",
+    "t_user_activation.token_digest"
+  ],
+  "tables": {
+    "t_number_sequence": {
+      "module": "组织与系统",
+      "description": "业务编号序列",
+      "columns": {
+        "sequence_key": "编号序列的业务标识",
+        "prefix": "分配业务编号使用的前缀",
+        "next_value": "下一次分配的序列值",
+        "update_time": "序列水位最近更新时间（UTC）"
+      }
+    },
+    "t_tree_guard": {
+      "module": "组织与系统",
+      "description": "层级变更串行锁",
+      "columns": {
+        "tree_key": "需要串行处理结构变更的树标识"
+      }
+    },
+    "t_department": {
+      "module": "组织与系统",
+      "description": "部门及组织层级",
+      "columns": {
+        "parent_id": "上级部门 ID，根部门为空",
+        "dept_no": "部门编号",
+        "name": "部门名称",
+        "leader_id": "部门负责人的用户 ID",
+        "status": "部门启用状态",
+        "description": "部门职责或补充说明",
+        "sort_order": "界面展示顺序"
+      }
+    },
+    "t_user": {
+      "module": "组织与系统",
+      "description": "人员资料与登录账号",
+      "columns": {
+        "user_no": "登录账号名称",
+        "display_name": "人员显示姓名",
+        "department_id": "所属部门 ID",
+        "job_title": "职务",
+        "phone": "联系电话",
+        "email": "电子邮箱",
+        "password_hash": "用于认证的 BCrypt 口令哈希",
+        "status": "人员账号启用状态",
+        "is_system_admin": "是否拥有系统管理员身份",
+        "session_epoch": "认证会话代数，递增使旧会话失效"
+      }
+    },
+    "t_user_activation": {
+      "module": "组织与系统",
+      "description": "历史账号激活凭据",
+      "columns": {
+        "user_id": "关联用户 ID",
+        "token_digest": "历史激活令牌的摘要",
+        "expires_at": "历史激活凭据失效时间（UTC）",
+        "used_at": "历史激活凭据使用时间（UTC）"
+      }
+    },
+    "t_dictionary": {
+      "module": "组织与系统",
+      "description": "数据字典",
+      "columns": {
+        "dict_code": "字典的业务编码",
+        "name": "字典名称",
+        "status": "字典启用状态",
+        "description": "字典用途说明"
+      }
+    },
+    "t_dictionary_item": {
+      "module": "组织与系统",
+      "description": "数据字典选项",
+      "columns": {
+        "dictionary_id": "所属数据字典 ID",
+        "item_code": "在该字典内唯一的选项编码",
+        "label": "字典项显示名称",
+        "status": "选项启用状态",
+        "sort_order": "界面展示顺序"
+      }
+    },
+    "t_operation_log": {
+      "module": "组织与系统",
+      "description": "业务操作审计",
+      "columns": {
+        "actor_id": "执行操作的用户 ID",
+        "target_type": "关联业务对象类型",
+        "target_id": "关联业务对象 ID",
+        "action": "业务操作编码",
+        "change_summary": "审计记录的关键变更摘要（JSON）",
+        "request_id": "用于关联链路日志的请求标识"
+      }
+    },
+    "t_legacy_archive_number": {
+      "module": "组织与系统",
+      "description": "历史档案编号映射",
+      "columns": {
+        "object_kind": "历史编号所属业务对象种类",
+        "object_id": "使用该历史编号的对象 ID",
+        "old_no": "重编号前的历史档案号",
+        "new_serial": "重编号后分配的顺序号部分"
+      }
+    },
+    "t_rd_project": {
+      "module": "研发项目与任务",
+      "description": "研发项目",
+      "columns": {
+        "project_no": "项目业务编号",
+        "name": "研发项目名称",
+        "parent_id": "上级研发项目 ID，根项目为空",
+        "manager_id": "项目负责人的用户 ID",
+        "project_type": "项目类型编码",
+        "development_type": "研发方式分类",
+        "project_size": "研发项目规模分类",
+        "status": "研发项目生命周期状态",
+        "start_date": "研发项目实际开始日期",
+        "planned_end_date": "计划完成日期",
+        "actual_end_date": "实际完成日期",
+        "description": "研发项目描述"
+      }
+    },
+    "t_rd_project_member": {
+      "module": "研发项目与任务",
+      "description": "研发项目成员",
+      "columns": {
+        "project_id": "所属研发项目 ID",
+        "user_id": "关联用户 ID",
+        "responsibility": "项目成员负责的范围",
+        "description": "项目成员补充说明"
+      }
+    },
+    "t_rd_task_package": {
+      "module": "研发项目与任务",
+      "description": "研发任务包",
+      "columns": {
+        "project_id": "所属研发项目 ID",
+        "package_no": "研发任务包编号",
+        "name": "研发任务包名称",
+        "source_description": "下达任务包的来源说明",
+        "issued_by": "下达任务包的用户 ID",
+        "issued_on": "任务包下达日期",
+        "due_date": "任务包截止日期",
+        "description": "研发任务包描述"
+      }
+    },
+    "t_rd_task": {
+      "module": "研发项目与任务",
+      "description": "研发任务",
+      "columns": {
+        "project_id": "所属研发项目 ID",
+        "package_id": "所属研发任务包 ID",
+        "source_issue_id": "派生该研发任务的工单 ID",
+        "task_no": "任务业务编号",
+        "name": "研发任务名称",
+        "status": "研发任务执行状态",
+        "priority_item_id": "优先级字典项 ID",
+        "planned_start_date": "计划开始日期",
+        "planned_end_date": "计划完成日期",
+        "actual_start_date": "实际开始日期",
+        "actual_end_date": "实际完成日期",
+        "deliverable": "预期交付成果说明",
+        "description": "研发任务描述"
+      }
+    },
+    "t_rd_task_participant": {
+      "module": "研发项目与任务",
+      "description": "研发任务参与人",
+      "columns": {
+        "task_id": "关联研发任务 ID",
+        "role": "参与人的业务职责编码",
+        "user_id": "关联用户 ID"
+      }
+    },
+    "t_rd_task_attachment": {
+      "module": "研发项目与任务",
+      "description": "研发任务附件关联",
+      "columns": {
+        "task_id": "关联研发任务 ID",
+        "file_id": "关联私有文件记录 ID"
+      }
+    },
+    "t_issue": {
+      "module": "需求与 Bug",
+      "description": "需求与 Bug 工单",
+      "columns": {
+        "issue_no": "工单业务编号",
+        "title": "需求或 Bug 工单标题",
+        "type": "工单类型（需求或 Bug）",
+        "status": "工单流转状态",
+        "priority_item_id": "优先级字典项 ID",
+        "importance_item_id": "重要程度字典项 ID",
+        "urgency_item_id": "紧急程度字典项 ID",
+        "module_item_id": "产品模块字典项 ID",
+        "rd_project_id": "关联研发项目 ID",
+        "proposed_by": "提出事项的用户 ID",
+        "proposed_on": "事项提出日期",
+        "problem_html": "工单问题描述富文本（HTML）",
+        "reproduction_steps": "问题复现步骤",
+        "assigned_by": "执行分派的用户 ID",
+        "assigned_at": "分派操作时间（UTC）",
+        "solution_html": "解决方案富文本（HTML）",
+        "resolved_by": "登记解决的用户 ID",
+        "resolved_on": "问题解决的业务日期",
+        "resolved_at": "登记解决的时间（UTC）",
+        "closed_by": "执行关闭的用户 ID",
+        "closed_on": "关闭业务日期",
+        "description": "工单补充说明",
+        "integration_project_id": "关联集成项目 ID",
+        "product_id": "关联硬件产品 ID",
+        "device_model_id": "关联设备型号 ID",
+        "software_product_id": "关联软件产品 ID",
+        "customer_id": "关联 OA 客户档案 ID",
+        "custom_integration_type": "OA 来源的定制集成类型",
+        "oa_task_type": "OA 来源的任务类型",
+        "code_or_structure_change": "OA 来源的是否涉及代码或结构修改说明",
+        "operations_self_handling": "OA 来源的是否由运维自行处理说明",
+        "required_completion_date": "要求完成的业务日期",
+        "actual_completion_date": "实际完成的业务日期",
+        "expected_completion_date": "预计完成日期，用于工单逾期判断"
+      }
+    },
+    "t_issue_participant": {
+      "module": "需求与 Bug",
+      "description": "工单参与人",
+      "columns": {
+        "issue_id": "关联工单 ID",
+        "role": "参与人的业务职责编码",
+        "user_id": "关联用户 ID"
+      }
+    },
+    "t_issue_transition": {
+      "module": "需求与 Bug",
+      "description": "工单状态变更流水",
+      "columns": {
+        "issue_id": "关联工单 ID",
+        "actor_id": "执行操作的用户 ID",
+        "action": "业务操作编码",
+        "from_status": "操作前的状态编码",
+        "to_status": "操作后的状态编码",
+        "reason": "操作原因或处理说明",
+        "verification_note": "工单验收记录"
+      }
+    },
+    "t_issue_attachment": {
+      "module": "需求与 Bug",
+      "description": "工单附件与正文图片关联",
+      "columns": {
+        "issue_id": "关联工单 ID",
+        "file_id": "关联私有文件记录 ID",
+        "purpose": "文件在工单中的用途（附件、问题图片或解决方案图片）"
+      }
+    },
+    "t_oa_sync_config": {
+      "module": "OA 工单同步",
+      "description": "OA 工单同步配置",
+      "columns": {
+        "id": "工单 OA 同步单例配置标识，固定为 1",
+        "enabled": "是否允许执行该 OA 同步流程",
+        "endpoint_url": "OA 工作流接口地址",
+        "start_date": "工单 OA 同步起始日期",
+        "timeout_seconds": "OA 接口调用超时秒数",
+        "priority_item_id": "OA 新建工单使用的默认优先级字典项 ID"
+      }
+    },
+    "t_oa_sync_run": {
+      "module": "OA 工单同步",
+      "description": "OA 工单同步批次",
+      "columns": {
+        "started_by": "发起该同步批次的用户 ID",
+        "config_snapshot": "批次启动时采用的同步配置快照（JSON）",
+        "status": "工单 OA 同步批次执行状态",
+        "stage": "同步处理阶段编码",
+        "raw_row_count": "从 OA 接口读取的原始行数",
+        "total_count": "归并后纳入处理的来源单据数",
+        "created_count": "成功新建的业务单据数",
+        "updated_count": "成功更新的业务单据数",
+        "unchanged_count": "判定无需更新的业务单据数",
+        "failed_count": "同步失败的来源单据数",
+        "pending_count": "标记待维护或待核实的单据数",
+        "batch_error": "批次级失败原因摘要",
+        "started_at": "同步批次启动时间（UTC）",
+        "finished_at": "同步批次结束时间（UTC）"
+      }
+    },
+    "t_oa_sync_failure": {
+      "module": "OA 工单同步",
+      "description": "OA 工单同步失败明细",
+      "columns": {
+        "run_id": "所属 OA 同步批次 ID",
+        "danh": "OA 来源单号（DANH）",
+        "row_numbers": "失败项所对应的 OA 原始行号清单（JSON）",
+        "archive_date": "从 OA 原始数据提取的归档日期文本",
+        "stage": "同步处理阶段编码",
+        "error_code": "同步失败的分类错误码",
+        "reason": "该来源单据未能同步的原因",
+        "raw_rows": "对应单号的 OA 原始数据行（JSON）"
+      }
+    },
+    "t_issue_oa_source": {
+      "module": "OA 工单同步",
+      "description": "工单 OA 来源及映射快照",
+      "columns": {
+        "issue_id": "关联工单 ID",
+        "danh": "OA 来源单号（DANH）",
+        "raw_rows": "对应单号的 OA 原始数据行（JSON）",
+        "synced_at": "最近同步来源的时间（UTC）",
+        "content_hash": "来源数据内容摘要，用于识别 OA 内容变化",
+        "applied_values": "已写入业务记录的来源字段快照（JSON）",
+        "pending_customer": "是否待补正或核实客户",
+        "pending_product": "是否待补正或核实产品",
+        "pending_type": "是否待补正或核实业务类型",
+        "pending_conflict": "是否存在来源变更与人工维护差异待核实",
+        "customer_confirmed": "客户是否已由人工确认",
+        "type_confirmed": "业务类型是否已由人工确认",
+        "reviewed_hash": "最近人工核实所对应的来源内容摘要",
+        "mapping_version": "OA 字段到业务字段的映射版本",
+        "mapping_values": "解析后的 OA 映射字段与人工确认快照（JSON）"
+      }
+    },
+    "t_presales_support": {
+      "module": "售前技术支持",
+      "description": "售前技术支持单",
+      "columns": {
+        "support_no": "售前技术支持编号",
+        "title": "售前技术支持标题",
+        "status": "售前支持流转状态",
+        "importance_item_id": "重要程度字典项 ID",
+        "urgency_item_id": "紧急程度字典项 ID",
+        "rd_project_id": "关联研发项目 ID",
+        "integration_project_id": "关联集成项目 ID",
+        "product_id": "关联硬件产品 ID",
+        "device_model_id": "关联设备型号 ID",
+        "software_product_id": "关联软件产品 ID",
+        "customer_id": "关联 OA 客户档案 ID",
+        "proposed_by": "提出事项的用户 ID",
+        "proposed_on": "事项提出日期",
+        "requirement_html": "售前支持需求描述富文本（HTML）",
+        "solution_html": "解决方案富文本（HTML）",
+        "report_html": "售前现场反馈或报告富文本（HTML）",
+        "description": "售前支持补充说明",
+        "assigned_by": "执行分派的用户 ID",
+        "assigned_on": "售前技术支持分派的业务日期",
+        "assigned_at": "分派操作时间（UTC）",
+        "required_completion_date": "要求完成的业务日期",
+        "expected_completion_date": "预计完成的业务日期，用于售前技术支持逾期判断",
+        "actual_completion_date": "实际完成的业务日期",
+        "resolved_by": "登记解决的用户 ID",
+        "resolved_on": "问题解决的业务日期",
+        "resolved_at": "登记解决的时间（UTC）",
+        "closed_by": "执行关闭的用户 ID",
+        "closed_on": "关闭业务日期"
+      }
+    },
+    "t_presales_support_participant": {
+      "module": "售前技术支持",
+      "description": "售前技术支持参与人",
+      "columns": {
+        "support_id": "关联售前技术支持记录 ID",
+        "role": "参与人的业务职责编码",
+        "user_id": "关联用户 ID"
+      }
+    },
+    "t_presales_support_transition": {
+      "module": "售前技术支持",
+      "description": "售前技术支持状态变更流水",
+      "columns": {
+        "support_id": "关联售前技术支持记录 ID",
+        "actor_id": "执行操作的用户 ID",
+        "action": "业务操作编码",
+        "from_status": "操作前的状态编码",
+        "to_status": "操作后的状态编码",
+        "reason": "操作原因或处理说明"
+      }
+    },
+    "t_presales_support_attachment": {
+      "module": "售前技术支持",
+      "description": "售前技术支持附件与正文图片关联",
+      "columns": {
+        "support_id": "关联售前技术支持记录 ID",
+        "file_id": "关联私有文件记录 ID",
+        "purpose": "文件在售前支持中的用途（附件、需求图片、解决方案图片或报告图片）"
+      }
+    },
+    "t_presales_oa_sync_config": {
+      "module": "售前技术支持",
+      "description": "售前 OA 同步配置",
+      "columns": {
+        "id": "售前 OA 同步单例配置标识，固定为 1",
+        "enabled": "是否允许执行该 OA 同步流程",
+        "endpoint_url": "OA 工作流接口地址",
+        "start_date": "售前 OA 同步起始日期",
+        "timeout_seconds": "OA 接口调用超时秒数"
+      }
+    },
+    "t_presales_oa_sync_run": {
+      "module": "售前技术支持",
+      "description": "售前 OA 同步批次",
+      "columns": {
+        "started_by": "发起该同步批次的用户 ID",
+        "config_snapshot": "批次启动时采用的同步配置快照（JSON）",
+        "status": "售前 OA 同步批次执行状态",
+        "stage": "同步处理阶段编码",
+        "raw_row_count": "从 OA 接口读取的原始行数",
+        "total_count": "归并后纳入处理的来源单据数",
+        "created_count": "成功新建的业务单据数",
+        "updated_count": "成功更新的业务单据数",
+        "unchanged_count": "判定无需更新的业务单据数",
+        "failed_count": "同步失败的来源单据数",
+        "pending_count": "标记待维护或待核实的单据数",
+        "batch_error": "批次级失败原因摘要",
+        "started_at": "同步批次启动时间（UTC）",
+        "finished_at": "同步批次结束时间（UTC）"
+      }
+    },
+    "t_presales_oa_sync_failure": {
+      "module": "售前技术支持",
+      "description": "售前 OA 同步失败明细",
+      "columns": {
+        "run_id": "所属 OA 同步批次 ID",
+        "danh": "OA 来源单号（DANH）",
+        "row_numbers": "失败项所对应的 OA 原始行号清单（JSON）",
+        "archive_date": "从 OA 原始数据提取的归档日期文本",
+        "stage": "同步处理阶段编码",
+        "error_code": "同步失败的分类错误码",
+        "reason": "该来源单据未能同步的原因",
+        "raw_rows": "对应单号的 OA 原始数据行（JSON）"
+      }
+    },
+    "t_presales_oa_source": {
+      "module": "售前技术支持",
+      "description": "售前技术支持 OA 来源及映射快照",
+      "columns": {
+        "support_id": "关联售前技术支持记录 ID",
+        "danh": "OA 来源单号（DANH）",
+        "raw_rows": "对应单号的 OA 原始数据行（JSON）",
+        "synced_at": "最近同步来源的时间（UTC）",
+        "content_hash": "来源数据内容摘要，用于识别 OA 内容变化",
+        "applied_values": "已写入业务记录的来源字段快照（JSON）",
+        "pending_customer": "是否待补正或核实客户",
+        "pending_conflict": "是否存在来源变更与人工维护差异待核实",
+        "customer_confirmed": "客户是否已由人工确认",
+        "reviewed_hash": "最近人工核实所对应的来源内容摘要",
+        "mapping_version": "OA 字段到业务字段的映射版本",
+        "mapping_values": "解析后的 OA 映射字段与人工确认快照（JSON）"
+      }
+    },
+    "t_product": {
+      "module": "产品与设备台账",
+      "description": "硬件产品档案",
+      "columns": {
+        "product_no": "产品档案编号",
+        "name": "硬件产品名称",
+        "status": "硬件产品维护状态",
+        "maintainer_id": "维护该档案的用户 ID",
+        "description": "硬件产品描述"
+      }
+    },
+    "t_device_model": {
+      "module": "产品与设备台账",
+      "description": "硬件设备型号档案",
+      "columns": {
+        "product_id": "关联硬件产品 ID",
+        "name": "设备型号名称",
+        "model_no": "对外使用的设备型号",
+        "internal_model_no": "内部使用的设备型号",
+        "status": "设备型号发布与停产状态",
+        "released_on": "发布日期",
+        "discontinued_on": "停产日期",
+        "thumbnail_image_id": "用作型号缩略图的图片 ID",
+        "maintainer_id": "维护该档案的用户 ID",
+        "description": "设备型号描述"
+      }
+    },
+    "t_device_image": {
+      "module": "产品与设备台账",
+      "description": "设备型号图片",
+      "columns": {
+        "device_model_id": "关联设备型号 ID",
+        "file_id": "关联私有文件记录 ID",
+        "sort_order": "界面展示顺序",
+        "width_px": "图片宽度（像素）",
+        "height_px": "图片高度（像素）"
+      }
+    },
+    "t_software_product": {
+      "module": "产品与设备台账",
+      "description": "软件产品档案",
+      "columns": {
+        "product_no": "产品档案编号",
+        "name": "软件产品名称",
+        "software_type": "软件产品类型编码",
+        "status": "软件产品维护状态",
+        "tech_architecture": "软件技术架构说明",
+        "current_version_id": "当前发布的软件版本 ID",
+        "maintainer_id": "维护该档案的用户 ID",
+        "description": "软件产品描述"
+      }
+    },
+    "t_software_version": {
+      "module": "产品与设备台账",
+      "description": "软件产品版本",
+      "columns": {
+        "software_product_id": "关联软件产品 ID",
+        "version_no": "对外显示的版本编号",
+        "released_on": "发布日期",
+        "changes": "软件版本变更内容",
+        "important_notice": "版本发布的重要事项",
+        "database_requirement": "软件运行所需的数据库条件",
+        "description": "软件版本补充说明"
+      }
+    },
+    "t_device_version_compatibility": {
+      "module": "产品与设备台账",
+      "description": "设备型号与软件版本兼容关系",
+      "columns": {
+        "device_model_id": "关联设备型号 ID",
+        "software_version_id": "关联软件版本 ID",
+        "description": "设备型号与软件版本的兼容说明"
+      }
+    },
+    "t_integration_project": {
+      "module": "集成项目交付",
+      "description": "集成项目档案",
+      "columns": {
+        "project_no": "项目业务编号",
+        "name": "集成项目名称",
+        "customer_type_item_id": "客户类型字典项 ID",
+        "project_type": "集成项目类型编码",
+        "partner_name": "集成项目合作方名称",
+        "province": "项目所在省级区域",
+        "city": "项目所在城市",
+        "address": "项目地址",
+        "longitude": "项目地理经度",
+        "latitude": "项目地理纬度",
+        "manager_id": "项目负责人的用户 ID",
+        "status": "集成项目交付与验收状态",
+        "accepted_on": "集成项目验收日期",
+        "description": "集成项目描述",
+        "oa_customer_names": "从 OA 归集的项目客户名称别名"
+      }
+    },
+    "t_integration_contact": {
+      "module": "集成项目交付",
+      "description": "集成项目联系人",
+      "columns": {
+        "project_id": "所属集成项目 ID",
+        "name": "联系人姓名",
+        "job_title": "职务",
+        "department_name": "联系人部门名称",
+        "phone": "联系电话",
+        "email": "电子邮箱",
+        "office_address": "联系人办公地址",
+        "description": "联系人备注"
+      }
+    },
+    "t_installed_device": {
+      "module": "集成项目交付",
+      "description": "集成项目部署设备",
+      "columns": {
+        "project_id": "所属集成项目 ID",
+        "device_model_id": "关联设备型号 ID",
+        "name": "部署设备名称",
+        "location": "设备安装位置",
+        "customization": "设备定制要求或配置说明",
+        "installed_on": "设备安装日期",
+        "serial_no": "已安装设备的序列号",
+        "ip_addresses": "设备 IP 地址清单（JSON）",
+        "status": "设备部署状态",
+        "warranty_duration": "质保期限数值",
+        "warranty_unit": "质保期限的计量单位",
+        "warranty_rule_source": "确定质保规则的业务来源",
+        "warranty_expires_on": "设备质保到期日期",
+        "description": "部署设备补充说明"
+      }
+    },
+    "t_integration_task": {
+      "module": "集成项目交付",
+      "description": "集成项目交付任务",
+      "columns": {
+        "project_id": "所属集成项目 ID",
+        "task_no": "任务业务编号",
+        "name": "交付任务名称",
+        "owner_id": "任务责任人的用户 ID",
+        "status": "交付任务执行状态",
+        "planned_start_date": "计划开始日期",
+        "planned_end_date": "计划完成日期",
+        "actual_start_date": "实际开始日期",
+        "actual_end_date": "实际完成日期",
+        "deliverable": "预期交付成果说明",
+        "description": "交付任务描述"
+      }
+    },
+    "t_integration_task_attachment": {
+      "module": "集成项目交付",
+      "description": "交付任务附件关联",
+      "columns": {
+        "task_id": "关联交付任务 ID",
+        "file_id": "关联私有文件记录 ID"
+      }
+    },
+    "t_customer": {
+      "module": "集成项目交付",
+      "description": "OA 客户档案",
+      "columns": {
+        "customer_no": "客户档案编号",
+        "normalized_name": "用于客户匹配和去重的规范化名称",
+        "original_name": "客户来源名称，保留原始写法"
+      }
+    },
+    "t_file": {
+      "module": "协作与文件",
+      "description": "私有文件元数据",
+      "columns": {
+        "storage_key": "私有文件存储对象的唯一键",
+        "original_name": "上传文件的原始名称",
+        "upload_purpose": "上传时登记的文件用途",
+        "media_type": "服务端检测的文件媒体类型",
+        "size_bytes": "文件内容大小（字节）",
+        "uploaded_by": "上传文件的用户 ID",
+        "state": "文件上传、绑定或回收生命周期状态",
+        "expires_at": "临时文件到期或回收租期截止时间（UTC）"
+      }
+    },
+    "t_comment": {
+      "module": "协作与文件",
+      "description": "对象评论及多级回复",
+      "columns": {
+        "target_type": "关联业务对象类型",
+        "target_id": "关联业务对象 ID",
+        "parent_id": "被回复的直接父评论 ID，顶层为空",
+        "root_id": "评论线程顶层评论 ID",
+        "depth": "评论回复层级，顶层为零",
+        "author_id": "评论作者的用户 ID",
+        "body": "评论正文的结构化数据（JSON）",
+        "state": "评论是否已移除",
+        "client_request_id": "客户端生成的幂等请求键",
+        "request_digest": "用于判断同一幂等键请求内容是否一致的摘要",
+        "removed_by": "移除评论的用户 ID",
+        "removed_at": "评论移除时间（UTC）"
+      }
+    },
+    "t_comment_mention": {
+      "module": "协作与文件",
+      "description": "评论提及人员",
+      "columns": {
+        "comment_id": "关联评论 ID",
+        "mentioned_user_id": "评论中被提及的用户 ID",
+        "display_name_snapshot": "提及时记录的人员显示名"
+      }
+    },
+    "t_inbox_message": {
+      "module": "协作与文件",
+      "description": "站内消息与已读记录",
+      "columns": {
+        "recipient_id": "接收消息的用户 ID",
+        "actor_id": "触发站内通知的用户 ID",
+        "target_type": "关联业务对象类型",
+        "target_id": "关联业务对象 ID",
+        "comment_id": "关联评论 ID",
+        "reason_mask": "通知触发原因位掩码（提及或回复，可同时成立）",
+        "read_at": "消息阅读时间（UTC），为空表示未读"
+      }
+    },
+    "t_document": {
+      "module": "协作与文件",
+      "description": "对象文档",
+      "columns": {
+        "target_type": "关联业务对象类型",
+        "target_id": "关联业务对象 ID",
+        "name": "文档名称",
+        "category_item_id": "文档分类字典项 ID",
+        "current_version_id": "当前生效的文档版本 ID",
+        "created_by": "新建文档的用户 ID"
+      }
+    },
+    "t_document_version": {
+      "module": "协作与文件",
+      "description": "文档历史版本",
+      "columns": {
+        "document_id": "关联文档 ID",
+        "version_no": "对外显示的版本编号",
+        "file_id": "关联私有文件记录 ID",
+        "description": "文档版本说明",
+        "uploaded_by": "上传文件的用户 ID"
+      }
+    },
+    "t_document_request": {
+      "module": "协作与文件",
+      "description": "文档写入幂等记录",
+      "columns": {
+        "actor_id": "执行操作的用户 ID",
+        "client_request_id": "客户端生成的幂等请求键",
+        "request_digest": "用于判断同一幂等键请求内容是否一致的摘要",
+        "document_id": "关联文档 ID",
+        "version_id": "幂等请求产生的文档版本 ID"
+      }
+    },
+    "t_comment_attachment": {
+      "module": "协作与文件",
+      "description": "评论附件关联",
+      "columns": {
+        "comment_id": "关联评论 ID",
+        "file_id": "关联私有文件记录 ID"
+      }
+    },
+    "flyway_schema_history": {
+      "module": "数据库迁移",
+      "description": "Flyway 数据库结构迁移历史",
+      "columns": {
+        "installed_rank": "迁移或基线操作的执行顺序",
+        "version": "Flyway 迁移版本标识",
+        "description": "迁移文件或类对应的说明",
+        "type": "迁移类别，例如 SQL 或 Java",
+        "script": "迁移脚本文件名或 Java 类名",
+        "checksum": "执行时记录的迁移内容校验和",
+        "installed_by": "执行迁移的数据库账户",
+        "installed_on": "迁移执行时间",
+        "execution_time": "迁移执行耗时（毫秒）",
+        "success": "迁移执行是否成功"
+      }
+    }
+  }
+}

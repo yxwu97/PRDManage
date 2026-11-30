@@ -1,0 +1,439 @@
+{
+  "schema_version": "1.0",
+  "toolkit_version": "0.1.0",
+  "skill": "ewan-plan-review",
+  "mode": "review",
+  "run_id": "prdmanage-plan-20261129-presales07-formal",
+  "status": "complete",
+  "verdict": "fail",
+  "review_mode": "independent",
+  "delegation": {
+    "role": "ewan-plan-reviewer",
+    "skill": "ewan-plan-review",
+    "run_id": "prdmanage-plan-20261129-presales07-formal",
+    "dispatcher_id": "/root",
+    "record_path": "plan/reviews/20261129-售前技术支持优化07/dispatch.json",
+    "record_sha256": "d259a635b5bf50d53a68c4d0f4238d4328815b37a1ae981a57e5cc3e9598ca60"
+  },
+  "subject": {
+    "files": [
+      {
+        "path": "AGENTS.md",
+        "state": "present",
+        "sha256": "f062dbd090afcb87e49fba3549d0727dd91b33bf09cbe9722c5dbc5bdddfe941"
+      },
+      {
+        "path": "design/model.md",
+        "state": "present",
+        "sha256": "4706906023c65f62d968ce4ce22735cd6f8117f24007efca575dcc4c2f622fb5"
+      },
+      {
+        "path": "design/总体设计.md",
+        "state": "present",
+        "sha256": "66d28da1e79f5ec2dcad0b5eeebb73b1a99aab2396c25852a7527a068a261a00"
+      },
+      {
+        "path": "design/数据库设计.md",
+        "state": "present",
+        "sha256": "09f1401e028dc4db9b752eeda2f554fe0d83629e0ee4e6483e84fd7c109e5e8b"
+      },
+      {
+        "path": "design/详细设计.md",
+        "state": "present",
+        "sha256": "0938b890c4e4fbe8d511cb2c16fb8a97a6c47ede1f4ba4b8cc34dcecec523bec"
+      },
+      {
+        "path": "plan/plan-20261129-售前技术支持优化07.md",
+        "state": "present",
+        "sha256": "16996c8ecec03a4626ddc423f9671ca9ec0e67195c615d62e6df76773fa6b7d1"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueBatch.java",
+        "state": "present",
+        "sha256": "39e405be981e7a459a96445bee217e2d7db3da5ac0ec682a7772edc8ed955ff0"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueLifecycle.java",
+        "state": "present",
+        "sha256": "412f8d82f4a5c3f811d5cab9c250340bf9bb2d113f16c0c4c1a4d5df0fdeb218"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueMerge.java",
+        "state": "present",
+        "sha256": "637d1cec6df35cb05d6d8c2e9729ce936ab7302201bfc516c6757b253c5d8935"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueSourceMapper.java",
+        "state": "present",
+        "sha256": "78f6d66b82688def50993a8a3c7980473edecbe17055d8be2fb6bd15418356b1"
+      },
+      {
+        "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueSyncApplier.java",
+        "state": "present",
+        "sha256": "8402b531f1d50de9a795373a1ee2a83d390bd782aadbec115b05bf672103029c"
+      },
+      {
+        "path": "prdmanage-backend/src/test/java/com/prdmanage/module/issue/OaSyncRunIntegrationTest.java",
+        "state": "present",
+        "sha256": "bb7a8fd95ffb5f3f53b5ffadc113c22dea22ad5a7ee24b15e2f7d5b685bcc3f6"
+      },
+      {
+        "path": "prompt/prompt-20261129-售前技术支持优化07.md",
+        "state": "present",
+        "sha256": "80b71a0007292f027e5f0b8da445a0a862a5f1761f6e37c5e8f7c7c8f19166a8"
+      },
+      {
+        "path": "rule/UI设计规范.md",
+        "state": "present",
+        "sha256": "3b11ace58b40a9aea940a9235201cbe40fb2c125d58f2a5061d80330fa03c690"
+      },
+      {
+        "path": "rule/code_rule.md",
+        "state": "present",
+        "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+      }
+    ],
+    "git": null
+  },
+  "environment": {
+    "host": "Codex desktop",
+    "model": "unavailable",
+    "runtime": "3.11.18"
+  },
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:75",
+      "problem": "T01 要求“再调用 expected.merge(...)”，第73行仅给业务列回填要求日。旧映射缺少 expected 的上次自动值。终态记录还会绕过工单字段合并。",
+      "trigger": "可编辑的 v3 工单要求日为 11 月 30 日，OA 预计日为 12 月 5 日。迁移后本地值非空、旧映射值为空。已解决或已关闭的旧单则直接进入 frozen 分支。",
+      "impact": "前者被误判为人工改动而保留 11 月 30 日并置冲突，后者即使有不同的 OA 预计日也保留回填值。来源可被标成 v4，此后相同摘要会跳过，逾期统计仍可能用错日期。",
+      "fix": "在 T01 编写迁移前确定首次回放基线。例如 V14 为既有 OA 来源同步记录该字段的回填基线，使随后真实人工修改仍受保护。按设计冻结终态时应在 V02 明定其预期。如终态也须取 OA 预计日，先确认只对新字段开放的首次映射例外。用日期不同的 v3 单覆盖首次回放、人工修改和相同摘要重跑。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "MODEL",
+        "MERGE",
+        "SYNC",
+        "SOURCE"
+      ]
+    },
+    {
+      "id": "F2",
+      "severity": "high",
+      "check": "3",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:40",
+      "problem": "D02 将“否则当 SHIJWCRQ 存在唯一合法日期”解释为归档状态未归档或归档日期为空。非空但非法或多值的归档日期同样会使第一分支落空。",
+      "trigger": "历史工单的 LIUCZT 为已归档，GUIDRQ 为 2026-02-30 或同单有两个不同归档日，SHIJWCRQ 合法。",
+      "impact": "按优先级的字面步骤会将工单置已解决并清空已有实际完成日期。原模型要求保留原状态、日期并标待核实。",
+      "fix": "T01 实施前将已解决的判定写为“实际完成日合法，且归档状态明确为未归档或归档日为 EMPTY”。对已归档但归档日为 INVALID 或 CONFLICT 的记录沿用保留和标记规则。在 V02 加一条代表性异常归档样本。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "REQ",
+        "MODEL",
+        "BATCH",
+        "LIFE"
+      ]
+    },
+    {
+      "id": "F3",
+      "severity": "high",
+      "check": "8",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:157",
+      "problem": "保留新版同步写入的直接回切规程称映射版本“在下次同步时由旧版逻辑正常处理”，只要求切换前停止在途任务。",
+      "trigger": "v4 已将有工程师、实际日有效、无归档日的工单置为 RESOLVED。回切 v1.11.0 后再启动一次相同来源的 BSCM04 同步。",
+      "impact": "旧版仅认映射版本 3。它将 v4 来源重算，依据工程师改为 IN_PROGRESS，保存来源时改回版本 3。旧包常规页面读写未覆盖这条同步路径。",
+      "fix": "T07 回切演练及发布前明确两条路径。保留新版结果时应在旧版运行期间持续停用 BSCM04，并核对代表工单及映射版本。需要恢复旧版同步时使用同批备份对账，或确认接受旧版重算。隔离演练应覆盖一条实际 v4 已解决工单。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "SOURCE",
+        "SYNC",
+        "LIFE"
+      ]
+    },
+    {
+      "id": "F4",
+      "severity": "medium",
+      "check": "6",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:135",
+      "problem": "T07 要求运行 OaSyncRunIntegrationTest，T01 的测试改动遗漏了该套件与 D01、D02 已冲突的旧断言。",
+      "trigger": "实现 v4 并按 D02 在无日期、有工程师的分支清空 resolved_on，随后开启 PRD_OA_SYNC_IT 执行既有用例。",
+      "impact": "第935行仍固定期望映射版本 3，第379行仍期望复开后保留旧解决日。功能符合新口径时，V08 仍会报失败。",
+      "fix": "在 T01 实施时复用现有集成用例，将两处预期同步至已确认口径，保留旧来源样本、重复同步断言及其他历史保护断言。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "IT"
+      ]
+    }
+  ],
+  "unchecked": [],
+  "evidence": [
+    {
+      "id": "P",
+      "path": "plan/plan-20261129-售前技术支持优化07.md",
+      "sha256": "16996c8ecec03a4626ddc423f9671ca9ec0e67195c615d62e6df76773fa6b7d1",
+      "summary": "第39–40、73–76、135–136、145、157行分别约定回填、同步、验收与回切。"
+    },
+    {
+      "id": "REQ",
+      "path": "prompt/prompt-20261129-售前技术支持优化07.md",
+      "sha256": "80b71a0007292f027e5f0b8da445a0a862a5f1761f6e37c5e8f7c7c8f19166a8",
+      "summary": "第7–8行是 OA 映射原始要求，第32行是第二张趋势图的原始表述。"
+    },
+    {
+      "id": "MODEL",
+      "path": "design/model.md",
+      "sha256": "4706906023c65f62d968ce4ce22735cd6f8117f24007efca575dcc4c2f622fb5",
+      "summary": "第262行要求非法归档保留状态日期并标待核，第266行规定终态冻结。"
+    },
+    {
+      "id": "MERGE",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueMerge.java",
+      "sha256": "637d1cec6df35cb05d6d8c2e9729ce936ab7302201bfc516c6757b253c5d8935",
+      "summary": "第38–39、209、312–319、352、363–368行判断可编辑状态，比较当前值和自动映射基线。"
+    },
+    {
+      "id": "SYNC",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueSyncApplier.java",
+      "sha256": "8402b531f1d50de9a795373a1ee2a83d390bd782aadbec115b05bf672103029c",
+      "summary": "第110–113、172–192、209–215行分别处理终态、保存映射、按版本和摘要跳过。"
+    },
+    {
+      "id": "SOURCE",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueSourceMapper.java",
+      "sha256": "78f6d66b82688def50993a8a3c7980473edecbe17055d8be2fb6bd15418356b1",
+      "summary": "第20、56、76–85、136–143行定义 v3 的版本判断及快照读写。"
+    },
+    {
+      "id": "LIFE",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueLifecycle.java",
+      "sha256": "412f8d82f4a5c3f811d5cab9c250340bf9bb2d113f16c0c4c1a4d5df0fdeb218",
+      "summary": "第16–26行展示旧版归档、工程师及异常回退判定。"
+    },
+    {
+      "id": "BATCH",
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/OaIssueBatch.java",
+      "sha256": "39e405be981e7a459a96445bee217e2d7db3da5ac0ec682a7772edc8ed955ff0",
+      "summary": "第176–185、218–220行区分空、非法、多值冲突及合法归档日期。"
+    },
+    {
+      "id": "IT",
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/issue/OaSyncRunIntegrationTest.java",
+      "sha256": "bb7a8fd95ffb5f3f53b5ffadc113c22dea22ad5a7ee24b15e2f7d5b685bcc3f6",
+      "summary": "第379、935行仍要求复开保留旧解决日及来源映射版本 3。"
+    },
+    {
+      "id": "RULE",
+      "path": "AGENTS.md",
+      "sha256": "f062dbd090afcb87e49fba3549d0727dd91b33bf09cbe9722c5dbc5bdddfe941",
+      "summary": "项目设计修订、范围控制、列表、发布与复核约定。"
+    },
+    {
+      "id": "E-STRUCTURE",
+      "path": "plan/reviews/20261129-售前技术支持优化07/structure.json",
+      "sha256": "dc27dd415e7bea075056e0695b136ef165bed412065f48fbc9dbf14110f10b2e",
+      "summary": "结构检查识别 7 个任务和 8 项验收，错误和警告均为零。"
+    }
+  ],
+  "coverage": [
+    {
+      "id": "1",
+      "status": "checked",
+      "note": "七项任务的波次及分工可执行，设计与前端的独立部分可先推进。",
+      "evidence_ids": [
+        "P",
+        "E-STRUCTURE"
+      ]
+    },
+    {
+      "id": "2",
+      "status": "checked",
+      "note": "核对新增迁移、既有前后端模块、页面路由、发布版本、测试开关与库名。",
+      "evidence_ids": [
+        "P"
+      ]
+    },
+    {
+      "id": "3",
+      "status": "failed",
+      "note": "五项原始要求有任务承接。D05 明载确认口径。D02 的异常归档输入与需求及对象模型冲突。",
+      "evidence_ids": [
+        "P",
+        "REQ",
+        "MODEL",
+        "BATCH"
+      ]
+    },
+    {
+      "id": "4",
+      "status": "checked",
+      "note": "可定位实现及验收入口，OA 回放和回切的条件见 F1 至 F3。",
+      "evidence_ids": [
+        "P",
+        "SYNC",
+        "SOURCE"
+      ]
+    },
+    {
+      "id": "5",
+      "status": "checked",
+      "note": "计划载明业务 ID、信息脱敏、受控换行及终态保护。终态同步例外须按 F1 明确。",
+      "evidence_ids": [
+        "P",
+        "MODEL",
+        "RULE"
+      ]
+    },
+    {
+      "id": "6",
+      "status": "failed",
+      "note": "V01 至 V08 有实施任务承接，V02 缺异常归档反例，V08 与既有集成测试断言冲突。",
+      "evidence_ids": [
+        "P",
+        "REQ",
+        "IT"
+      ]
+    },
+    {
+      "id": "7",
+      "status": "failed",
+      "note": "已检查迁移至 OA 三方合并、终态分支与后续相同摘要跳过的实际调用链。",
+      "evidence_ids": [
+        "P",
+        "SYNC",
+        "SOURCE",
+        "MERGE"
+      ]
+    },
+    {
+      "id": "8",
+      "status": "failed",
+      "note": "已有同批备份恢复路径。保留新版状态原库回切时，旧版再次同步会改状态和映射版本。",
+      "evidence_ids": [
+        "P",
+        "SYNC",
+        "LIFE",
+        "SOURCE"
+      ]
+    },
+    {
+      "id": "9",
+      "status": "checked",
+      "note": "第7行约定业务和验收变更须说明影响、取得确认并维护计划版本及修订记录。",
+      "evidence_ids": [
+        "P",
+        "RULE"
+      ]
+    }
+  ],
+  "executions": [
+    {
+      "id": "STRUCTURE",
+      "acceptance_ids": [
+        "1",
+        "2",
+        "4",
+        "6"
+      ],
+      "command": [
+        "python3",
+        "/Users/ewanwu/.codex/skills/ewan-plan-review/scripts/check_plan_structure.py",
+        "/Users/software/PRDManage/plan/plan-20261129-售前技术支持优化07.md",
+        "--repo",
+        "/Users/software/PRDManage",
+        "--json"
+      ],
+      "cwd": "/Users/software/PRDManage",
+      "started_at": "2026-11-29T22:56:36.840232+08:00",
+      "finished_at": "2026-11-29T22:56:36.863259+08:00",
+      "returncode": 0,
+      "outcome": "passed",
+      "log_evidence_id": "E-STRUCTURE",
+      "source_unchanged": true
+    }
+  ],
+  "policy_id": "formal-review",
+  "summary": "正式评审未通过。7 个任务和 8 项验收的结构检查通过。T01 需先修订存量 OA 首次回放和异常归档日期的处理。T07 需在回切演练及发布前补足保留新版数据的条件。T02、独立的前端及文档工作可先推进。第二张售前趋势图按计划 D05 记录的已确认口径，采用近 12 个月任务量同比。本次评审核对计划与源码。",
+  "plan": "plan/plan-20261129-售前技术支持优化07.md",
+  "issues_found": 4,
+  "severity": {
+    "critical": 0,
+    "high": 3,
+    "medium": 1,
+    "low": 0
+  },
+  "issues": [
+    {
+      "id": "F1",
+      "severity": "high",
+      "check": "7",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:75",
+      "problem": "T01 要求“再调用 expected.merge(...)”，第73行仅给业务列回填要求日。旧映射缺少 expected 的上次自动值。终态记录还会绕过工单字段合并。",
+      "trigger": "可编辑的 v3 工单要求日为 11 月 30 日，OA 预计日为 12 月 5 日。迁移后本地值非空、旧映射值为空。已解决或已关闭的旧单则直接进入 frozen 分支。",
+      "impact": "前者被误判为人工改动而保留 11 月 30 日并置冲突，后者即使有不同的 OA 预计日也保留回填值。来源可被标成 v4，此后相同摘要会跳过，逾期统计仍可能用错日期。",
+      "fix": "在 T01 编写迁移前确定首次回放基线。例如 V14 为既有 OA 来源同步记录该字段的回填基线，使随后真实人工修改仍受保护。按设计冻结终态时应在 V02 明定其预期。如终态也须取 OA 预计日，先确认只对新字段开放的首次映射例外。用日期不同的 v3 单覆盖首次回放、人工修改和相同摘要重跑。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "MODEL",
+        "MERGE",
+        "SYNC",
+        "SOURCE"
+      ]
+    },
+    {
+      "id": "F2",
+      "severity": "high",
+      "check": "3",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:40",
+      "problem": "D02 将“否则当 SHIJWCRQ 存在唯一合法日期”解释为归档状态未归档或归档日期为空。非空但非法或多值的归档日期同样会使第一分支落空。",
+      "trigger": "历史工单的 LIUCZT 为已归档，GUIDRQ 为 2026-02-30 或同单有两个不同归档日，SHIJWCRQ 合法。",
+      "impact": "按优先级的字面步骤会将工单置已解决并清空已有实际完成日期。原模型要求保留原状态、日期并标待核实。",
+      "fix": "T01 实施前将已解决的判定写为“实际完成日合法，且归档状态明确为未归档或归档日为 EMPTY”。对已归档但归档日为 INVALID 或 CONFLICT 的记录沿用保留和标记规则。在 V02 加一条代表性异常归档样本。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "REQ",
+        "MODEL",
+        "BATCH",
+        "LIFE"
+      ]
+    },
+    {
+      "id": "F3",
+      "severity": "high",
+      "check": "8",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:157",
+      "problem": "保留新版同步写入的直接回切规程称映射版本“在下次同步时由旧版逻辑正常处理”，只要求切换前停止在途任务。",
+      "trigger": "v4 已将有工程师、实际日有效、无归档日的工单置为 RESOLVED。回切 v1.11.0 后再启动一次相同来源的 BSCM04 同步。",
+      "impact": "旧版仅认映射版本 3。它将 v4 来源重算，依据工程师改为 IN_PROGRESS，保存来源时改回版本 3。旧包常规页面读写未覆盖这条同步路径。",
+      "fix": "T07 回切演练及发布前明确两条路径。保留新版结果时应在旧版运行期间持续停用 BSCM04，并核对代表工单及映射版本。需要恢复旧版同步时使用同批备份对账，或确认接受旧版重算。隔离演练应覆盖一条实际 v4 已解决工单。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "SOURCE",
+        "SYNC",
+        "LIFE"
+      ]
+    },
+    {
+      "id": "F4",
+      "severity": "medium",
+      "check": "6",
+      "location": "plan/plan-20261129-售前技术支持优化07.md:135",
+      "problem": "T07 要求运行 OaSyncRunIntegrationTest，T01 的测试改动遗漏了该套件与 D01、D02 已冲突的旧断言。",
+      "trigger": "实现 v4 并按 D02 在无日期、有工程师的分支清空 resolved_on，随后开启 PRD_OA_SYNC_IT 执行既有用例。",
+      "impact": "第935行仍固定期望映射版本 3，第379行仍期望复开后保留旧解决日。功能符合新口径时，V08 仍会报失败。",
+      "fix": "在 T01 实施时复用现有集成用例，将两处预期同步至已确认口径，保留旧来源样本、重复同步断言及其他历史保护断言。",
+      "evidence_type": "Contradictory",
+      "evidence_ids": [
+        "P",
+        "IT"
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ defineProps<{ row: IntegrationProject }>()
 <template>
   <dl class="record-details">
     <dt>项目编号</dt><dd>{{ row.projectNo }}</dd><dt>项目名称</dt><dd>{{ row.name }}</dd>
+    <dt>OA关联客户名称</dt><dd class="full-span">{{ row.oaCustomerNames || '—' }}</dd>
     <dt>客户类型</dt><dd>{{ row.customerTypeLabel }}</dd><dt>项目类型</dt><dd>{{ projectTypes[row.projectType] }}</dd>
     <dt>负责人</dt><dd>{{ row.managerName ?? '—' }}</dd><dt>合作商</dt><dd>{{ row.partnerName ?? '—' }}</dd>
     <dt>省市</dt><dd>{{ [row.province, row.city].filter(Boolean).join(' · ') || '—' }}</dd><dt>详细地址</dt><dd>{{ row.address ?? '—' }}</dd>

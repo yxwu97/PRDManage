@@ -1,0 +1,24 @@
+{
+  "id": "STRUCTURE",
+  "acceptance_ids": [
+    "1",
+    "2",
+    "4",
+    "6"
+  ],
+  "command": [
+    "python3",
+    "/Users/ewanwu/.codex/skills/ewan-plan-review/scripts/check_plan_structure.py",
+    "/Users/software/PRDManage/plan/plan-20261130-售前技术支持优化08.md",
+    "--repo",
+    "/Users/software/PRDManage",
+    "--json"
+  ],
+  "cwd": "/Users/software/PRDManage",
+  "started_at": "2026-11-30T09:02:26.029972+08:00",
+  "finished_at": "2026-11-30T09:02:26.049946+08:00",
+  "returncode": 0,
+  "outcome": "passed",
+  "log_evidence_id": "E-STRUCTURE",
+  "source_unchanged": true
+}

@@ -116,6 +116,7 @@ class RdProjectMapper {
                 || exists("t_rd_project_member", "project_id", "", id)
                 || exists("t_rd_task_package", "project_id", "", id)
                 || exists("t_issue", "rd_project_id", "", id)
+                || exists("t_presales_support", "rd_project_id", "", id)
                 || exists("t_rd_task", "project_id", "", id);
     }
 

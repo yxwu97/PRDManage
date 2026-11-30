@@ -12,6 +12,7 @@ import com.prdmanage.module.issue.OaIssueReferences.Reservations;
 import com.prdmanage.module.sequence.NumberSequenceService;
 import com.prdmanage.module.sequence.SequenceKey;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
@@ -100,8 +101,7 @@ class OaIssueSyncApplier {
     private void write(BatchItem batch, Seen seen, Reserved reserved) {
         batch.token().check();
         if (unchanged(batch, seen)) {
-            verify(batch.item(), seen);
-            sources.count(batch.runId(), Result.UNCHANGED, seen.source().flags().pending());
+            repeat(batch, seen);
             return;
         }
         String current = seen.issue() == null ? null : seen.issue().issueNo();
@@ -122,6 +122,28 @@ class OaIssueSyncApplier {
         batch.token().check();
         if (seen.issue() == null) create(batch, change, lifecycle);
         else refresh(batch, seen.issue(), change, lifecycle);
+    }
+
+    private void repeat(BatchItem batch, Seen seen) {
+        verify(batch.item(), seen);
+        var issue = seen.issue();
+        var source = seen.source();
+        if (historicallyClosed(seen) && OaIssueLifecycle.contradictoryArchive(batch.item()) && !source.flags().conflict()) {
+            sources.flagHistoricalArchiveConflict(issue.id());
+            sources.count(batch.runId(), Result.UPDATED, true);
+            return;
+        }
+        boolean flagged = !source.flags().conflict() && OaIssueMerge.editable(issue)
+                && expectedDateDiffers(batch.item(), issue, source.mapping())
+                && sources.flagExpectedDateConflict(issue.id(), batch.hash());
+        sources.count(batch.runId(), flagged ? Result.UPDATED : Result.UNCHANGED, source.flags().pending() || flagged);
+    }
+
+    private static boolean expectedDateDiffers(Item item, Stored issue, Mapping mapping) {
+        var current = issue.expectedCompletionDate();
+        if (Objects.equals(current, mapping.fields().expectedCompletionDate())) return false;
+        var proposed = item.expectedCompletionDate().value();
+        return proposed != null && !Objects.equals(current, proposed);
     }
 
     private List<Long> currentOwners(Seen seen) {
@@ -172,9 +194,11 @@ class OaIssueSyncApplier {
     private void frozen(BatchItem batch, Seen seen, String number, boolean numberConflict) {
         var issue = seen.issue();
         var source = seen.source();
-        var lifecycle = OaIssueLifecycle.evaluate(batch.item(), issue);
-        var mapping = source.mapping();
-        var flags = source.flags().withConflict(!source.hash().equals(batch.hash()) || numberConflict || lifecycle.conflict());
+        var lifecycle = OaIssueLifecycle.evaluate(batch.item(), issue, historicallyClosed(seen));
+        var expected = frozenExpected(batch.item(), issue, source);
+        var mapping = expected.mapping();
+        var flags = source.flags().withConflict(!source.hash().equals(batch.hash()) || numberConflict
+                || lifecycle.conflict() || expected.conflict());
         boolean ownersChanged = false;
         if (lifecycle.syncOwners()) {
             var owners = merge.frozenOwners(batch.actor(), batch.cache(), batch.item(), issue, source,
@@ -185,11 +209,24 @@ class OaIssueSyncApplier {
             ownersChanged = owners.changed();
         }
         batch.token().check();
-        if (!number.equals(issue.issueNo()) || lifecycle.changed(issue) || ownersChanged) {
-            issues.updateFrozenFromOa(batch.actor(), issue, number, lifecycle, batch.runId());
+        if (!number.equals(issue.issueNo()) || lifecycle.changed(issue) || ownersChanged
+                || !Objects.equals(expected.date(), issue.expectedCompletionDate())) {
+            issues.updateFrozenFromOa(batch.actor(), issue, number, expected.date(), lifecycle, batch.runId());
         }
         sources.save(false, issue.id(), batch.item(), batch.hash(), source.applied(), mapping, flags);
         sources.count(batch.runId(), Result.UPDATED, flags.pending());
+    }
+
+    private static FrozenExpected frozenExpected(Item item, Stored issue, Source source) {
+        var current = issue.expectedCompletionDate();
+        var mapping = source.mapping();
+        if (source.mappingVersion() >= MAPPING_VERSION) return new FrozenExpected(current, mapping, false);
+        var proposed = item.expectedCompletionDate();
+        if (proposed.value() == null) return new FrozenExpected(current, mapping, proposed.invalid());
+        if (!Objects.equals(current, mapping.fields().expectedCompletionDate())) {
+            return new FrozenExpected(current, mapping, !Objects.equals(current, proposed.value()));
+        }
+        return new FrozenExpected(proposed.value(), mapping.withExpectedCompletionDate(proposed.value()), false);
     }
 
     private Seen peek(String danh) {
@@ -213,6 +250,10 @@ class OaIssueSyncApplier {
 
     private static boolean frozen(Seen seen) {
         return seen.issue() != null && !OaIssueMerge.editable(seen.issue());
+    }
+
+    private static boolean historicallyClosed(Seen seen) {
+        return seen.issue().status() == IssueTypes.Status.CLOSED && seen.source().mapping().historicalClosed();
     }
 
     private String reserveCustomer(BatchItem batch, Seen seen) {
@@ -262,6 +303,7 @@ class OaIssueSyncApplier {
     }
 
     private record Seen(Source source, Stored issue) {}
+    private record FrozenExpected(LocalDate date, Mapping mapping, boolean conflict) {}
     private record BatchItem(long runId, CurrentUser actor, OaSyncSettingsService.Settings settings, Item item,
                              OaWorkflowClient.Token token, Cache cache, String hash) {}
     private record Reserved(String customerNo, Reservations archives) {

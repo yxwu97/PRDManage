@@ -18,7 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
-class OaWorkflowClient {
+public class OaWorkflowClient {
     private final ObjectMapper json;
     private final HttpClient client;
     private final int limit;
@@ -32,10 +32,16 @@ class OaWorkflowClient {
                 .connectTimeout(connectTimeout).build();
     }
 
-    ArrayNode fetch(OaSyncSettingsService.Settings settings, Token token) {
+    public interface Settings {
+        String workflowType();
+        String endpointUrl();
+        String startDate();
+        int timeoutSeconds();
+    }
+
+    public ArrayNode fetch(Settings settings, Token token) {
         token.check();
-        var body = json.createObjectNode().put("wftype", OaSyncSettingsService.WORKFLOW_TYPE)
-                .put("date", settings.startDate());
+        var body = json.createObjectNode().put("wftype", settings.workflowType()).put("date", settings.startDate());
         var request = HttpRequest.newBuilder(URI.create(settings.endpointUrl()))
                 .header("Content-Type", "application/json").timeout(Duration.ofSeconds(settings.timeoutSeconds()))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
@@ -74,16 +80,16 @@ class OaWorkflowClient {
     @PreDestroy
     void close() { client.shutdownNow(); }
 
-    static class Token {
+    public static class Token {
         private volatile boolean cancelled;
         private CompletableFuture<?> request;
 
-        synchronized void cancel() {
+        public synchronized void cancel() {
             cancelled = true;
             if (request != null) request.cancel(true);
         }
 
-        void check() {
+        public void check() {
             if (cancelled) throw new CancellationException("OA 同步已停止");
         }
 

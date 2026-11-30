@@ -47,10 +47,15 @@ public class SecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/users/options", "/api/dictionaries/options")
+                        .requestMatchers(HttpMethod.GET, "/api/users/options", "/api/users/*/profile",
+                                "/api/dictionaries/options")
                                 .authenticated()
+                        .requestMatchers("/api/issues/historical-status", "/api/issues/historical-status/**",
+                                "/api/presales-supports/historical-status",
+                                "/api/presales-supports/historical-status/**").hasRole("SYSTEM_ADMIN")
                         .requestMatchers("/api/departments", "/api/departments/**", "/api/users", "/api/users/**",
-                                "/api/dictionaries", "/api/dictionaries/**", "/api/oa-sync/**").hasRole("SYSTEM_ADMIN")
+                                "/api/dictionaries", "/api/dictionaries/**", "/api/oa-sync/**",
+                                "/api/system/database", "/api/system/database/**").hasRole("SYSTEM_ADMIN")
                         .anyRequest().authenticated())
                 .build();
     }

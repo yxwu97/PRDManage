@@ -71,7 +71,7 @@ class MentionMapper {
 
     List<UserOption> candidates(String pattern, String preferredIds, long offset, int limit) {
         String sql = """
-                SELECT u.id AS user_id,u.display_name,u.user_no,d.name AS department_name
+                SELECT u.id AS user_id,u.display_name,u.user_no,d.name AS department_name,u.status
                 """ + USER_DEPARTMENT + """
                 LEFT JOIN JSON_TABLE(:preferred,'$[*]' COLUMNS(
                     preferred_order FOR ORDINALITY,user_id BIGINT PATH '$'

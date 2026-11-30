@@ -43,7 +43,8 @@ class IssueRules {
                 orderText(input.oaTaskType(), null, "oaTaskType"),
                 orderText(input.codeOrStructureChange(), null, "codeOrStructureChange"),
                 orderText(input.operationsSelfHandling(), null, "operationsSelfHandling"),
-                businessDate(input.requiredCompletionDate(), null, "requiredCompletionDate", true));
+                businessDate(input.requiredCompletionDate(), null, "requiredCompletionDate", true),
+                businessDate(input.expectedCompletionDate(), null, "expectedCompletionDate", true));
     }
 
     Values edit(Stored before, Update input, Sanitized problem, String solution, Long project, Links links) {
@@ -66,7 +67,8 @@ class IssueRules {
                 orderText(input.oaTaskType(), order.oaTaskType(), "oaTaskType"),
                 orderText(input.codeOrStructureChange(), order.codeOrStructureChange(), "codeOrStructureChange"),
                 orderText(input.operationsSelfHandling(), order.operationsSelfHandling(), "operationsSelfHandling"),
-                businessDate(input.requiredCompletionDate(), order.requiredCompletionDate(), "requiredCompletionDate", true));
+                businessDate(input.requiredCompletionDate(), order.requiredCompletionDate(), "requiredCompletionDate", true),
+                businessDate(input.expectedCompletionDate(), order.expectedCompletionDate(), "expectedCompletionDate", true));
     }
 
     private static String orderText(JsonNode input, String previous, String field) {
@@ -165,7 +167,7 @@ class IssueRules {
                 request.productId(), request.deviceModelId(), request.softwareProductId(), request.problemHtml(),
                 request.reproductionSteps(), request.description(), request.customIntegrationType(), request.oaTaskType(),
                 request.codeOrStructureChange(), request.operationsSelfHandling(), request.requiredCompletionDate(),
-                request.solutionHtml()).anyMatch(IssueChecks::present);
+                request.expectedCompletionDate(), request.solutionHtml()).anyMatch(IssueChecks::present);
         if (protectedFields) {
             throw IssueChecks.invalidTransition("已解决或已关闭的工单仅可修改状态和实际完成日期");
         }

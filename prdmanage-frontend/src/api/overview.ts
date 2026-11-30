@@ -79,6 +79,7 @@ export interface Cockpit extends Snapshot {
     unassignedIssues: { requirement: number; bug: number }
     rdProjectHealth: { healthy: number; attention: number; highRisk: number; total: number }
     warranty90: Warranty
+    presalesSupports: { total: number; incomplete: number }
   }
   priorityAlerts: Alert[]
   memberLoad: { ownerId: EntityId; displayName: string; rdTask: Load; integrationTask: Load }[]
@@ -104,6 +105,7 @@ export interface IssueOwnerOverdue {
   overdue: number
   superOverdue: number
   monthCompleted: number
+  unresolvedCount: number
   openCount: number
 }
 export interface IssueOwnerOption extends Owner { status: 'ACTIVE' | 'DISABLED' }
@@ -129,7 +131,32 @@ export interface IssueMetrics {
   monthly: IssueMonthly[]
 }
 
-function issueMetricsParams(project: ProjectFilter | undefined, filter: IssueMetricsFilter) {
+export interface PresalesOwnerMetrics {
+  ownerId: EntityId | null
+  displayName: string
+  userNo: string | null
+  incompleteCount: number
+  monthCompleted: number
+  yearCompleted: number
+}
+export interface PresalesDailySeries {
+  key: string
+  label: string
+  points: { date: string; incomplete: number }[]
+}
+export interface PresalesMetrics {
+  asOf: string
+  businessDate: string
+  total: number
+  incomplete: number
+  byOwner: PresalesOwnerMetrics[]
+  ownerOptions: IssueOwnerOption[]
+  missingEndDateCount: number
+  dailySeries: PresalesDailySeries[]
+  monthly: IssueMonthly[]
+}
+
+function ownerMetricsParams(project: ProjectFilter | undefined, filter: IssueMetricsFilter) {
   const params = new URLSearchParams({ ...project, includeTotal: String(filter.includeTotal) })
   if (filter.unassigned) params.set('unassigned', 'true')
   if (filter.includeInactive) params.set('includeInactive', 'true')
@@ -145,6 +172,8 @@ export const overviewApi = {
     request<Page<ProjectOption> & Snapshot>({ url: '/cockpit/projects', params }),
   cockpit: (params?: ProjectFilter) => request<Cockpit>({ url: '/cockpit/overview', params }),
   issueMetrics: (project: ProjectFilter | undefined, filter: IssueMetricsFilter) =>
-    request<IssueMetrics>({ url: '/cockpit/issue-metrics', params: issueMetricsParams(project, filter) }),
+    request<IssueMetrics>({ url: '/cockpit/issue-metrics', params: ownerMetricsParams(project, filter) }),
+  presalesMetrics: (project: ProjectFilter | undefined, filter: IssueMetricsFilter) =>
+    request<PresalesMetrics>({ url: '/cockpit/presales-metrics', params: ownerMetricsParams(project, filter) }),
   alerts: (params: Record<string, string | number | boolean | undefined>) => request<Alerts>({ url: '/cockpit/alerts', params }),
 }

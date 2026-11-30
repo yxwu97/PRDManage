@@ -25,10 +25,11 @@ defineProps<{ issue: Issue | IssueDetail }>()
     <dt>提出人</dt><dd>{{ issue.proposerName }}</dd>
     <dt>提出日期</dt><dd>{{ issue.proposedOn || '—' }}</dd>
     <dt>要求完成日期</dt><dd>{{ issue.requiredCompletionDate || '—' }}</dd>
+    <dt>预计完成日期</dt><dd>{{ issue.expectedCompletionDate || '—' }}</dd>
     <template v-if="'hasOaSource' in issue">
       <dt>实际完成日期</dt><dd>{{ issue.actualCompletionDate || '—' }}</dd>
       <template v-for="item in issueWorkOrderFields" :key="item.name">
-        <template v-if="item.name !== 'requiredCompletionDate'">
+        <template v-if="item.name !== 'requiredCompletionDate' && item.name !== 'expectedCompletionDate'">
           <dt>{{ item.label }}</dt><dd>{{ issue[item.name] || '—' }}</dd>
         </template>
       </template>
