@@ -10,6 +10,9 @@ import { richImageIds } from '../../components/editor/richText'
 import { useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 import { presalesActions } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ support: PresalesDetail }>()
 const emit = defineEmits<{ changed: [PresalesDetail] }>()
@@ -26,6 +29,7 @@ const { notify } = useNotice()
 const blocked = computed(() => pending.value || solutionBusy.value || reportBusy.value)
 const formId = useId()
 const actions = computed<PresalesAction[]>(() => {
+  if (!session.can('PRESALES_SUPPORT', 'EDIT')) return []
   switch (props.support.status) {
     case 'UNASSIGNED': return ['ASSIGN']
     case 'IN_PROGRESS': return ['RESOLVE']

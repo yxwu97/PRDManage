@@ -4,17 +4,24 @@ import static com.prdmanage.module.issue.IssueTypes.Status.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.prdmanage.common.ApiException;
 import com.prdmanage.module.issue.IssueMapper.Stored;
+import com.prdmanage.module.issue.IssueTypes.Detail;
 import com.prdmanage.module.issue.IssueTypes.Status;
+import com.prdmanage.module.issue.IssueTypes.Summary;
 import com.prdmanage.module.issue.IssueTypes.TransitionRequest;
 import com.prdmanage.module.issue.IssueTypes.Type;
 import com.prdmanage.module.issue.IssueTypes.Update;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 class IssueLifecycleEditsTest {
     private static final LocalDate ACTUAL = LocalDate.of(2028, 2, 28);
@@ -80,11 +87,93 @@ class IssueLifecycleEditsTest {
     }
 
     @Test
+    void defaultsToBusinessDateWhenClosingOrReclosingAnOpenIssue() throws Exception {
+        var newIssue = stored(UNASSIGNED, false, false);
+        var reopened = stored(IN_PROGRESS, true, false, 13L, ACTUAL.minusDays(2));
+        var omitted = request("{\"version\":\"0\"}");
+        var explicit = request("{\"version\":\"0\",\"closedOn\":\"2028-02-28\"}");
+        assertThat(editClosure(newIssue, CLOSED, omitted).closure())
+                .isEqualTo(new IssueLifecycleEdits.Closure(ACTOR, BUSINESS));
+        assertThat(editClosure(reopened, CLOSED, omitted).closure())
+                .isEqualTo(new IssueLifecycleEdits.Closure(ACTOR, BUSINESS));
+        assertThat(editClosure(reopened, CLOSED, explicit).closure())
+                .isEqualTo(new IssueLifecycleEdits.Closure(13L, ACTUAL));
+        assertThat(editClosure(newIssue, CLOSED, explicit).closure())
+                .isEqualTo(new IssueLifecycleEdits.Closure(ACTOR, ACTUAL));
+    }
+
+    @Test
+    void editsOrClearsClosedDateAndAuditsOnlyDateChanges() throws Exception {
+        var closed = stored(CLOSED, true, true);
+        var unchanged = editClosure(closed, CLOSED, request("{\"version\":\"0\"}"));
+        assertThat(unchanged.closure()).isEqualTo(new IssueLifecycleEdits.Closure(13L, ACTUAL));
+        assertThat(unchanged.audit(closed)).isNull();
+        var moved = editClosure(closed, CLOSED, request("{\"version\":\"0\",\"closedOn\":\"2028-02-29\"}"));
+        assertThat(moved.closure()).isEqualTo(new IssueLifecycleEdits.Closure(13L, BUSINESS));
+        assertThat(moved.audit(closed).path("closedOnBefore").asText()).isEqualTo(ACTUAL.toString());
+        assertThat(moved.audit(closed).path("closedOnAfter").asText()).isEqualTo(BUSINESS.toString());
+        for (var clear : List.of("null", "\"\"")) {
+            var cleared = editClosure(closed, CLOSED, request("{\"version\":\"0\",\"closedOn\":" + clear + "}"));
+            assertThat(cleared.closure()).isEqualTo(new IssueLifecycleEdits.Closure(13L, null));
+            assertThat(cleared.audit(closed).path("closedOnBefore").asText()).isEqualTo(ACTUAL.toString());
+            assertThat(cleared.audit(closed).path("closedOnAfter").isNull()).isTrue();
+        }
+        var noCloser = stored(CLOSED, true, true, null, null);
+        assertThat(editClosure(noCloser, CLOSED, request("{\"version\":\"0\",\"closedOn\":null}")).closure())
+                .isEqualTo(new IssueLifecycleEdits.Closure(ACTOR, null));
+    }
+
+    @Test
+    void clearsClosureWhenTargetIsOpenAndRejectsNonemptyDatesForIt() throws Exception {
+        var closed = stored(CLOSED, true, true);
+        var openWithHistory = stored(IN_PROGRESS, true, false, 13L, ACTUAL);
+        var omitted = request("{\"version\":\"0\"}");
+        for (var target : List.of(RESOLVED, IN_PROGRESS, UNASSIGNED)) {
+            var cleared = editClosure(closed, target, omitted);
+            assertThat(cleared.closure()).isEqualTo(new IssueLifecycleEdits.Closure(null, null));
+            assertThat(cleared.audit(closed).path("closedOnAfter").isNull()).isTrue();
+        }
+        assertThat(editClosure(openWithHistory, IN_PROGRESS, omitted).closure())
+                .isEqualTo(new IssueLifecycleEdits.Closure(null, null));
+        var specified = request("{\"version\":\"0\",\"closedOn\":\"2028-02-29\"}");
+        assertThatThrownBy(() -> editClosure(closed, IN_PROGRESS, specified)).isInstanceOfSatisfying(
+                ApiException.class, error -> {
+                    assertThat(error.status()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                    assertThat(error.errorCode()).isEqualTo("VALIDATION_FAILED");
+                    assertThat(error.details().get("fieldErrors"))
+                            .isEqualTo(Map.of("closedOn", "仅已关闭工单可设置关闭日期"));
+                });
+        var invalid = request("{\"version\":\"0\",\"closedOn\":\"2027-02-29\"}");
+        assertThatThrownBy(() -> editClosure(closed, CLOSED, invalid)).isInstanceOf(ApiException.class)
+                .hasMessageContaining("请输入有效日期");
+    }
+
+    @Test
+    void serializesEachDateOnceInUnwrappedIssueDetail() throws Exception {
+        var summary = new Summary(1L, "ISSUE-1", "工单", Type.REQUIREMENT, CLOSED,
+                null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null,
+                10L, "提报人", ACTUAL.minusDays(10), null, null, ACTUAL, BUSINESS, null, NOW, 0L, List.of());
+        var detail = new Detail(summary.withOwners(List.of()), "<p>工单</p>", null, null,
+                null, null, null, null, null, null, null, null, 13L, "关闭人",
+                List.of(), List.of(), List.of(), false, null, null, null, null);
+        var strictJson = new ObjectMapper().findAndRegisterModules()
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+        var result = strictJson.readTree(strictJson.writeValueAsString(detail));
+        assertThat(result.path("actualCompletionDate").asText()).isEqualTo(ACTUAL.toString());
+        assertThat(result.path("closedOn").asText()).isEqualTo(BUSINESS.toString());
+        assertThat(detail.actualCompletionDate()).isEqualTo(ACTUAL);
+        assertThat(detail.closedOn()).isEqualTo(BUSINESS);
+    }
+
+    @Test
     void rejectsProtectedTerminalFieldsAndRejectsManualActionsInTransitionRequest() throws Exception {
         var before = stored(CLOSED, true, true);
         var changedTitle = request("{\"version\":\"0\",\"title\":\"不允许更改\"}");
         assertThatThrownBy(() -> rules.requireEditable(before, changedTitle))
-                .isInstanceOf(ApiException.class).hasMessageContaining("仅可修改状态和实际完成日期");
+                .isInstanceOf(ApiException.class).hasMessageContaining("仅可修改状态、实际完成日期和关闭日期");
+        assertThat(rules.requireEditable(before, request("{\"version\":\"0\",\"closedOn\":null}"))).isEqualTo(CLOSED);
         var changedOtherRole = request("""
                 {"version":"0","status":"IN_PROGRESS","participants":[{"role":"ASSISTANT","userId":"11"}]}
                 """);
@@ -110,12 +199,23 @@ class IssueLifecycleEditsTest {
         return IssueLifecycleEdits.change(before, target, ACTUAL, ownersChanged, ACTOR, BUSINESS, NOW);
     }
 
+    private static IssueLifecycleEdits editClosure(Stored before, Status target, Update input) {
+        var date = IssueRules.closedDate(input.closedOn(), target);
+        var closure = IssueLifecycleEdits.editClosure(before, target, IssueChecks.present(input.closedOn()),
+                date, ACTOR, BUSINESS);
+        return IssueLifecycleEdits.change(before, target, ACTUAL, false, ACTOR, BUSINESS, NOW, closure);
+    }
+
     private static Stored stored(Status status, boolean assigned, boolean resolved) {
+        return stored(status, assigned, resolved, status == CLOSED ? 13L : null, status == CLOSED ? ACTUAL : null);
+    }
+
+    private static Stored stored(Status status, boolean assigned, boolean resolved, Long closedBy, LocalDate closedOn) {
         return new Stored(1L, "ISSUE-1", "工单", Type.REQUIREMENT, status, null, null, null, null, null,
                 null, null, null, null, null, 10L, ACTUAL,
                 assigned ? 11L : null, assigned ? PREVIOUS : null,
                 resolved ? 12L : null, resolved ? ACTUAL : null, resolved ? PREVIOUS : null,
-                status == CLOSED ? 13L : null, status == CLOSED ? ACTUAL : null, "<p>工单</p>", null, null, null,
+                closedBy, closedOn, "<p>工单</p>", null, null, null,
                 null, null, null, null, null, null, status == UNASSIGNED ? null : ACTUAL, false, 0L);
     }
 }

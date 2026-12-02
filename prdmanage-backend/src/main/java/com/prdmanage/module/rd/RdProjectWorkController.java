@@ -6,13 +6,16 @@ import com.prdmanage.common.Result;
 import com.prdmanage.module.rd.RdTypes.Member;
 import com.prdmanage.module.rd.RdTypes.MemberWrite;
 import com.prdmanage.module.rd.RdTypes.PackageWrite;
+import com.prdmanage.module.rd.RdTypes.RdGanttGraph;
+import com.prdmanage.module.rd.RdTypes.Role;
 import com.prdmanage.module.rd.RdTypes.Task;
 import com.prdmanage.module.rd.RdTypes.TaskDetail;
 import com.prdmanage.module.rd.RdTypes.TaskPackage;
-import com.prdmanage.module.rd.RdTypes.TaskStatus;
 import com.prdmanage.module.rd.RdTypes.TaskWrite;
+import com.prdmanage.module.rd.RdTypes.UnpackagedTaskSummary;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,11 +29,14 @@ class RdProjectWorkController {
     private final RdTaskPackageService packages;
     private final RdMemberService members;
     private final RdTaskService tasks;
+    private final RdGanttService gantt;
 
-    RdProjectWorkController(RdTaskPackageService packages, RdMemberService members, RdTaskService tasks) {
+    RdProjectWorkController(RdTaskPackageService packages, RdMemberService members, RdTaskService tasks,
+                            RdGanttService gantt) {
         this.packages = packages;
         this.members = members;
         this.tasks = tasks;
+        this.gantt = gantt;
     }
 
     @GetMapping("/members")
@@ -92,20 +98,53 @@ class RdProjectWorkController {
         return Result.ok(packages.update(actor, projectId, packageId, input));
     }
 
+    @DeleteMapping("/task-packages/{packageId}")
+    Result<Void> deletePackage(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
+                               @PathVariable @Positive long packageId, @RequestParam @PositiveOrZero long version) {
+        packages.delete(actor, projectId, packageId, version);
+        return Result.ok(null);
+    }
+
+    @GetMapping("/gantt")
+    Result<RdGanttGraph> gantt(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
+                              @RequestParam(required = false) @Positive Long packageId) {
+        return Result.ok(gantt.read(actor, projectId, packageId));
+    }
+
     @GetMapping("/tasks")
     Result<PageResult<Task>> tasks(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
                                   @RequestParam(required = false) String q,
                                   @RequestParam(required = false) @Positive Long packageId,
                                   @RequestParam(required = false) @Positive Long ownerId,
-                                  @RequestParam(required = false) TaskStatus status,
+                                  @RequestParam(required = false) String status,
                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
                                   LocalDate plannedEndBefore,
                                   @RequestParam(defaultValue = "false") boolean mine,
+                                  @RequestParam(defaultValue = "false") boolean overdue,
+                                  @RequestParam(defaultValue = "false") boolean superOverdue,
+                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                                  LocalDate completedFrom,
+                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                                  LocalDate completedTo,
+                                  @RequestParam(required = false) @Positive Long participantId,
+                                  @RequestParam(required = false) Role participantRole,
+                                  @RequestParam(defaultValue = "false") boolean unpackaged,
+                                  @RequestParam(defaultValue = "false") boolean unassignedOwner,
+                                  @RequestParam(defaultValue = "false") boolean visibleProjectOnly,
+                                  @RequestParam(defaultValue = "false") boolean activeProjectOnly,
                                   @RequestParam(required = false) String sort,
                                   @RequestParam(defaultValue = "1") int pageNum,
                                   @RequestParam(defaultValue = "10") int pageSize) {
-        var filter = new RdTaskFilter(q, projectId, packageId, ownerId, status, plannedEndBefore, mine, true);
+        var filter = new RdTaskFilter(q, projectId, packageId, ownerId, RdTaskFilter.parseStatuses(status),
+                plannedEndBefore, mine, true, overdue, superOverdue, completedFrom, completedTo,
+                participantId, participantRole, unpackaged, unassignedOwner, visibleProjectOnly, activeProjectOnly);
         return Result.ok(tasks.list(actor, filter, sort, pageNum, pageSize));
+    }
+
+    @GetMapping("/tasks/unpackaged-summary")
+    Result<UnpackagedTaskSummary> unpackagedSummary(@AuthenticationPrincipal CurrentUser actor,
+                                                   @PathVariable @Positive long projectId) {
+        return Result.ok(tasks.unpackagedSummary(actor, projectId));
     }
 
     @PostMapping("/tasks")

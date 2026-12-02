@@ -7,6 +7,8 @@ import com.prdmanage.module.system.SystemDtos.Department;
 import com.prdmanage.module.system.SystemDtos.DepartmentTree;
 import com.prdmanage.module.system.SystemDtos.DepartmentWrite;
 import com.prdmanage.module.system.SystemDtos.MoveDepartment;
+import com.prdmanage.module.system.SystemDtos.RoleWrite;
+import com.prdmanage.module.system.SystemDtos.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -27,9 +29,10 @@ class DepartmentController {
     @GetMapping
     Result<PageResult<Department>> list(@RequestParam(required = false) @Size(max = 120) String q,
                                        @RequestParam(required = false) String status,
+                                       @RequestParam(required = false) @Positive Long roleId,
                                        @RequestParam(defaultValue = "1") int pageNum,
                                        @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.ok(service.list(q, status, pageNum, pageSize));
+        return Result.ok(service.list(q, status, roleId, pageNum, pageSize));
     }
 
     @GetMapping("/tree")
@@ -40,6 +43,21 @@ class DepartmentController {
     @GetMapping("/{id}")
     Result<Department> get(@PathVariable @Positive long id) {
         return Result.ok(service.get(id));
+    }
+
+    @GetMapping("/{id}/users")
+    Result<PageResult<User>> users(@PathVariable @Positive long id,
+                                   @RequestParam(required = false) @Size(max = 120) String q,
+                                   @RequestParam(required = false) String status,
+                                   @RequestParam(defaultValue = "1") int pageNum,
+                                   @RequestParam(defaultValue = "10") int pageSize) {
+        return Result.ok(service.users(id, q, status, pageNum, pageSize));
+    }
+
+    @PutMapping("/{id}/roles")
+    Result<Department> setRoles(@PathVariable @Positive long id, @Valid @RequestBody RoleWrite data,
+                                @AuthenticationPrincipal CurrentUser actor) {
+        return Result.ok(service.setRoles(id, data, actor.id()));
     }
 
     @PostMapping

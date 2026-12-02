@@ -5,14 +5,18 @@ import ListPager from '../../components/common/ListPager.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { describeError } from '../../composables/useFormFeedback'
 import { useListState } from '../../composables/useListState'
+import { useSessionStore } from '../../stores/session'
 import WorkbenchIssuePanel from './WorkbenchIssuePanel.vue'
+import WorkbenchPresalesPanel from './WorkbenchPresalesPanel.vue'
+import WorkbenchRdPanel from './WorkbenchRdPanel.vue'
 import { dutyLabels, sourceLabels, todoLink } from './navigation'
 
+const session = useSessionStore()
 const { state, changeSize } = useListState('workbench', { source: 'ALL', duty: 'ALL', due: 'ALL' })
 const data = ref<Workbench>()
 const failure = ref('')
 const loading = ref(false)
-const issueRefresh = ref(0)
+const panelRefresh = ref(0)
 let generation = 0
 
 async function load() {
@@ -35,7 +39,7 @@ watch(() => [state.filters, state.pageNum, state.pageSize], load, { immediate: t
 
 function refresh() {
   void load()
-  issueRefresh.value++
+  panelRefresh.value++
 }
 
 const cards = computed(() => [
@@ -125,7 +129,9 @@ function dueText(row: Todo) {
       </aside>
     </div>
   </LoadFeedback>
-  <WorkbenchIssuePanel :refresh-key="issueRefresh" />
+  <WorkbenchIssuePanel v-if="session.can('ISSUE', 'VIEW')" :refresh-key="panelRefresh" />
+  <WorkbenchPresalesPanel v-if="session.can('PRESALES_SUPPORT', 'VIEW')" :refresh-key="panelRefresh" />
+  <WorkbenchRdPanel v-if="session.can('RD_PROJECT', 'VIEW') && session.can('RD_TASK', 'VIEW')" :refresh-key="panelRefresh" />
 </template>
 
 <style scoped src="./overview.css"></style>

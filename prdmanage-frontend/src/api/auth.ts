@@ -6,6 +6,9 @@ export interface Account {
   userNo: string
   displayName: string
   systemAdmin: boolean
+  roleCodes: string[]
+  menus: string[]
+  permissions: Record<string, string[]>
 }
 
 export interface Session {

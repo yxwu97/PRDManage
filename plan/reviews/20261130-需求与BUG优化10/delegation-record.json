@@ -1,0 +1,8 @@
+{
+  "role": "ewan-plan-reviewer",
+  "skill": "ewan-plan-review",
+  "run_id": "prd-opt10-20261201",
+  "dispatcher_id": "/root",
+  "record_path": "plan/reviews/20261130-需求与BUG优化10/dispatch.json",
+  "record_sha256": "c31ba40bf02398484a683ce124282af8c6621d7fa9a8cb09bb9c0fb12a9a0cd2"
+}

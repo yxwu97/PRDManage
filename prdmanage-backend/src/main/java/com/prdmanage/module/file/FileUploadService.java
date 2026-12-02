@@ -63,7 +63,7 @@ class FileUploadService {
             }
             try (OutputStream output = openStage(id, key)) {
                 output.write(header);
-                return new Content(type, copy(input, output, header.length));
+                return new Content(type, DocumentImportFiles.copyLimited(input, output, header.length));
             }
         }
     }
@@ -77,19 +77,6 @@ class FileUploadService {
                 throw FileErrors.unavailable();
             }
         });
-    }
-
-    private static long copy(InputStream input, OutputStream output, long size) throws IOException {
-        byte[] buffer = new byte[8192];
-        int bytes;
-        while ((bytes = input.read(buffer)) != -1) {
-            size += bytes;
-            if (size > FileSettings.MAX_BYTES) {
-                throw FileErrors.tooLarge();
-            }
-            output.write(buffer, 0, bytes);
-        }
-        return size;
     }
 
     private LocalDateTime finish(long id, Content content) {
@@ -129,7 +116,7 @@ class FileUploadService {
         }
     }
 
-    private static String filename(String original) {
+    static String filename(String original) {
         if (original == null) {
             return "file";
         }

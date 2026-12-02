@@ -1,5 +1,6 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.access.ObjectScopePolicy.SqlScope;
 import com.prdmanage.module.rd.RdTypes.Project;
 import com.prdmanage.module.rd.RdTypes.ProjectStatus;
 import com.prdmanage.module.rd.RdTypes.ProjectWrite;
@@ -20,10 +21,20 @@ class RdProjectMapper {
                 (p.archived_at IS NOT NULL AND COALESCE(parent_tree.archived,0)=0) AS can_restore,
                 COALESCE(p.start_date>p.planned_end_date,FALSE) AS started_late
             """;
+    private static final String BASIC_COUNTS = """
+            ,0 AS task_count,0 AS completed_count,0 AS uncompleted_count,0 AS overdue_count,
+             0 AS not_started_count,0 AS in_progress_count,0 AS on_hold_count,0 AS cancelled_count
+            """;
     private static final String FROM = """
             FROM t_rd_project p JOIN project_tree tree ON tree.id=p.id
             LEFT JOIN project_tree parent_tree ON parent_tree.id=p.parent_id
             LEFT JOIN t_user u ON u.id=p.manager_id
+            """;
+    private static final String COUNTS = """
+            JOIN LATERAL (
+                SELECT %s
+                FROM t_rd_task t WHERE t.project_id=p.id AND (%s)
+            ) counts ON TRUE
             """;
     private final JdbcClient jdbc;
 
@@ -32,8 +43,14 @@ class RdProjectMapper {
     }
 
     Optional<Project> find(long id) {
-        return jdbc.sql(RdQueries.PROJECT_TREE + PROJECTION + FROM + " WHERE p.id=:id")
+        return jdbc.sql(RdQueries.PROJECT_TREE + PROJECTION + BASIC_COUNTS + FROM + " WHERE p.id=:id")
                 .param("id", id).query(Project.class).optional();
+    }
+
+    Optional<Project> find(long id, SqlScope taskScope, LocalDate businessDate) {
+        return jdbc.sql(progressSql(taskScope) + " WHERE p.id=:id")
+                .param("id", id).param("businessDate", businessDate).params(taskScope.parameters())
+                .query(Project.class).optional();
     }
 
     int count(RdQueries query) {
@@ -41,10 +58,18 @@ class RdProjectMapper {
                 .query(Integer.class).single();
     }
 
-    List<Project> list(RdQueries query, String order, long offset, int limit) {
-        return query.bind(jdbc, RdQueries.PROJECT_TREE + PROJECTION + FROM + query.whereSql()
+    List<Project> list(RdQueries query, String order, long offset, int limit, SqlScope taskScope,
+                       LocalDate businessDate) {
+        SqlScope scope = RdQueries.prefixedScope(taskScope, "projectTask_");
+        return query.bind(jdbc, progressSql(scope) + query.whereSql()
                         + " ORDER BY " + order + " LIMIT :limit OFFSET :offset")
-                .param("limit", limit).param("offset", offset).query(Project.class).list();
+                .param("limit", limit).param("offset", offset).param("businessDate", businessDate)
+                .params(scope.parameters()).query(Project.class).list();
+    }
+
+    private static String progressSql(SqlScope taskScope) {
+        return RdQueries.PROJECT_TREE + PROJECTION + ",counts.* " + FROM
+                + COUNTS.formatted(RdTaskSql.PROGRESS_COUNTS, taskScope.predicate());
     }
 
     long insert(String number, ProjectWrite input, Long manager, LocalDateTime now) {
@@ -108,16 +133,28 @@ class RdProjectMapper {
     }
 
     boolean openTasks(long id) {
-        return exists("t_rd_task", "project_id", " AND status IN ('NOT_STARTED','IN_PROGRESS')", id);
+        return exists("t_rd_task", "project_id", " AND status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD')", id);
     }
 
-    boolean hasDependency(long id) {
-        return exists("t_rd_project", "parent_id", "", id)
-                || exists("t_rd_project_member", "project_id", "", id)
-                || exists("t_rd_task_package", "project_id", "", id)
-                || exists("t_issue", "rd_project_id", "", id)
-                || exists("t_presales_support", "rd_project_id", "", id)
-                || exists("t_rd_task", "project_id", "", id);
+    boolean hasChildProjects(long id) {
+        return exists("t_rd_project", "parent_id", "", id);
+    }
+
+    int unlinkIssues(long projectId, LocalDateTime now) {
+        return unlink("t_issue", projectId, now);
+    }
+
+    int unlinkPresales(long projectId, LocalDateTime now) {
+        return unlink("t_presales_support", projectId, now);
+    }
+
+    private int unlink(String table, long projectId, LocalDateTime now) {
+        var ids = jdbc.sql("SELECT id FROM " + table + " WHERE rd_project_id=:project ORDER BY id FOR UPDATE")
+                .param("project", projectId).query(Long.class).list();
+        if (ids.isEmpty()) return 0;
+        return jdbc.sql("UPDATE " + table + " " + """
+                SET rd_project_id=NULL, version=version+1, update_time=:now WHERE id IN (:ids)
+                """).param("now", now).param("ids", ids).update();
     }
 
     private boolean exists(String table, String column, String condition, long id) {

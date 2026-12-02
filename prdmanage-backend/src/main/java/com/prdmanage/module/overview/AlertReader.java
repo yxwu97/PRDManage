@@ -44,7 +44,8 @@ class AlertReader {
                 """;
         return materialize(query, scope, query.bind(jdbc, ranked + """
                 SELECT category,object_type,object_id,code,title,project_type,project_id,project_name,
-                    due_date,owner_id,device_count,overdue_days,super_overdue FROM ranked WHERE alert_rank=1
+                    due_date,owner_id,device_count,overdue_days,super_overdue,priority_label,status,proposed_on,
+                    expected_completion_date,required_completion_date FROM ranked WHERE alert_rank=1
                 """ + ORDER).query(AlertRow.class).list());
     }
 

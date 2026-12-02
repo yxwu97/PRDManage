@@ -4,6 +4,7 @@ import static com.prdmanage.module.overview.OverviewTypes.ProjectType.INTEGRATIO
 
 import com.prdmanage.module.access.TargetType;
 import com.prdmanage.module.overview.OverviewTypes.ProjectQuery;
+import com.prdmanage.module.rd.RdTaskSql;
 
 final class CockpitSql {
     private CockpitSql() {}
@@ -12,7 +13,7 @@ final class CockpitSql {
         return query.projects(project) + """
                 , rd_tasks AS (
                   SELECT t.* FROM t_rd_task t JOIN rd_projects p ON p.id=t.project_id
-                  WHERE t.status IN ('NOT_STARTED','IN_PROGRESS') AND %s
+                  WHERE t.status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD') AND %s
                 ), integration_tasks AS (
                   SELECT t.* FROM t_integration_task t JOIN integration_projects p ON p.id=t.project_id
                   WHERE t.status IN ('NOT_STARTED','IN_PROGRESS') AND %s
@@ -39,18 +40,24 @@ final class CockpitSql {
                 , deadlines AS (
                   SELECT 'RD_PROJECT' object_type,p.id object_id,p.project_no code,p.name title,
                     'RD_PROJECT' project_type,p.id project_id,p.name project_name,
-                    p.planned_end_date due_date,p.manager_id owner_id
+                    p.planned_end_date due_date,p.manager_id owner_id,NULL priority_label,p.status,
+                    NULL proposed_on,p.planned_end_date expected_completion_date,NULL required_completion_date
                   FROM rd_projects p WHERE p.status<>'CLOSED' AND p.planned_end_date IS NOT NULL
                   UNION ALL
-                  SELECT 'RD_TASK_PACKAGE',b.id,b.package_no,b.name,'RD_PROJECT',p.id,p.name,b.due_date,b.issued_by
+                  SELECT 'RD_TASK_PACKAGE',b.id,b.package_no,b.name,'RD_PROJECT',p.id,p.name,b.due_date,b.issued_by,
+                    NULL,NULL,NULL,NULL,b.due_date
                   FROM t_rd_task_package b JOIN rd_projects p ON p.id=b.project_id
                   WHERE b.due_date IS NOT NULL
                     AND EXISTS (SELECT 1 FROM rd_tasks t WHERE t.package_id=b.id AND t.project_id=p.id)
                   UNION ALL
-                  SELECT 'RD_TASK',t.id,t.task_no,t.name,'RD_PROJECT',p.id,p.name,t.planned_end_date,NULL
-                  FROM rd_tasks t JOIN rd_projects p ON p.id=t.project_id WHERE t.planned_end_date IS NOT NULL
+                  SELECT 'RD_TASK',t.id,t.task_no,t.name,'RD_PROJECT',p.id,p.name,t.planned_end_date,NULL,
+                    priority.label,t.status,NULL,t.planned_end_date,NULL
+                  FROM rd_tasks t JOIN rd_projects p ON p.id=t.project_id
+                  LEFT JOIN t_dictionary_item priority ON priority.id=t.priority_item_id
+                  WHERE t.planned_end_date IS NOT NULL
                   UNION ALL
-                  SELECT 'INTEGRATION_TASK',t.id,t.task_no,t.name,'INTEGRATION_PROJECT',p.id,p.name,t.planned_end_date,t.owner_id
+                  SELECT 'INTEGRATION_TASK',t.id,t.task_no,t.name,'INTEGRATION_PROJECT',p.id,p.name,t.planned_end_date,
+                    t.owner_id,NULL,t.status,NULL,t.planned_end_date,NULL
                   FROM integration_tasks t JOIN integration_projects p ON p.id=t.project_id
                   WHERE t.planned_end_date IS NOT NULL
                 ), alerts AS (
@@ -59,7 +66,8 @@ final class CockpitSql {
                   FROM deadlines d WHERE due_date<=:sunday
                   UNION ALL
                   SELECT 'WARRANTY_90','INTEGRATION_PROJECT',p.id,p.project_no,p.name,
-                    'INTEGRATION_PROJECT',p.id,p.name,w.due_date,p.manager_id,w.device_count,NULL,FALSE
+                    'INTEGRATION_PROJECT',p.id,p.name,w.due_date,p.manager_id,NULL,p.status,NULL,NULL,NULL,
+                    w.device_count,NULL,FALSE
                   FROM warranty w JOIN integration_projects p ON p.id=w.project_id
                   UNION ALL
                 """ + issueAlerts(project) + """
@@ -81,7 +89,8 @@ final class CockpitSql {
         return """
                   SELECT 'OVERDUE','ISSUE',i.id,i.issue_no,i.title,
                     CASE WHEN r.id IS NOT NULL THEN 'RD_PROJECT' WHEN p.id IS NOT NULL THEN 'INTEGRATION_PROJECT' END,
-                    COALESCE(r.id,p.id),COALESCE(r.name,p.name),i.expected_completion_date,NULL,NULL,
+                    COALESCE(r.id,p.id),COALESCE(r.name,p.name),i.expected_completion_date,NULL,
+                    i.priority_label,i.status,i.proposed_on,i.expected_completion_date,i.required_completion_date,NULL,
                     DATEDIFF(:day,i.expected_completion_date),DATEDIFF(:day,i.expected_completion_date)>:superOverdueDays
                   FROM scoped_issues i
                   LEFT JOIN %s r ON r.id=i.rd_project_id
@@ -94,10 +103,11 @@ final class CockpitSql {
         return """
                 scoped_issues AS (
                   SELECT i.id,i.issue_no,i.title,i.type,i.status,i.version,i.priority_item_id,
-                    i.proposed_on,i.expected_completion_date,
+                    priority.label priority_label,i.proposed_on,i.expected_completion_date,i.required_completion_date,
                     COALESCE(i.actual_completion_date,i.resolved_on,i.closed_on) completion_date,
                     COALESCE(i.actual_completion_date,i.closed_on) end_date,i.rd_project_id,i.integration_project_id
                   FROM t_issue i
+                  LEFT JOIN t_dictionary_item priority ON priority.id=i.priority_item_id
                 """ + issueWhere(query, project) + ")\n";
     }
 
@@ -112,11 +122,24 @@ final class CockpitSql {
     static String presalesScope(OverviewQuery query, ProjectQuery project) {
         return """
                 scoped_presales AS (
-                  SELECT i.id,i.status,i.proposed_on,
+                  SELECT i.id,i.support_no,i.title,i.status,i.proposed_on,i.importance_item_id,
+                    i.expected_completion_date,i.required_completion_date,
                     COALESCE(i.actual_completion_date,i.resolved_on,i.closed_on) completion_date,
                     COALESCE(i.actual_completion_date,i.closed_on) end_date
                   FROM t_presales_support i
                 """ + projectWhere(query, project, TargetType.PRESALES_SUPPORT) + ")\n";
+    }
+
+    static String rdTaskScope(OverviewQuery query, ProjectQuery project) {
+        return query.projects(project) + """
+                , scoped_rd_tasks AS (
+                  SELECT t.id,t.project_id,t.task_no,t.name,t.status,t.planned_end_date,t.actual_end_date,
+                    t.update_time,DATE(CONVERT_TZ(t.create_time,'+00:00','+08:00')) created_on,
+                    %s end_date
+                  FROM t_rd_task t JOIN rd_projects p ON p.id=t.project_id
+                  WHERE %s
+                )
+                """.formatted(RdTaskSql.END_DATE, query.scope(TargetType.RD_TASK, "t"));
     }
 
     private static String projectWhere(OverviewQuery query, ProjectQuery project, TargetType target) {

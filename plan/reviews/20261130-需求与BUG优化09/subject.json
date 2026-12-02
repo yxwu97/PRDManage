@@ -1,0 +1,125 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "dd9c4ba9ab68216b6fb86aab7717e96c6e505ae1101703e2bfe7c08bfb99cd10"
+    },
+    {
+      "path": "design/model.md",
+      "state": "present",
+      "sha256": "175bb0cf88d7d396698aaf99d3cecab1058fb290879341ed058912e5d58d996e"
+    },
+    {
+      "path": "design/pencil-ui-design.pen",
+      "state": "present",
+      "sha256": "42e89b97928ced531a87783f5fc699d9a65c875980e9877e81bc3e0abc636711"
+    },
+    {
+      "path": "design/总体设计.md",
+      "state": "present",
+      "sha256": "3bae2f606ad81726d4162bbe9dcc189132bd6d7f94832b822a9741dc85ae6860"
+    },
+    {
+      "path": "design/数据库设计.md",
+      "state": "present",
+      "sha256": "9fe90bff9965c29a2a505da97917554210bc1ead0942c36ea4f2cae9793ce313"
+    },
+    {
+      "path": "design/详细设计.md",
+      "state": "present",
+      "sha256": "a2c1686fcea137fcd6465b72f7f267b2b53e467346c1f543723bd11a6d216564"
+    },
+    {
+      "path": "plan/plan-20261130-需求与BUG优化09.md",
+      "state": "present",
+      "sha256": "6163be5b9bf49d34ad36c41a541a574880caf6b99d94e66ad2101fb75a236563"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/access/InitialObjectScopePolicy.java",
+      "state": "present",
+      "sha256": "d1074f2da6be4f4c79928049e307fc4907f183bc41a5e8087149be649edba206"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/export/ExportController.java",
+      "state": "present",
+      "sha256": "c241c2c561282f61caf40790e171256c733144944370d0ae00bdaa5f09726db0"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueFilter.java",
+      "state": "present",
+      "sha256": "7053990d5b448f2cfb19dc5a3b6b63a368145af452e2a7b532f1d41959f6d2e3"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueLifecycleEdits.java",
+      "state": "present",
+      "sha256": "ab31b61bafa4b979a8ab6f06f98635f44116cc1f622d8e6fe5543186b8a9dc4e"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/issue/IssueMapper.java",
+      "state": "present",
+      "sha256": "f9b8d8a00f035085f62e0e342a610e7ef1b6d29c4f79a85f2fc0dcf9f665cd30"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/overview/CockpitService.java",
+      "state": "present",
+      "sha256": "78211fe79399be75c6e0422f9b1e4a6d87f7e1b13e0ee2ed57f5837d2f6af182"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/overview/IssueCockpitReader.java",
+      "state": "present",
+      "sha256": "d1604c19f3eff7888ab34f756dc3a733f43157f10c2231f5caf8ff4fc5df4901"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/system/UserMapper.java",
+      "state": "present",
+      "sha256": "6d3c53e33d767a562e682ff13344f8ef57fcc997680d4832160a227b469a8441"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/db/migration/V1__initialize_mvp.sql",
+      "state": "present",
+      "sha256": "96c9a4a296eae21d946aa7dcd373ac480844a132ff78de0ef620d851d3426c11"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/issue/OaSyncRunIntegrationTest.java",
+      "state": "present",
+      "sha256": "892a0e085c76ab689c8cee4a7532c8eb95c537ba28e9247d48d16db9a8ab6727"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/issue/IssueDetail.vue",
+      "state": "present",
+      "sha256": "cc814af80c7921ef05f9ce9ded0e62b9ae1b690dcdd9884172180d63fa0ed32a"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/issue/IssueList.vue",
+      "state": "present",
+      "sha256": "c35247e54e629969569b845ee709fbdaf0e26fe87140c9dfd1c529f405ccb4ba"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/overview/CockpitView.vue",
+      "state": "present",
+      "sha256": "e2e911aa47265df6c283cbc95d82f3a50b9d42b1ec9e638ee26a419552f53c44"
+    },
+    {
+      "path": "prdmanage-frontend/src/views/rd/presentation.ts",
+      "state": "present",
+      "sha256": "fd1e26bfabb4fbaae61f4ce949acb26ff2eae7671726437a63626cb4c6af18ae"
+    },
+    {
+      "path": "prompt/prompt-20261130-需求与BUG优化09.md",
+      "state": "present",
+      "sha256": "dd580ce0c18d39a840012e2bc33df38d8c20f6b951ccbc0c64328579b3e6fc1c"
+    },
+    {
+      "path": "rule/UI设计规范.md",
+      "state": "present",
+      "sha256": "dc0c4ccaa5541fe80de1c77dd5cd9a48afae473a8d5114a8c0c2ff8197b1e953"
+    },
+    {
+      "path": "rule/code_rule.md",
+      "state": "present",
+      "sha256": "5aa642f733c9e7a82b344e8488a14f739f50d0d6898a921eb598e2d5d388f2e2"
+    }
+  ],
+  "git": null
+}

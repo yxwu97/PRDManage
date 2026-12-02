@@ -1,7 +1,9 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.access.ObjectScopePolicy.SqlScope;
 import com.prdmanage.module.rd.RdTypes.Member;
 import com.prdmanage.module.rd.RdTypes.MemberWrite;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -12,9 +14,16 @@ import org.springframework.stereotype.Repository;
 class RdMemberMapper {
     private static final String PROJECTION = """
             SELECT m.user_id,u.user_no,u.display_name,d.name AS department_name,u.status,
-                   m.responsibility,m.description,m.create_time,m.update_time
+                   m.responsibility,m.description,m.create_time,m.update_time,counts.*
               FROM t_rd_project_member m JOIN t_user u ON u.id=m.user_id
-              JOIN t_department d ON d.id=u.department_id WHERE m.project_id=:projectId
+              JOIN t_department d ON d.id=u.department_id
+              JOIN LATERAL (
+                  SELECT %s
+                  FROM t_rd_task_participant task_owner JOIN t_rd_task t ON t.id=task_owner.task_id
+                  WHERE task_owner.role='OWNER' AND task_owner.user_id=m.user_id
+                    AND t.project_id=m.project_id AND (%s)
+              ) counts ON TRUE
+              WHERE m.project_id=:projectId
             """;
     private final JdbcClient jdbc;
 
@@ -22,9 +31,9 @@ class RdMemberMapper {
         this.jdbc = jdbc;
     }
 
-    List<Member> list(long projectId, long offset, int limit) {
-        return jdbc.sql(PROJECTION + " ORDER BY m.user_id LIMIT :limit OFFSET :offset")
-                .param("projectId", projectId).param("offset", offset).param("limit", limit).query(Member.class).list();
+    List<Member> list(long projectId, long offset, int limit, SqlScope taskScope, LocalDate businessDate) {
+        return progress(projectId, taskScope, businessDate, " ORDER BY m.user_id LIMIT :limit OFFSET :offset")
+                .param("offset", offset).param("limit", limit).query(Member.class).list();
     }
 
     int count(long projectId) {
@@ -32,9 +41,14 @@ class RdMemberMapper {
                 .param("projectId", projectId).query(Integer.class).single();
     }
 
-    Optional<Member> find(long projectId, long userId) {
-        return jdbc.sql(PROJECTION + " AND m.user_id=:userId")
-                .param("projectId", projectId).param("userId", userId).query(Member.class).optional();
+    Optional<Member> find(long projectId, long userId, SqlScope taskScope, LocalDate businessDate) {
+        return progress(projectId, taskScope, businessDate, " AND m.user_id=:userId")
+                .param("userId", userId).query(Member.class).optional();
+    }
+
+    private JdbcClient.StatementSpec progress(long projectId, SqlScope scope, LocalDate businessDate, String suffix) {
+        return jdbc.sql(PROJECTION.formatted(RdTaskSql.PROGRESS_COUNTS, scope.predicate()) + suffix)
+                .param("projectId", projectId).param("businessDate", businessDate).params(scope.parameters());
     }
 
     void insert(long projectId, long userId, MemberWrite input, LocalDateTime now) {
@@ -59,7 +73,7 @@ class RdMemberMapper {
     List<String> openTasks(long projectId, long userId) {
         return jdbc.sql("""
                 SELECT t.task_no FROM t_rd_task t WHERE t.project_id=:project
-                        AND t.status IN ('NOT_STARTED','IN_PROGRESS')
+                        AND t.status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD')
                         AND EXISTS(SELECT 1 FROM t_rd_task_participant participant
                                    WHERE participant.task_id=t.id AND participant.user_id=:user)
                 ORDER BY t.id

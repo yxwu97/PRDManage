@@ -15,6 +15,9 @@ import { useNotice } from '../../composables/useNotice'
 import { idFrom } from '../rd/presentation'
 import DeviceModelSelect from './DeviceModelSelect.vue'
 import { deviceStatuses, warrantyUnits } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ projectId: string; writable: boolean }>()
 const route = useRoute()
@@ -80,18 +83,18 @@ function expiry(item: InstalledDevice) {
   </ListFilters>
   <BusinessResults title="部署设备清单" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
     :loading="loading" :failure="failure" @retry="load" @page="state.pageNum = $event" @size="changeSize">
-    <template v-if="writable" #actions><RouterLink class="button primary" :to="link('/new')">新增部署设备</RouterLink></template>
+    <template v-if="writable && session.can('INTEGRATION_PROJECT', 'CREATE')" #actions><RouterLink class="button primary" :to="link('/new')">新增部署设备</RouterLink></template>
     <table>
-      <thead><tr><th class="table-name">设备名称</th><th class="table-name">设备型号</th><th class="table-summary">位置</th><th>安装日期</th><th>序列号</th><th>IP 地址</th><th>状态</th><th>质保到期日</th><th v-if="writable">操作</th></tr></thead>
+      <thead><tr><th class="table-name">设备名称</th><th class="table-name">设备型号</th><th class="table-summary">位置</th><th>安装日期</th><th>序列号</th><th>IP 地址</th><th>状态</th><th>质保到期日</th><th v-if="writable && (session.can('INTEGRATION_PROJECT', 'EDIT') || session.can('INTEGRATION_PROJECT', 'DELETE'))">操作</th></tr></thead>
       <tbody><tr v-for="item in rows" :key="item.id">
         <td class="table-name"><button class="text-button" type="button" @click="open(item)">{{ item.name }}</button></td>
         <td class="table-name"><RouterLink class="text-button" :to="modelLink(item.deviceModelId)">{{ item.modelNo }}</RouterLink></td>
         <td class="table-summary">{{ item.location ?? '—' }}</td><td class="table-date">{{ item.installedOn ?? '—' }}</td>
         <td class="mono">{{ item.serialNo ?? '—' }}</td><td class="mono">{{ item.ipAddresses.join(', ') || '—' }}</td>
         <td><BusinessStatus :status="item.status" :labels="deviceStatuses" /></td><td class="table-date">{{ expiry(item) }}</td>
-        <td v-if="writable"><div class="actions">
-          <RouterLink class="text-button" :to="link('/' + item.id + '/edit')">编辑</RouterLink>
-          <button class="text-button" type="button" @click="open(item, true)">删除</button>
+        <td v-if="writable && (session.can('INTEGRATION_PROJECT', 'EDIT') || session.can('INTEGRATION_PROJECT', 'DELETE'))"><div class="actions">
+          <RouterLink v-if="session.can('INTEGRATION_PROJECT', 'EDIT')" class="text-button" :to="link('/' + item.id + '/edit')">编辑</RouterLink>
+          <button v-if="session.can('INTEGRATION_PROJECT', 'DELETE')" class="text-button" type="button" @click="open(item, true)">删除</button>
         </div></td>
       </tr></tbody>
     </table>
@@ -106,7 +109,7 @@ function expiry(item: InstalledDevice) {
       <dt>质保到期日</dt><dd>{{ expiry(chosen) }}</dd><dt>质保约定依据</dt><dd>{{ chosen.warrantyRuleSource ?? '—' }}</dd>
       <dt>定制内容</dt><dd>{{ chosen.customization ?? '—' }}</dd><dt>说明</dt><dd>{{ chosen.description ?? '—' }}</dd>
     </dl>
-    <template v-if="writable && chosen" #footer><RouterLink class="button" :to="link('/' + chosen.id + '/edit')">编辑部署设备</RouterLink></template>
+    <template v-if="writable && chosen && session.can('INTEGRATION_PROJECT', 'EDIT')" #footer><RouterLink class="button" :to="link('/' + chosen.id + '/edit')">编辑部署设备</RouterLink></template>
   </DetailsDrawer>
   <ModalPanel v-model="showDelete" title="删除部署设备" :dismissible="!pending">
     <p>确定删除「{{ chosen?.name }}」？</p>

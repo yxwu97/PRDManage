@@ -69,6 +69,7 @@ export interface IssueUpdate extends Partial<IssueWrite> {
   participants?: ParticipantWrite[]
   status?: IssueStatus
   actualCompletionDate?: string | null
+  closedOn?: string | null
 }
 export interface Issue extends IssueAssociationIds<EntityId | null> {
   id: EntityId
@@ -95,6 +96,8 @@ export interface Issue extends IssueAssociationIds<EntityId | null> {
   proposedOn: string
   requiredCompletionDate: IssueWorkOrderFields['requiredCompletionDate']
   expectedCompletionDate: IssueWorkOrderFields['expectedCompletionDate']
+  actualCompletionDate: string | null
+  closedOn: string | null
   ownerNames: string | null
   owners: OwnerRef[]
   updateTime: string
@@ -124,8 +127,6 @@ export interface IssueDetail extends Issue, Omit<IssueWorkOrderFields, 'required
   closerName: string | null
   assignedAt: string | null
   resolvedOn: string | null
-  closedOn: string | null
-  actualCompletionDate: string | null
   participants: Participant[]
   attachments: IssueAttachment[]
   transitions: IssueTransition[]

@@ -1,5 +1,6 @@
 package com.prdmanage.module.rd;
 
+import static com.prdmanage.module.access.TargetType.ISSUE;
 import static com.prdmanage.module.access.TargetType.RD_PROJECT;
 import static com.prdmanage.module.access.TargetType.RD_TASK;
 import static com.prdmanage.module.rd.RdTypes.TaskStatus.*;
@@ -14,13 +15,16 @@ import com.prdmanage.module.file.UploadPurpose;
 import com.prdmanage.module.rd.RdProjectLocks.ProjectState;
 import com.prdmanage.module.rd.RdTaskMapper.LockedTask;
 import com.prdmanage.module.rd.RdTaskMapper.TaskLinks;
-import com.prdmanage.module.rd.RdTypes.OwnerRef;
-import com.prdmanage.module.rd.RdTypes.Role;
+import com.prdmanage.module.rd.RdTaskMapper.TaskSchedule;
+import com.prdmanage.module.rd.RdTypes.ActiveTaskSummary;
+import com.prdmanage.module.rd.RdTypes.SortOrderWrite;
 import com.prdmanage.module.rd.RdTypes.Task;
+import com.prdmanage.module.rd.RdTypes.TaskDeleteItem;
 import com.prdmanage.module.rd.RdTypes.TaskDetail;
 import com.prdmanage.module.rd.RdTypes.TaskStatus;
 import com.prdmanage.module.rd.RdTypes.TaskTransition;
 import com.prdmanage.module.rd.RdTypes.TaskWrite;
+import com.prdmanage.module.rd.RdTypes.UnpackagedTaskSummary;
 import com.prdmanage.module.sequence.NumberSequenceService;
 import com.prdmanage.module.sequence.SequenceKey;
 import com.prdmanage.module.system.OperationAudit;
@@ -29,8 +33,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -47,10 +54,14 @@ class RdTaskService {
     private final BusinessClock clock;
     private final int superOverdueDays;
     private final TransactionTemplate writes;
+    private final RdTaskPredecessors predecessors;
+    private final RdCascadeDeleteService cascade;
+    private final RdTaskSummaryMapper summaries;
 
     RdTaskService(RdTaskMapper tasks, RdTaskRelations relations, RdTaskLocks locks, ObjectAccessService access,
                   FileBindingService files, NumberSequenceService sequences, SystemLookups lookups,
                   OperationAudit audit, BusinessClock clock, TransactionTemplate transaction,
+                  RdTaskPredecessors predecessors, RdCascadeDeleteService cascade, RdTaskSummaryMapper summaries,
                   @Value("${prdmanage.cockpit.issue-super-overdue-days}") int superOverdueDays) {
         this.tasks = tasks;
         this.relations = relations;
@@ -62,6 +73,9 @@ class RdTaskService {
         this.audit = audit;
         this.clock = clock;
         this.superOverdueDays = superOverdueDays;
+        this.predecessors = predecessors;
+        this.cascade = cascade;
+        this.summaries = summaries;
         this.writes = new TransactionTemplate(transaction.getTransactionManager());
         writes.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
     }
@@ -74,16 +88,27 @@ class RdTaskService {
         long offset = RdQueries.offset(pageNum, pageSize);
         var businessDate = clock.businessDate();
         var query = filter.query(actor, access, businessDate, superOverdueDays);
-        var rows = tasks.list(query, RdTaskFilter.order(sort), offset, pageSize, businessDate);
-        var ownersByTask = tasks.ownersByTasks(rows.stream().map(Task::id).toList());
-        var items = rows.stream().map(row -> row.withOwners(ownersByTask.getOrDefault(row.id(), List.of()))).toList();
+        var rows = tasks.list(query, RdTaskFilter.order(sort, filter.includeArchived()), offset, pageSize, businessDate);
+        var items = tasks.enrich(rows, access.scope(actor, RD_TASK, "predecessor"));
         return new PageResult<>(items, tasks.count(query), pageNum, pageSize);
+    }
+
+    @Transactional(readOnly = true)
+    public ActiveTaskSummary activeSummary(CurrentUser actor) {
+        return summaries.activeSummary(access.scope(actor, RD_PROJECT, "p"),
+                access.scope(actor, RD_TASK, "t"), clock.businessDate());
+    }
+
+    @Transactional(readOnly = true)
+    public UnpackagedTaskSummary unpackagedSummary(CurrentUser actor, long projectId) {
+        access.requireReadable(actor, new ObjectKey(RD_PROJECT, projectId));
+        return summaries.unpackagedSummary(projectId, access.scope(actor, RD_TASK, "t"));
     }
 
     @Transactional(readOnly = true)
     public TaskDetail detail(CurrentUser actor, long id) {
         readable(actor, id);
-        return row(id);
+        return row(actor, id);
     }
 
     public TaskDetail create(CurrentUser actor, long projectId, TaskWrite input) {
@@ -96,15 +121,17 @@ class RdTaskService {
     }
 
     private TaskDetail insert(CurrentUser actor, long projectId, TaskWrite input, TaskLinks links, String number) {
-        locks.project(projectId).requireUsable();
+        locks.projectExclusive(projectId).requireUsable();
         var dueDate = locks.packages(projectId, null, links.packageId());
         locks.sources(projectId, null, links.sourceId());
         deadline(number, NOT_STARTED, dueDate, input.plannedEndDate());
         priority(links.priorityId(), null);
-        long id = tasks.insert(projectId, number, input, links, clock.utcDateTime());
+        int order = input.sortOrder() == null ? tasks.nextSortOrder(projectId) : input.sortOrder();
+        var schedule = new TaskSchedule(order, predecessors.validate(projectId, null, input.predecessorTaskIds()));
+        long id = tasks.insert(projectId, number, input, links, schedule, clock.utcDateTime());
         replaceRelations(actor, projectId, id, input);
         audit.record(actor.id(), RD_TASK.name(), id, "CREATE");
-        return row(id);
+        return row(actor, id);
     }
 
     public TaskDetail update(CurrentUser actor, long id, TaskWrite input) {
@@ -116,17 +143,61 @@ class RdTaskService {
 
     private TaskDetail edit(CurrentUser actor, LockedTask prior, TaskWrite input, TaskLinks links) {
         long projectId = prior.projectId();
-        locks.project(projectId).requireUsable();
+        locks.projectExclusive(projectId).requireUsable();
         var dueDate = locks.packages(projectId, prior.packageId(), links.packageId());
         locks.sources(projectId, prior.sourceIssueId(), links.sourceId());
         LockedTask task = locks.current(prior);
         RdChecks.version(input.version(), task.version());
         deadline(task.taskNo(), task.status(), dueDate, input.plannedEndDate());
         priority(links.priorityId(), task.priorityItemId());
-        tasks.update(task.id(), input, links, clock.utcDateTime());
+        tasks.update(task.id(), input, links, schedule(input, task), clock.utcDateTime());
         replaceRelations(actor, projectId, task.id(), input);
         audit.record(actor.id(), RD_TASK.name(), task.id(), "UPDATE");
-        return row(task.id());
+        return row(actor, task.id());
+    }
+
+    private TaskSchedule schedule(TaskWrite input, LockedTask task) {
+        int order = input.sortOrder() == null ? task.sortOrder() : input.sortOrder();
+        String prior = task.predecessorTaskIds();
+        String requested = input.predecessorTaskIds();
+        String references = requested == null || requested.equals(prior)
+                ? prior : predecessors.validate(task.projectId(), task.id(), requested);
+        return new TaskSchedule(order, references);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Task updateSortOrder(CurrentUser actor, long id, SortOrderWrite input) {
+        LockedTask prior = beforeWrite(actor, id, input.version());
+        locks.projectExclusive(prior.projectId()).requireUsable();
+        readable(actor, id);
+        LockedTask task = locks.current(prior);
+        RdChecks.version(input.version(), task.version());
+        if (input.sortOrder() != task.sortOrder()) {
+            tasks.updateSortOrder(id, task.version(), input.sortOrder(), clock.utcDateTime());
+            audit.record(actor.id(), RD_TASK.name(), id, "UPDATE_SORT_ORDER");
+        }
+        return loadTask(actor, id);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public int delete(CurrentUser actor, List<TaskDeleteItem> items) {
+        var planned = new TreeMap<Long, LockedTask>();
+        for (var item : items) {
+            if (planned.containsKey(item.id())) {
+                throw RdChecks.field("items", "同一任务不能重复选择");
+            }
+            planned.put(item.id(), beforeWrite(actor, item.id(), item.version()));
+        }
+        var projectIds = planned.values().stream().map(LockedTask::projectId).collect(Collectors.toSet());
+        var projects = locks.projectsExclusive(projectIds);
+        planned.forEach((id, prior) -> {
+            projects.get(prior.projectId()).requireUnarchived();
+            readable(actor, id);
+            RdChecks.version(prior.version(), locks.current(prior).version());
+        });
+        cascade.deleteTaskRecords(planned.keySet(), projectIds);
+        planned.keySet().forEach(id -> audit.record(actor.id(), RD_TASK.name(), id, "DELETE"));
+        return planned.size();
     }
 
     public TaskDetail transition(CurrentUser actor, long id, TaskTransition input) {
@@ -147,20 +218,27 @@ class RdTaskService {
         LocalDate end = input.action() == RdTypes.TaskAction.COMPLETE ? businessDate : task.actualEndDate();
         tasks.transition(task, status, start, end, input.deliverable(), clock.utcDateTime());
         audit.record(actor.id(), RD_TASK.name(), task.id(), input.action().name());
-        return row(task.id());
+        return row(actor, task.id());
     }
 
     private TaskStatus nextStatus(ProjectState project, LockedTask task, TaskTransition input) {
         return switch (input.action()) {
             case START -> start(project, task);
+            case HOLD -> changeProgress(task, IN_PROGRESS, ON_HOLD);
+            case RESUME -> changeProgress(task, ON_HOLD, IN_PROGRESS);
             case COMPLETE -> complete(project, task, input.deliverable());
             case CANCEL -> {
-                if (task.status() != NOT_STARTED && task.status() != IN_PROGRESS) {
+                if (task.status() != NOT_STARTED && task.status() != IN_PROGRESS && task.status() != ON_HOLD) {
                     throw RdChecks.conflict("当前任务状态不允许取消");
                 }
                 yield CANCELLED;
             }
         };
+    }
+
+    private static TaskStatus changeProgress(LockedTask task, TaskStatus current, TaskStatus next) {
+        if (task.status() != current) throw RdChecks.conflict("当前任务状态不允许该操作");
+        return next;
     }
 
     private TaskStatus start(ProjectState project, LockedTask task) {
@@ -199,12 +277,16 @@ class RdTaskService {
         access.requireReadable(actor, new ObjectKey(RD_TASK, id));
     }
 
-    private TaskDetail row(long id) {
-        var task = tasks.find(id, clock.businessDate()).orElseThrow(RdChecks::notFound);
-        var participants = relations.participants(id);
-        var owners = participants.stream().filter(person -> person.role() == Role.OWNER)
-                .map(person -> new OwnerRef(person.userId(), person.displayName())).toList();
-        return new TaskDetail(task.withOwners(owners), participants, relations.attachments(id));
+    private TaskDetail row(CurrentUser actor, long id) {
+        return new TaskDetail(loadTask(actor, id), relations.participants(id), relations.attachments(id));
+    }
+
+    private Task loadTask(CurrentUser actor, long id) {
+        var query = new RdQueries();
+        query.projectVisible(access.scope(actor, RD_PROJECT, "p"));
+        query.sourceVisible(access.scope(actor, ISSUE, "issue"));
+        var task = tasks.find(id, clock.businessDate(), query).orElseThrow(RdChecks::notFound);
+        return tasks.enrich(List.of(task), access.scope(actor, RD_TASK, "predecessor")).getFirst();
     }
 
     private void priority(Long desired, Long current) {

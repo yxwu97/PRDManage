@@ -1,5 +1,6 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.access.ObjectScopePolicy.SqlScope;
 import com.prdmanage.module.rd.RdTypes.PackageWrite;
 import com.prdmanage.module.rd.RdTypes.TaskPackage;
 import java.time.LocalDate;
@@ -13,34 +14,57 @@ import org.springframework.stereotype.Repository;
 @Repository
 class RdTaskPackageMapper {
     private static final String PROJECTION = """
-            SELECT p.*,u.display_name AS issued_by_name,
-                (SELECT COUNT(*) FROM t_rd_task t WHERE t.project_id=p.project_id AND t.package_id=p.id) AS task_count,
-                (SELECT COUNT(*) FROM t_rd_task t WHERE t.project_id=p.project_id AND t.package_id=p.id AND t.status='NOT_STARTED') AS not_started_count,
-                (SELECT COUNT(*) FROM t_rd_task t WHERE t.project_id=p.project_id AND t.package_id=p.id AND t.status='IN_PROGRESS') AS in_progress_count,
-                (SELECT COUNT(*) FROM t_rd_task t WHERE t.project_id=p.project_id AND t.package_id=p.id AND t.status='COMPLETED') AS completed_count,
-                (SELECT COUNT(*) FROM t_rd_task t WHERE t.project_id=p.project_id AND t.package_id=p.id AND t.status='CANCELLED') AS cancelled_count
-            FROM t_rd_task_package p JOIN t_user u ON u.id=p.issued_by WHERE p.project_id=:project
+            SELECT pack.*, u.display_name AS issued_by_name, proj.name AS project_name, proj.project_no, tree.archived,
+                   counts.*
             """;
+    private static final String FROM = """
+            FROM t_rd_task_package pack JOIN t_rd_project proj ON proj.id=pack.project_id
+            JOIN project_tree tree ON tree.id=proj.id
+            """;
+    private static final String COUNTS = """
+            JOIN t_user u ON u.id=pack.issued_by
+            JOIN LATERAL (
+                SELECT %s
+                FROM t_rd_task t WHERE t.project_id=pack.project_id AND t.package_id=pack.id AND (%s)
+            ) counts ON TRUE
+            """;
+    private static final String SELECT = RdQueries.PROJECT_TREE + PROJECTION + FROM;
+    private static final String ORDER = " ORDER BY pack.update_time DESC,pack.id DESC";
     private final JdbcClient jdbc;
 
     RdTaskPackageMapper(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
-    List<TaskPackage> list(long projectId, long offset, int limit) {
-        return jdbc.sql(PROJECTION + " ORDER BY p.update_time DESC,p.id DESC LIMIT :limit OFFSET :offset")
-                .param("project", projectId).param("offset", offset).param("limit", limit)
+    List<TaskPackage> list(RdQueries filters, long offset, int limit, SqlScope taskScope) {
+        SqlScope scope = RdQueries.prefixedScope(taskScope, "packageTask_");
+        return filters.bind(jdbc, scopedSelect(scope) + filters.whereSql() + ORDER + " LIMIT :limit OFFSET :offset")
+                .param("offset", offset).param("limit", limit).params(scope.parameters())
                 .query(TaskPackage.class).list();
     }
 
-    int count(long projectId) {
-        return jdbc.sql("SELECT COUNT(*) FROM t_rd_task_package WHERE project_id=:project")
-                .param("project", projectId).query(Integer.class).single();
+    int count(RdQueries filters) {
+        return filters.bind(jdbc, RdQueries.PROJECT_TREE + "SELECT COUNT(*) " + FROM + filters.whereSql())
+                .query(Integer.class).single();
     }
 
-    Optional<TaskPackage> find(long projectId, long id) {
-        return jdbc.sql(PROJECTION + " AND p.id=:id").param("project", projectId).param("id", id)
+    Optional<TaskPackage> find(long projectId, long id, SqlScope taskScope) {
+        return jdbc.sql(scopedSelect(taskScope) + " WHERE pack.project_id=:project AND pack.id=:id")
+                .param("project", projectId).param("id", id).params(taskScope.parameters())
                 .query(TaskPackage.class).optional();
+    }
+
+    List<TaskPackage> gantt(long projectId, Long packageId, SqlScope taskScope) {
+        var sql = scopedSelect(taskScope) + " WHERE pack.project_id=:project AND (counts.task_count>0 OR NOT EXISTS ("
+                + "SELECT 1 FROM t_rd_task other WHERE other.project_id=pack.project_id AND other.package_id=pack.id))";
+        var query = jdbc.sql(sql + (packageId == null ? "" : " AND pack.id=:id") + " ORDER BY pack.id")
+                .param("project", projectId).params(taskScope.parameters());
+        if (packageId != null) query.param("id", packageId);
+        return query.query(TaskPackage.class).list();
+    }
+
+    private static String scopedSelect(SqlScope scope) {
+        return SELECT + COUNTS.formatted(RdTaskSql.COUNTS, scope.predicate());
     }
 
     Optional<LockedPackage> lock(long projectId, long id, boolean update) {
@@ -76,6 +100,12 @@ class RdTaskPackageMapper {
                   description=:description,version=version+1,update_time=:now
                 WHERE project_id=:project AND id=:id AND version=:version
                 """, projectId, input, now).param("id", id).param("version", input.version()).update());
+    }
+
+    void delete(long projectId, long id, long version) {
+        RdChecks.updated(jdbc.sql("""
+                DELETE FROM t_rd_task_package WHERE project_id=:project AND id=:id AND version=:version
+                """).param("project", projectId).param("id", id).param("version", version).update());
     }
 
     private JdbcClient.StatementSpec fields(String sql, long projectId, PackageWrite input, LocalDateTime now) {

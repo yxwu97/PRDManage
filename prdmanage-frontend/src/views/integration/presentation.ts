@@ -1,8 +1,12 @@
 import type { DeviceStatus, ProjectStatus, ProjectType, WarrantyUnit } from '../../api/integration'
+import type { DeliveryTaskStatus } from '../../api/delivery'
 
 export const projectStatuses: Record<ProjectStatus, string> = {
   NOT_STARTED: '未开始', IN_PROGRESS: '实施中', ACCEPTED: '已验收', TERMINATED: '已终止',
 }
+export const deliveryTaskStatuses = {
+  NOT_STARTED: '未开始', IN_PROGRESS: '执行中', COMPLETED: '已完成', CANCELLED: '已取消',
+} satisfies Record<DeliveryTaskStatus, string>
 export const projectTypes: Record<ProjectType, string> = {
   LIBRARY: '图书馆', ARCHIVE: '档案馆', FIXED_ASSET: '固定资产', OTHER: '其他',
 }

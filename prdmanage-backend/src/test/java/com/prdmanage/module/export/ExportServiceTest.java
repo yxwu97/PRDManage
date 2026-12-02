@@ -12,7 +12,7 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 class ExportServiceTest {
 
-    private static final CurrentUser ACTOR = new CurrentUser(42, "USER42", "验收用户", false);
+    private static final CurrentUser ACTOR = new CurrentUser(42, "USER42", "验收管理员", true);
 
     @Test
     void passesTheAuthorizedRequestFiltersAndCurrentPageWindow() {
@@ -45,7 +45,7 @@ class ExportServiceTest {
     private static ExportService service(ExportAdapter adapter, int maxRows) {
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("adapter", adapter);
-        return new ExportService(beans.getBeanProvider(ExportAdapter.class), maxRows);
+        return new ExportService(beans.getBeanProvider(ExportAdapter.class), null, maxRows);
     }
 
     private static ExportAdapter adapter(Fetch fetch) {

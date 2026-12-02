@@ -11,6 +11,9 @@ import ListFilters from '../../components/common/ListFilters.vue'
 import { useBusinessList } from '../../composables/useBusinessList'
 import { useListState } from '../../composables/useListState'
 import { productSorts, productStatuses, productTypes, softwareTypes } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const { state, query, reset, changeSize, changeSort } = useListState('catalog-products', { q: '', productType: '', status: '' })
@@ -33,7 +36,7 @@ function link(item: Product, edit = false) {
 </script>
 <template>
   <div class="actions page-actions">
-    <RouterLink class="button primary" to="/products/new">新建产品</RouterLink>
+    <RouterLink v-if="session.can('PRODUCT', 'CREATE')" class="button primary" to="/products/new">新建产品</RouterLink>
   </div>
   <ListFilters @query="query" @reset="reset">
     <label class="filter-field">产品名称或编号<input v-model="state.draft.q" placeholder="输入名称或编号" /></label>
@@ -44,7 +47,7 @@ function link(item: Product, edit = false) {
     :loading="loading" :failure="failure" @retry="load" @page="state.pageNum = $event" @size="changeSize">
     <template #actions>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="productSorts" @update:model-value="changeSort" /></label>
-      <button class="button" type="button" @click="exportOpen = true">导出</button>
+      <button v-if="session.can('PRODUCT', 'EXPORT')" class="button" type="button" @click="exportOpen = true">导出</button>
     </template>
     <table>
       <thead><tr><th>产品编号</th><th class="table-name">产品名称</th><th>产品类型</th><th>状态</th><th>维护者</th><th>当前版本</th><th>操作</th></tr></thead>
@@ -54,7 +57,7 @@ function link(item: Product, edit = false) {
         <td><BusinessStatus :status="item.status" :labels="productStatuses" /></td><td class="table-summary">{{ item.maintainerName ?? '—' }}</td>
         <td class="table-summary">{{ item.currentVersionNo ?? '—' }}</td><td><div class="actions">
           <RouterLink class="text-button" :to="link(item)">详情</RouterLink>
-          <RouterLink class="text-button" :to="link(item, true)">编辑</RouterLink>
+          <RouterLink v-if="session.can('PRODUCT', 'EDIT')" class="text-button" :to="link(item, true)">编辑</RouterLink>
         </div></td>
       </tr></tbody>
     </table>

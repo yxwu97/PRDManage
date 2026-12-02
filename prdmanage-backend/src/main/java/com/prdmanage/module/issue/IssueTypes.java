@@ -68,7 +68,7 @@ final class IssueTypes {
             List<@NotNull @Positive Long> problemImageFileIds, JsonNode customIntegrationType, JsonNode oaTaskType,
             JsonNode codeOrStructureChange, JsonNode operationsSelfHandling, JsonNode requiredCompletionDate,
             JsonNode expectedCompletionDate, JsonNode solutionHtml, List<@NotNull @Positive Long> solutionImageFileIds,
-            JsonNode status, JsonNode actualCompletionDate) {
+            JsonNode status, JsonNode actualCompletionDate, JsonNode closedOn) {
     }
 
     record WorkOrderFields(String customIntegrationType, String oaTaskType, String codeOrStructureChange,
@@ -138,13 +138,15 @@ final class IssueTypes {
             Long deviceModelId, String deviceModelName, Long softwareProductId, String softwareProductName,
             long proposedBy, String proposerName,
             LocalDate proposedOn, LocalDate requiredCompletionDate, LocalDate expectedCompletionDate,
+            LocalDate actualCompletionDate, LocalDate closedOn,
             String ownerNames, LocalDateTime updateTime, long version, List<OwnerRef> owners) {
         Summary withOwners(List<OwnerRef> references) {
             return new Summary(id, issueNo, title, type, status, priorityItemId, priorityLabel, importanceItemId,
                     importanceLabel, urgencyItemId, urgencyLabel, moduleItemId, moduleLabel, moduleItemCode, rdProjectId,
                     rdProjectNo, rdProjectName, integrationProjectId, integrationProjectName, productId, productName,
                     deviceModelId, deviceModelName, softwareProductId, softwareProductName, proposedBy, proposerName,
-                    proposedOn, requiredCompletionDate, expectedCompletionDate, ownerNames, updateTime, version, references);
+                    proposedOn, requiredCompletionDate, expectedCompletionDate, actualCompletionDate, closedOn,
+                    ownerNames, updateTime, version, references);
         }
     }
 
@@ -155,9 +157,16 @@ final class IssueTypes {
             @JsonUnwrapped Summary summary, String problemHtml, String solutionHtml, String reproductionSteps,
             String description, Long assignedBy, String assignerName, LocalDateTime assignedAt,
             Long resolvedBy, String resolverName, LocalDate resolvedOn, LocalDateTime resolvedAt,
-            Long closedBy, String closerName, LocalDate closedOn, LocalDate actualCompletionDate, List<Participant> participants,
+            Long closedBy, String closerName, List<Participant> participants,
             List<Attachment> attachments, List<Transition> transitions, boolean hasOaSource,
             String customIntegrationType, String oaTaskType, String codeOrStructureChange, String operationsSelfHandling) {
+        LocalDate actualCompletionDate() {
+            return summary.actualCompletionDate();
+        }
+
+        LocalDate closedOn() {
+            return summary.closedOn();
+        }
     }
 
     record Participant(Role role, long userId, String displayName, String userNo, String departmentName, String status) {

@@ -47,14 +47,14 @@ class IntegrationTaskService {
             access.requireReadable(actor, new ObjectKey(TargetType.INTEGRATION_PROJECT, filter.projectId()));
         }
         var query = tasks.selection(actor, access, filter, activeOnly);
-        var rows = tasks.list(query, sort, IntegrationChecks.offset(page, size), size, clock.businessDate());
+        var rows = tasks.list(query, access, actor, sort, IntegrationChecks.offset(page, size), size, clock.businessDate());
         return new PageResult<>(rows, tasks.count(query), page, size);
     }
 
     @Transactional(readOnly = true)
     public TaskDetail detail(CurrentUser actor, long id) {
         access.requireReadable(actor, key(id));
-        return find(id);
+        return find(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -64,7 +64,7 @@ class IntegrationTaskService {
         long id = tasks.create(project, number(data), data, clock.utcDateTime());
         files(actor, id, data.attachmentFileIds());
         audit(actor, id, "CREATE");
-        return find(id);
+        return find(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -79,7 +79,7 @@ class IntegrationTaskService {
         tasks.update(current, data, clock.utcDateTime());
         files(actor, task, data.attachmentFileIds());
         audit(actor, task, "UPDATE");
-        return find(task);
+        return find(actor, task);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -97,7 +97,7 @@ class IntegrationTaskService {
         var end = status == TaskStatus.COMPLETED ? today : task.actualEndDate();
         tasks.transition(task, status, start, end, IntegrationChecks.optional(data.deliverable()), clock.utcDateTime());
         audit(actor, id, data.action().name());
-        return find(id);
+        return find(actor, id);
     }
 
     private TaskStatus next(ProjectStatus project, TaskState task, TaskAction action) {
@@ -139,8 +139,8 @@ class IntegrationTaskService {
         return task;
     }
 
-    private TaskDetail find(long id) {
-        var row = tasks.find(id, clock.businessDate()).orElseThrow(IntegrationChecks::missing);
+    private TaskDetail find(CurrentUser actor, long id) {
+        var row = tasks.find(id, clock.businessDate(), access, actor).orElseThrow(IntegrationChecks::missing);
         return new TaskDetail(row, tasks.attachments(id));
     }
 

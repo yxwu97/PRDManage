@@ -1,0 +1,11 @@
+{
+  "dispatcher": "/root",
+  "agent": "/root/plan_review",
+  "tool": "collaboration.followup_task",
+  "role": "ewan-plan-reviewer",
+  "run_id": "prdmanage-20261201-opt11-import-v110",
+  "plan": "plan/plan-20261201-研发项目优化11.md",
+  "sha256": "9530334ea2dd575e15279813a9824884b8eae0e7d0b99ab441f42e5369ba7ea8",
+  "scope": "与三项确认有关的 R1、R2、R3 及附件验收；其余功能未在本次复审范围内",
+  "reviewer_result_received": true
+}

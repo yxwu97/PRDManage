@@ -13,12 +13,17 @@ import { describeError, useFormFeedback } from '../../composables/useFormFeedbac
 import { useNotice } from '../../composables/useNotice'
 import { idFrom, objectBackLabel, returnPath, taskActions } from '../rd/presentation'
 import DeliveryTaskInfo from './DeliveryTaskInfo.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const id = route.params.id as string
 const from = returnPath(route.query.from, '/integration-tasks')
-const showComments = route.query.tab === 'comments'
-const showDocuments = route.query.tab === 'documents'
+const canComment = computed(() => session.can('COMMENT', 'VIEW'))
+const canReadDocuments = computed(() => session.can('DOCUMENT', 'VIEW'))
+const showComments = computed(() => canComment.value && route.query.tab === 'comments')
+const showDocuments = computed(() => canReadDocuments.value && route.query.tab === 'documents')
 const anchor = idFrom(route.query.commentId)
 const task = ref<DeliveryDetail>()
 const project = ref<Awaited<ReturnType<typeof deliveryApi.project>>>()
@@ -29,14 +34,16 @@ const actionOpen = ref(false)
 const deliverable = ref('')
 const { pending, failure, fields, submit } = useFormFeedback()
 const { notify } = useNotice()
-const writable = computed(() => task.value && !task.value.archived)
+const writable = computed(() => project.value && task.value && !task.value.archived)
 
 async function load() {
   loading.value = true
   loadError.value = ''
   try {
     task.value = await deliveryApi.detail(id)
-    project.value = await deliveryApi.project(task.value.projectId)
+    project.value = task.value.projectName && session.can('INTEGRATION_PROJECT', 'VIEW')
+      ? await deliveryApi.project(task.value.projectId).catch(() => undefined)
+      : undefined
   } catch (error) {
     loadError.value = describeError(error)
   } finally {
@@ -70,7 +77,7 @@ onMounted(load)
   <LoadFeedback :loading="loading" :failure="loadError" @retry="load">
     <template v-if="task">
       <RecordHeading :title="task.name" :number="task.taskNo">
-        <template v-if="writable" #actions>
+        <template v-if="writable && session.can('INTEGRATION_TASK', 'EDIT')" #actions>
           <button v-if="task.status === 'NOT_STARTED' && project?.status === 'IN_PROGRESS'" type="button"
             class="button" @click="prepare('START')">开始任务</button>
           <button v-if="task.status === 'IN_PROGRESS' && project?.status === 'IN_PROGRESS'" type="button"
@@ -82,9 +89,9 @@ onMounted(load)
       </RecordHeading>
       <nav class="actions delivery-tabs" aria-label="交付任务详情页签">
         <RouterLink class="button" :class="{ active: !showComments && !showDocuments }" :to="{ path: route.path, query: { from } }">任务信息</RouterLink>
-        <RouterLink class="button" :class="{ active: showDocuments }"
+        <RouterLink v-if="canReadDocuments" class="button" :class="{ active: showDocuments }"
           :to="{ path: route.path, query: { from, tab: 'documents' } }">文档</RouterLink>
-        <RouterLink class="button" :class="{ active: showComments }"
+        <RouterLink v-if="canComment" class="button" :class="{ active: showComments }"
           :to="{ path: route.path, query: { from, tab: 'comments' } }">评论</RouterLink>
       </nav>
       <CommentPanel v-if="showComments" target="INTEGRATION_TASK" :target-id="id"

@@ -1,0 +1,14 @@
+{
+  "plan": "/Users/software/PRDManage/plan/plan-20261201-研发项目优化12.md",
+  "shape": "document",
+  "repo": "/Users/software/PRDManage",
+  "stats": {
+    "lines": 200,
+    "headings": 18,
+    "stages": 0,
+    "tasks": 9,
+    "acceptance_items": 8
+  },
+  "errors": [],
+  "warnings": []
+}

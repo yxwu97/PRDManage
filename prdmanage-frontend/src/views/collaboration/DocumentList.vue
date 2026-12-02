@@ -14,6 +14,9 @@ import DocumentFileActions from './DocumentFileActions.vue'
 import DocumentVersions from './DocumentVersions.vue'
 import TargetPicker from './TargetPicker.vue'
 import { groupLabels, objectPath, targetFrom, typeLabels } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ target?: CommentTarget; targetId?: string; readOnly?: boolean }>()
 const route = useRoute()
@@ -90,7 +93,7 @@ function updated(saved: DocumentWriteResult) {
 }
 </script>
 <template>
-  <div v-if="!embedded" class="actions page-actions">
+  <div v-if="!embedded && session.can('DOCUMENT', 'CREATE')" class="actions page-actions">
     <RouterLink class="button" :to="link('/documents/batch')">批量导入</RouterLink>
     <RouterLink class="button primary" :to="link('/documents/new')">新建文档</RouterLink>
   </div>
@@ -119,7 +122,7 @@ function updated(saved: DocumentWriteResult) {
   </ListFilters>
   <BusinessResults title="文档清单" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
     :loading="loading" :failure="failure" @page="state.pageNum = $event" @size="changeSize" @retry="load">
-    <template v-if="embedded && !readOnly" #actions>
+    <template v-if="embedded && !readOnly && session.can('DOCUMENT', 'CREATE')" #actions>
       <RouterLink class="button" :to="link('/documents/batch')">批量导入</RouterLink>
       <RouterLink class="button primary" :to="link('/documents/new')">新建文档</RouterLink>
     </template>

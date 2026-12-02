@@ -54,17 +54,17 @@ class PersonProfileMapper {
         return bind(sql, id, dates).params(scope.parameters()).query(WorkStats.class).single();
     }
 
-    WorkStats rdTasks(long id, Dates dates, SqlScope taskScope, SqlScope projectScope) {
+    WorkStats rdTasks(long id, Dates dates, SqlScope taskScope) {
         String sql = RdQueries.PROJECT_TREE + COUNTS + """
                 SELECT t.status,t.planned_end_date AS due_date,
-                       (t.status IN ('NOT_STARTED','IN_PROGRESS') AND t.planned_end_date<:businessDate) AS overdue,
+                       (t.status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD') AND t.planned_end_date<:businessDate) AS overdue,
                        CASE WHEN t.status='COMPLETED' THEN t.actual_end_date END AS completed_on
                 FROM t_rd_task t JOIN t_rd_project p ON p.id=t.project_id JOIN project_tree tree ON tree.id=p.id
                 JOIN t_rd_task_participant owner ON owner.task_id=t.id AND owner.role='OWNER' AND owner.user_id=:personId
-                WHERE tree.archived=0 AND (%s) AND (%s)
+                WHERE tree.archived=0 AND (%s)
                 ) person_work
-                """.formatted(taskScope.predicate(), projectScope.predicate());
-        return bind(sql, id, dates).params(taskScope.parameters()).params(projectScope.parameters())
+                """.formatted(taskScope.predicate());
+        return bind(sql, id, dates).params(taskScope.parameters())
                 .query(WorkStats.class).single();
     }
 

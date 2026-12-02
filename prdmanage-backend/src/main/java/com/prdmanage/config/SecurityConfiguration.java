@@ -50,12 +50,15 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/users/options", "/api/users/*/profile",
                                 "/api/dictionaries/options")
                                 .authenticated()
+                        .requestMatchers("/api/rd-projects/imports", "/api/rd-projects/imports/**")
+                                .hasRole("SYSTEM_ADMIN")
                         .requestMatchers("/api/issues/historical-status", "/api/issues/historical-status/**",
                                 "/api/presales-supports/historical-status",
                                 "/api/presales-supports/historical-status/**").hasRole("SYSTEM_ADMIN")
                         .requestMatchers("/api/departments", "/api/departments/**", "/api/users", "/api/users/**",
                                 "/api/dictionaries", "/api/dictionaries/**", "/api/oa-sync/**",
-                                "/api/system/database", "/api/system/database/**").hasRole("SYSTEM_ADMIN")
+                                "/api/system/database", "/api/system/database/**",
+                                "/api/roles", "/api/roles/**", "/api/permissions", "/api/permissions/**").hasRole("SYSTEM_ADMIN")
                         .anyRequest().authenticated())
                 .build();
     }

@@ -17,10 +17,12 @@ import org.springframework.stereotype.Repository;
 class DeviceMapper {
 
     private static final String SELECT = """
-            SELECT d.id,d.product_id,p.product_no,p.name product_name,d.name,d.model_no,d.internal_model_no,
+            SELECT d.id,d.product_id,COALESCE(p.product_no,'') product_no,
+              COALESCE(p.name,'') product_name,d.name,d.model_no,d.internal_model_no,
               d.status,d.released_on,d.discontinued_on,d.thumbnail_image_id,thumbnail.file_id thumbnail_file_id,
               d.maintainer_id,u.display_name maintainer_name,d.description,d.version,d.create_time,d.update_time
-            FROM t_device_model d JOIN t_product p ON p.id=d.product_id LEFT JOIN t_user u ON u.id=d.maintainer_id
+            FROM t_device_model d LEFT JOIN t_product p ON p.id=d.product_id AND %s
+            LEFT JOIN t_user u ON u.id=d.maintainer_id
             LEFT JOIN t_device_image thumbnail ON thumbnail.device_model_id=d.id AND thumbnail.id=d.thumbnail_image_id
             """;
     private static final String IMAGE = """
@@ -38,14 +40,13 @@ class DeviceMapper {
 
     Selection selection(CurrentUser actor, DeviceFilters filters) {
         var query = new CatalogQuery();
-        String sql = SELECT + " WHERE " + query.scope(access.scope(actor, TargetType.DEVICE_MODEL, "d"), "dev");
-        sql += " AND " + query.scope(access.scope(actor, TargetType.HARDWARE_PRODUCT, "p"), "hard");
+        String sql = projection(query, actor) + " WHERE " + query.scope(access.scope(actor, TargetType.DEVICE_MODEL, "d"), "dev");
         if (filters.q() != null && !filters.q().isBlank()) {
             sql += query.bind("(d.name LIKE :q ESCAPE '!' OR d.model_no LIKE :q ESCAPE '!' OR d.internal_model_no LIKE :q ESCAPE '!')",
                     "q", CatalogQuery.like(filters.q()));
         }
         if (filters.status() != null) sql += query.bind("d.status=:status", "status", filters.status().name());
-        if (filters.productId() != null) sql += query.bind("p.id=:productId", "productId", filters.productId());
+        if (filters.productId() != null) sql += query.bind("d.product_id=:productId", "productId", filters.productId());
         if (filters.softwareProductId() != null) {
             String softwareScope = query.scope(access.scope(actor, TargetType.SOFTWARE_PRODUCT, "s"), "soft");
             sql += query.bind("""
@@ -70,8 +71,14 @@ class DeviceMapper {
                 .query(Integer.class).single();
     }
 
-    Optional<Device> find(long id) {
-        return jdbc.sql(SELECT + " WHERE d.id=:id").param("id", id).query(Device.class).optional();
+    Optional<Device> find(CurrentUser actor, long id) {
+        var query = new CatalogQuery();
+        String sql = projection(query, actor) + " WHERE d.id=:id";
+        return query.statement(jdbc, sql).param("id", id).query(Device.class).optional();
+    }
+
+    private String projection(CatalogQuery query, CurrentUser actor) {
+        return SELECT.formatted(query.scope(access.scope(actor, TargetType.HARDWARE_PRODUCT, "p"), "hard"));
     }
 
     LockedDevice lock(long id) {

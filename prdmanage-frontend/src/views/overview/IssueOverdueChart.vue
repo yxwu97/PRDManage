@@ -3,12 +3,13 @@ import { computed } from 'vue'
 import type { IssueDailySeries } from '../../api/overview'
 import TrendLineChart from './TrendLineChart.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   dailySeries: IssueDailySeries[]
   ownerLabels: Map<string, string>
   missingEndDateCount: number
-}>()
-const caption = '近 30 天逾期工单'
+  caption?: string
+  missingEndDateDescription?: string
+}>(), { caption: '近 30 天逾期工单', missingEndDateDescription: '已关闭工单缺少结束日期' })
 const labels = computed(() => (props.dailySeries[0]?.points ?? []).map(point => ({
   label: point.date,
   axisLabel: point.date.slice(5),
@@ -25,7 +26,7 @@ const series = computed(() => props.dailySeries.map(line => ({
     <h3>{{ caption }}</h3>
     <p class="trend-note">当日仍逾期 · 单位为条</p>
     <p v-if="missingEndDateCount" class="trend-note">
-      另有 {{ missingEndDateCount }} 条已关闭工单缺少结束日期，未计入回算。
+      另有 {{ missingEndDateCount }} 条{{ missingEndDateDescription }}，未计入回算。
     </p>
     <TrendLineChart :caption="caption" :labels="labels" :series="series" unit="条" show-latest />
   </section>

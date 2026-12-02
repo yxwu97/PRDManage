@@ -1,0 +1,11 @@
+{
+  "run_id": "prdmanage-opt11-sample-rereview-20261201",
+  "dispatcher": "/root",
+  "agent": "/root/plan_review",
+  "tool": "collaboration.followup_task",
+  "role": "ewan-plan-reviewer",
+  "subject_plan": "plan/plan-20261201-研发项目优化11.md",
+  "sha256": "fb14cbcc3c42749d8484eaf5ea3e4b0dc085786c7dda29f6e951ee0b1f08ff11",
+  "reviewer_result_received": true,
+  "scope": "对指定工作簿和附件目录复审，逐项核对前次意见与新增证据"
+}

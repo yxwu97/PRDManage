@@ -79,6 +79,54 @@
         "used_at": "历史激活凭据使用时间（UTC）"
       }
     },
+    "t_role": {
+      "module": "组织与系统",
+      "description": "角色定义与启用状态",
+      "columns": {
+        "role_code": "角色唯一业务编码",
+        "name": "角色名称",
+        "role_source": "角色来源，区分系统预置与自定义",
+        "description": "角色职责说明",
+        "sort_order": "角色界面展示顺序",
+        "status": "角色启用状态"
+      }
+    },
+    "t_user_role": {
+      "module": "组织与系统",
+      "description": "个人直接角色分配",
+      "columns": {
+        "user_id": "直接获授角色的用户 ID",
+        "role_id": "直接分配的角色 ID"
+      }
+    },
+    "t_department_role": {
+      "module": "组织与系统",
+      "description": "部门及其直接成员继承的角色分配",
+      "columns": {
+        "department_id": "获授角色的部门 ID",
+        "role_id": "分配到部门的角色 ID"
+      }
+    },
+    "t_role_permission": {
+      "module": "组织与系统",
+      "description": "角色的业务模块菜单与操作授权",
+      "columns": {
+        "role_id": "获授权限的角色 ID",
+        "module_code": "业务模块编码",
+        "permission_kind": "权限类别，区分菜单与操作",
+        "permission_code": "菜单可见或操作授权编码"
+      }
+    },
+    "t_role_data_scope": {
+      "module": "组织与系统",
+      "description": "角色在业务模块内的数据访问范围",
+      "columns": {
+        "role_id": "数据范围所属角色的 ID",
+        "module_code": "数据范围适用的业务模块编码",
+        "scope_code": "角色在此模块的数据范围编码",
+        "scope_config": "预留的可选数据范围配置，当前以范围编码判定"
+      }
+    },
     "t_dictionary": {
       "module": "组织与系统",
       "description": "数据字典",
@@ -175,6 +223,8 @@
         "name": "研发任务名称",
         "status": "研发任务执行状态",
         "priority_item_id": "优先级字典项 ID",
+        "predecessor_task_ids": "同项目前置研发任务 ID 列表，多个以英文逗号分隔，0 表示无前置任务",
+        "sort_order": "研发任务展示与执行顺序号",
         "planned_start_date": "计划开始日期",
         "planned_end_date": "计划完成日期",
         "actual_start_date": "实际开始日期",
@@ -198,6 +248,47 @@
       "columns": {
         "task_id": "关联研发任务 ID",
         "file_id": "关联私有文件记录 ID"
+      }
+    },
+    "t_rd_project_import_run": {
+      "module": "研发项目与任务",
+      "description": "研发项目 Excel 导入批次",
+      "columns": {
+        "id": "研发项目导入批次 ID",
+        "started_by": "发起导入批次的管理员用户 ID",
+        "file_name": "导入工作簿文件名称",
+        "status": "导入批次执行状态",
+        "sheet_count": "工作簿工作表总数",
+        "processed_sheets": "已处理的工作表数量",
+        "current_sheet_name": "正在处理的工作表名称",
+        "total_rows": "纳入导入处理的记录总数",
+        "processed_rows": "已处理的工作簿记录数量",
+        "succeeded_count": "导入成功的记录数量",
+        "failed_count": "导入失败的工作表级和记录级明细数量",
+        "created_project_count": "本批次新建的研发项目数量",
+        "created_package_count": "本批次新建的研发任务包数量",
+        "created_task_count": "本批次新建的研发任务数量",
+        "updated_task_count": "本批次更新的研发任务数量",
+        "imported_document_count": "本批次新建或追加版本的文档数量",
+        "batch_error": "导入批次级异常原因",
+        "started_at": "导入批次启动时间（UTC）",
+        "finished_at": "导入批次结束时间（UTC）"
+      }
+    },
+    "t_rd_project_import_failure": {
+      "module": "研发项目与任务",
+      "description": "研发项目 Excel 导入失败记录",
+      "columns": {
+        "id": "研发项目导入失败记录 ID",
+        "run_id": "所属研发项目导入批次 ID",
+        "sheet_name": "失败记录所在的工作表名称",
+        "row_number": "工作簿原始行号，工作表级失败可为空",
+        "record_kind": "失败记录类型（工作表、任务包或任务）",
+        "work_content": "原记录工作内容",
+        "parent_name": "原记录父记录名称",
+        "error_code": "导入失败错误码",
+        "reason": "导入失败原因",
+        "raw_row": "工作簿原始行内容（JSON）"
       }
     },
     "t_issue": {

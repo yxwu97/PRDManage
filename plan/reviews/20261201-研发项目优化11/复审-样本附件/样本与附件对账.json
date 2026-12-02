@@ -1,0 +1,436 @@
+{
+  "workbook": "data/研发项目/研发项目.xlsx",
+  "workbook_sha256": "289906dee6ce1493f3f9b3f86002c0ba0350c0dce1eed6b26623aa9402ff2adb",
+  "attachment_directory": "data/研发项目/研发项目-FILE",
+  "sheet_count": 32,
+  "empty_sheet_count": 11,
+  "total_rows": 616,
+  "package_rows": 64,
+  "task_rows": 552,
+  "external_files": 13,
+  "external_bytes": 286881740,
+  "external_by_extension": {
+    ".png": 6,
+    ".mp4": 3,
+    ".bin": 1,
+    ".docx": 3
+  },
+  "attachment_rows": 9,
+  "multi_file_directory_links": 3,
+  "embedded_png_count": 6,
+  "sheets": [
+    {
+      "sheet": "AI数字人-许叙斌",
+      "rows": 16,
+      "package_rows": 2
+    },
+    {
+      "sheet": "猎户盘点机器人-陈毅业-270331",
+      "rows": 30,
+      "package_rows": 1
+    },
+    {
+      "sheet": "视觉盘点车-方华真",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "思岚盘点机器人-方华真-261223",
+      "rows": 39,
+      "package_rows": 0
+    },
+    {
+      "sheet": "RFID借还书机器人-蔡从稳",
+      "rows": 23,
+      "package_rows": 4
+    },
+    {
+      "sheet": "图像检测拼接-向彦霖-261223",
+      "rows": 23,
+      "package_rows": 0
+    },
+    {
+      "sheet": "NFC技术应用-许叙斌",
+      "rows": 58,
+      "package_rows": 5
+    },
+    {
+      "sheet": "火箭军项目交付-向明",
+      "rows": 7,
+      "package_rows": 0
+    },
+    {
+      "sheet": "AI数字员工-向彦霖",
+      "rows": 1,
+      "package_rows": 0
+    },
+    {
+      "sheet": "FE融合软件-张吉波",
+      "rows": 19,
+      "package_rows": 0
+    },
+    {
+      "sheet": "匹配算法优化-李少伟-261223",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "机器人地图管理-欧阳美文-261223",
+      "rows": 6,
+      "package_rows": 0
+    },
+    {
+      "sheet": "分拣搬运系统-任永兵",
+      "rows": 260,
+      "package_rows": 43
+    },
+    {
+      "sheet": "Android智能书架-蔡从稳-270528",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "送书机器狗-陈毅业-270318",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "RFID算法模块-向明-261230",
+      "rows": 24,
+      "package_rows": 2
+    },
+    {
+      "sheet": "档案管理系统-欧阳美文-271224",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "Android面板机-向明",
+      "rows": 2,
+      "package_rows": 0
+    },
+    {
+      "sheet": "V5云平台-欧阳美文-270630",
+      "rows": 14,
+      "package_rows": 1
+    },
+    {
+      "sheet": "物联网平台-李少伟-270930",
+      "rows": 20,
+      "package_rows": 4
+    },
+    {
+      "sheet": "K12软件整合-张吉波",
+      "rows": 10,
+      "package_rows": 0
+    },
+    {
+      "sheet": "安的闸机门禁-蔡从稳",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "机器人主板整合-蔡从稳-261223",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "AI数字人优化-向彦霖",
+      "rows": 1,
+      "package_rows": 0
+    },
+    {
+      "sheet": "人脸识别系统-向明",
+      "rows": 11,
+      "package_rows": 0
+    },
+    {
+      "sheet": "信创刷卡柱-赵林林",
+      "rows": 12,
+      "package_rows": 0
+    },
+    {
+      "sheet": "西电大模型对接-李少伟",
+      "rows": 23,
+      "package_rows": 2
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "rows": 17,
+      "package_rows": 0
+    },
+    {
+      "sheet": "立体书库-向明-271130",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "上下架机器人-陈毅业-270331",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "Android预约书柜-蔡从稳-270528",
+      "rows": 0,
+      "package_rows": 0
+    },
+    {
+      "sheet": "Android微型图书馆-蔡从稳-270831",
+      "rows": 0,
+      "package_rows": 0
+    }
+  ],
+  "files": [
+    {
+      "path": "data/研发项目/研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/14-参考预约书柜的颜色标识规范，统一屏显端图书颜色标识逻辑。-8e2c0cb1085e0d5fb6d0ab12b7277c39.png",
+      "bytes": 96325,
+      "sha256": "5175df434c4b79767051d90018a55bf6df17bd66a181e42f6578977ed7ad10db"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/15-明天提供防冲突算法，并在技术会议上统一说明解决误读问题的方案。-c70bc9f2fbad9f9b82b977b1d16a1139.png",
+      "bytes": 59910,
+      "sha256": "1a0395495f483d147abcfc2f41031c9974cce3e2e52caf0ac464e92c36e38db1"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/17-与欧阳确认并核对第6条与第7条需求的具体实现细节-7976e35407a2c0498d46af08e98dad75.png",
+      "bytes": 31867,
+      "sha256": "6c42eaa47bd34d5fbed20069e4f78149c701233cac2b592542d9130ebf584417"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。/12-优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。-6c1b6024022a3c17035d1b81cd08e5ca.png",
+      "bytes": 94649,
+      "sha256": "303994effe30b337885f09a2b5e760499eb1222cc1477ba3390b78a5bb2ff685"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。/12-优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。-e741db3be23bba9336e094a8090d3fd6.png",
+      "bytes": 86146,
+      "sha256": "c41a20167c4c244e27e31232e392d00512163255539ccc2a2089da8293731750"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/信创刷卡柱-赵林林/附件/4-拉取人脸数据库卡住-b45f6225-6d96-4dd8-958e-73e05eb91863.png",
+      "bytes": 40000,
+      "sha256": "1e391acc3807c5710c361ad323e15496a2a3c428a0390779c1de10cd02493f44"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/信创刷卡柱-赵林林/附件/所有相关串口线序测试/2-所有相关串口线序测试-7479aa5c08dd95c75f5d1f369ebdda32.mp4",
+      "bytes": 2200162,
+      "sha256": "c5fbb3a5162cb3b17e240f1e04841cb47181fdeed35515db2c7b0ff91db88e45"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/信创刷卡柱-赵林林/附件/所有相关串口线序测试/2-所有相关串口线序测试-b29697910e048d3488dec8b1511ab54d.mp4",
+      "bytes": 1402533,
+      "sha256": "398661577774420fd5242d730bdbf67e7b23c86312db54551fe90272b27fe901"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/信创刷卡柱-赵林林/附件/所有相关串口线序测试/2-所有相关串口线序测试-bc9740d0ba3200f7c6a6f096eeda53f3.mp4",
+      "bytes": 3506480,
+      "sha256": "107c4d0503a46dc8974f6c7dde8d9dc423cd51f27b61e3f7bad847cf4b701db9"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/思岚盘点机器人-方华真-261223/附件/29-明天前往现场测试双主板新固件，测试完成后归档资料并更新任务状态-update-3588-generic.6.3.2-rk33xx-rc8-20261122.bin",
+      "bytes": 262739441,
+      "sha256": "4f5d378d2fcbcc85415e86d13ca8322ee31156c62ae1a0b54a7c67ae317d2857"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/火箭军项目交付-向明/附件/信创预约取书柜607Y产品资料整理与发布/5-信创预约取书柜607Y产品资料整理与发布-信创云成预约取书柜V4.4.1.10软件用户手册-20261123.docx",
+      "bytes": 4722585,
+      "sha256": "1beda510e1fe4dc9b2f1ee78ee8d454f105361a16f1ddc9e5beae829a9f34beb"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/火箭军项目交付-向明/附件/信创预约取书柜607Y产品资料整理与发布/5-信创预约取书柜607Y产品资料整理与发布-信创云成预约取书柜V4.4.1.10部署操作说明-20261119.docx",
+      "bytes": 11883291,
+      "sha256": "2c0d2d6d47c42e496af5dbef77518f67597060ec582b999eb7c6361244e8d670"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/猎户盘点机器人-陈毅业-270331/附件/30-3588主板功能验证+性能验证-3588主板测试.docx",
+      "bytes": 18351,
+      "sha256": "7d7595288cf5ba3dec525981d7543f7a4467b60646b02758110fe778f001ef72"
+    }
+  ],
+  "attachment_cells": [
+    {
+      "sheet": "猎户盘点机器人-陈毅业-270331",
+      "cell": "I31",
+      "target": "研发项目-FILE/猎户盘点机器人-陈毅业-270331/附件/30-3588主板功能验证+性能验证-3588主板测试.docx",
+      "target_kind": "file",
+      "matched": [
+        "猎户盘点机器人-陈毅业-270331/附件/30-3588主板功能验证+性能验证-3588主板测试.docx"
+      ]
+    },
+    {
+      "sheet": "思岚盘点机器人-方华真-261223",
+      "cell": "I30",
+      "target": "研发项目-FILE/思岚盘点机器人-方华真-261223/附件/29-明天前往现场测试双主板新固件，测试完成后归档资料并更新任务状态-update-3588-generic.6.3.2-rk33xx-rc8-20261122.bin",
+      "target_kind": "file",
+      "matched": [
+        "思岚盘点机器人-方华真-261223/附件/29-明天前往现场测试双主板新固件，测试完成后归档资料并更新任务状态-update-3588-generic.6.3.2-rk33xx-rc8-20261122.bin"
+      ]
+    },
+    {
+      "sheet": "火箭军项目交付-向明",
+      "cell": "I6",
+      "target": "研发项目-FILE/火箭军项目交付-向明/附件/信创预约取书柜607Y产品资料整理与发布/",
+      "target_kind": "directory",
+      "matched": [
+        "火箭军项目交付-向明/附件/信创预约取书柜607Y产品资料整理与发布/5-信创预约取书柜607Y产品资料整理与发布-信创云成预约取书柜V4.4.1.10部署操作说明-20261119.docx",
+        "火箭军项目交付-向明/附件/信创预约取书柜607Y产品资料整理与发布/5-信创预约取书柜607Y产品资料整理与发布-信创云成预约取书柜V4.4.1.10软件用户手册-20261123.docx"
+      ]
+    },
+    {
+      "sheet": "信创刷卡柱-赵林林",
+      "cell": "I3",
+      "target": "研发项目-FILE/信创刷卡柱-赵林林/附件/所有相关串口线序测试/",
+      "target_kind": "directory",
+      "matched": [
+        "信创刷卡柱-赵林林/附件/所有相关串口线序测试/2-所有相关串口线序测试-bc9740d0ba3200f7c6a6f096eeda53f3.mp4",
+        "信创刷卡柱-赵林林/附件/所有相关串口线序测试/2-所有相关串口线序测试-7479aa5c08dd95c75f5d1f369ebdda32.mp4",
+        "信创刷卡柱-赵林林/附件/所有相关串口线序测试/2-所有相关串口线序测试-b29697910e048d3488dec8b1511ab54d.mp4"
+      ]
+    },
+    {
+      "sheet": "信创刷卡柱-赵林林",
+      "cell": "I5",
+      "target": "研发项目-FILE/信创刷卡柱-赵林林/附件/4-拉取人脸数据库卡住-b45f6225-6d96-4dd8-958e-73e05eb91863.png",
+      "target_kind": "file",
+      "matched": [
+        "信创刷卡柱-赵林林/附件/4-拉取人脸数据库卡住-b45f6225-6d96-4dd8-958e-73e05eb91863.png"
+      ]
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "cell": "I13",
+      "target": "研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。/",
+      "target_kind": "directory",
+      "matched": [
+        "Android取阅书车-蔡从稳-261210/附件/优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。/12-优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。-e741db3be23bba9336e094a8090d3fd6.png",
+        "Android取阅书车-蔡从稳-261210/附件/优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。/12-优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。-6c1b6024022a3c17035d1b81cd08e5ca.png"
+      ]
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "cell": "I15",
+      "target": "研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/14-参考预约书柜的颜色标识规范，统一屏显端图书颜色标识逻辑。-8e2c0cb1085e0d5fb6d0ab12b7277c39.png",
+      "target_kind": "file",
+      "matched": [
+        "Android取阅书车-蔡从稳-261210/附件/14-参考预约书柜的颜色标识规范，统一屏显端图书颜色标识逻辑。-8e2c0cb1085e0d5fb6d0ab12b7277c39.png"
+      ]
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "cell": "I16",
+      "target": "研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/15-明天提供防冲突算法，并在技术会议上统一说明解决误读问题的方案。-c70bc9f2fbad9f9b82b977b1d16a1139.png",
+      "target_kind": "file",
+      "matched": [
+        "Android取阅书车-蔡从稳-261210/附件/15-明天提供防冲突算法，并在技术会议上统一说明解决误读问题的方案。-c70bc9f2fbad9f9b82b977b1d16a1139.png"
+      ]
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "cell": "I18",
+      "target": "研发项目-FILE/Android取阅书车-蔡从稳-261210/附件/17-与欧阳确认并核对第6条与第7条需求的具体实现细节-7976e35407a2c0498d46af08e98dad75.png",
+      "target_kind": "file",
+      "matched": [
+        "Android取阅书车-蔡从稳-261210/附件/17-与欧阳确认并核对第6条与第7条需求的具体实现细节-7976e35407a2c0498d46af08e98dad75.png"
+      ]
+    }
+  ],
+  "embedded_images": [
+    {
+      "sheet": "信创刷卡柱-赵林林",
+      "row": 5,
+      "column": 10,
+      "entry": "xl/media/image1.png",
+      "pixels": [
+        200,
+        224
+      ],
+      "matched_external": "信创刷卡柱-赵林林/附件/4-拉取人脸数据库卡住-b45f6225-6d96-4dd8-958e-73e05eb91863.png",
+      "external_pixels": [
+        567,
+        635
+      ],
+      "mean_abs_pixel_difference": 0.0279
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "row": 13,
+      "column": 10,
+      "entry": "xl/media/image2.png",
+      "pixels": [
+        375,
+        200
+      ],
+      "matched_external": "Android取阅书车-蔡从稳-261210/附件/优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。/12-优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。-e741db3be23bba9336e094a8090d3fd6.png",
+      "external_pixels": [
+        1731,
+        923
+      ],
+      "mean_abs_pixel_difference": 0.0422
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "row": 13,
+      "column": 10,
+      "entry": "xl/media/image3.png",
+      "pixels": [
+        354,
+        200
+      ],
+      "matched_external": "Android取阅书车-蔡从稳-261210/附件/优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。/12-优化虚拟书架展示形式，改为列表形式并支持上下滚动与最新图书置顶，避免使用弹窗。-6c1b6024022a3c17035d1b81cd08e5ca.png",
+      "external_pixels": [
+        1667,
+        943
+      ],
+      "mean_abs_pixel_difference": 0.0
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "row": 15,
+      "column": 10,
+      "entry": "xl/media/image4.png",
+      "pixels": [
+        373,
+        200
+      ],
+      "matched_external": "Android取阅书车-蔡从稳-261210/附件/14-参考预约书柜的颜色标识规范，统一屏显端图书颜色标识逻辑。-8e2c0cb1085e0d5fb6d0ab12b7277c39.png",
+      "external_pixels": [
+        1834,
+        984
+      ],
+      "mean_abs_pixel_difference": 0.0
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "row": 16,
+      "column": 10,
+      "entry": "xl/media/image5.png",
+      "pixels": [
+        476,
+        200
+      ],
+      "matched_external": "Android取阅书车-蔡从稳-261210/附件/15-明天提供防冲突算法，并在技术会议上统一说明解决误读问题的方案。-c70bc9f2fbad9f9b82b977b1d16a1139.png",
+      "external_pixels": [
+        1011,
+        425
+      ],
+      "mean_abs_pixel_difference": 0.0001
+    },
+    {
+      "sheet": "Android取阅书车-蔡从稳-261210",
+      "row": 18,
+      "column": 10,
+      "entry": "xl/media/image6.png",
+      "pixels": [
+        356,
+        200
+      ],
+      "matched_external": "Android取阅书车-蔡从稳-261210/附件/17-与欧阳确认并核对第6条与第7条需求的具体实现细节-7976e35407a2c0498d46af08e98dad75.png",
+      "external_pixels": [
+        716,
+        402
+      ],
+      "mean_abs_pixel_difference": 0.0891
+    }
+  ],
+  "comparison_method": "以工作表、行和列锚点定位嵌图。将同一行外置 PNG 以 Lanczos 缩放至嵌图尺寸，记录 RGB 每通道绝对差的均值（0–255），仅用于核实本样本的预览与原图对应关系。"
+}

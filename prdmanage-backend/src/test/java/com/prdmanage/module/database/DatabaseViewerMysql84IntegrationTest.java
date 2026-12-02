@@ -48,7 +48,7 @@ class DatabaseViewerMysql84IntegrationTest {
     }
 
     private static void assertSchemaAndRows(JdbcTemplate jdbc, DatabaseSchemaService schema, DatabaseRowQueryService rows) {
-        assertThat(schema.listTables(null, null).tableCount()).isEqualTo(52);
+        assertThat(schema.listTables(null, null).tableCount()).isEqualTo(59);
         var issue = schema.getTableSchema("t_issue");
         assertThat(issue.columns()).filteredOn(column -> column.columnName().equals("status")).singleElement()
                 .satisfies(column -> assertThat(column.collationName()).isEqualTo("ascii_bin"));
@@ -57,6 +57,7 @@ class DatabaseViewerMysql84IntegrationTest {
         assertThat(issue.indexes()).anyMatch(index -> index.indexName().equals("idx_issue_expected_completion"));
         assertThat(schema.getTableSchema("t_document").constraints()).anyMatch(constraint ->
                 constraint.constraintName().equals("ck_document_object") && constraint.detail().contains("target_type"));
+        assertRdImportSchema(schema);
 
         jdbc.update("INSERT INTO t_number_sequence VALUES (?, 'VIEWER', 9007199254741001, UTC_TIMESTAMP(3))", SEQUENCE);
         try {
@@ -69,6 +70,18 @@ class DatabaseViewerMysql84IntegrationTest {
         } finally {
             jdbc.update("DELETE FROM t_number_sequence WHERE sequence_key = ?", SEQUENCE);
         }
+    }
+
+    private static void assertRdImportSchema(DatabaseSchemaService schema) {
+        var task = schema.getTableSchema("t_rd_task");
+        assertThat(task.columns()).filteredOn(column -> column.columnName().equals("predecessor_task_ids"))
+                .singleElement().satisfies(column -> assertThat(column.description()).contains("前置"));
+        assertThat(task.columns()).filteredOn(column -> column.columnName().equals("sort_order"))
+                .singleElement().satisfies(column -> assertThat(column.description()).contains("顺序"));
+        assertThat(schema.getTableSchema("t_rd_project_import_run").columns())
+                .anyMatch(column -> column.columnName().equals("processed_sheets") && column.description().contains("工作表"));
+        assertThat(schema.getTableSchema("t_rd_project_import_failure").columns())
+                .anyMatch(column -> column.columnName().equals("reason") && column.description().contains("失败原因"));
     }
 
     private static void assertStatus(DatabaseTypes.DatabaseStatusSnapshot snapshot) {
@@ -84,7 +97,7 @@ class DatabaseViewerMysql84IntegrationTest {
         assertThat(snapshot.workload()).hasNoNullFieldsOrProperties();
         assertThat(snapshot.innodb()).hasNoNullFieldsOrProperties();
         assertThat(snapshot.storageSummary()).hasNoNullFieldsOrProperties();
-        assertThat(snapshot.storageSummary().tableCount()).isEqualTo(52);
+        assertThat(snapshot.storageSummary().tableCount()).isEqualTo(59);
         System.out.printf("MySQL %s status captured at %s: %d tables, Hikari available, connections %d/%d, "
                         + "aborted %d/%d, buffer usage %s%%, hit %s%%%n",
                 snapshot.mysqlVersion(), snapshot.capturedAt(), snapshot.storageSummary().tableCount(),

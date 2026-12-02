@@ -16,18 +16,27 @@ import InstalledDevices from './InstalledDevices.vue'
 import IntegrationContacts from './IntegrationContacts.vue'
 import IntegrationProjectInfo from './IntegrationProjectInfo.vue'
 import IntegrationProjectIssues from './IntegrationProjectIssues.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 type DetailAction = ProjectAction | 'ACCEPT' | 'DELETE'
 const labels: Record<DetailAction, string> = {
   START: '开始实施', TERMINATE: '终止项目', ARCHIVE: '归档项目', RESTORE: '恢复项目',
   ACCEPT: '项目验收', DELETE: '删除项目',
 }
-const tabs = { contacts: '联系人', devices: '部署设备', tasks: '交付任务', issues: '关联工单', documents: '文档', comments: '评论' }
+const tabs = computed(() => [
+  { id: 'contacts', label: '联系人' }, { id: 'devices', label: '部署设备' },
+  { id: 'tasks', label: '交付任务', module: 'INTEGRATION_TASK' },
+  { id: 'issues', label: '关联工单', module: 'ISSUE' },
+  { id: 'documents', label: '文档', module: 'DOCUMENT' },
+  { id: 'comments', label: '评论', module: 'COMMENT' },
+].filter(item => !item.module || session.can(item.module, 'VIEW')))
 const route = useRoute()
 const router = useRouter()
 const id = route.params.id as string
 const from = computed(() => returnPath(route.query.from, '/integration-projects'))
-const tab = computed(() => typeof route.query.tab === 'string' && Object.hasOwn(tabs, route.query.tab) ? route.query.tab : 'contacts')
+const tab = computed(() => tabs.value.find(item => item.id === route.query.tab)?.id ?? 'contacts')
 const anchor = computed(() => idFrom(route.query.commentId))
 const row = ref<IntegrationProject>()
 const loading = ref(true)
@@ -93,18 +102,19 @@ onMounted(load)
     <template v-if="row">
       <RecordHeading :title="row.name" :number="row.projectNo">
         <template #actions>
-          <button v-for="item in actions" :key="item" class="button" type="button" :class="{ danger: item === 'DELETE' }" @click="prepare(item)">
+          <button v-for="item in actions.filter(item => session.can('INTEGRATION_PROJECT', item === 'DELETE' ? 'DELETE' : 'EDIT'))" :key="item" class="button" type="button" :class="{ danger: item === 'DELETE' }" @click="prepare(item)">
             {{ item === 'ACCEPT' && row.acceptedOn ? '更正验收日期' : labels[item] }}
           </button>
-          <RouterLink v-if="!row.archived" class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑项目</RouterLink>
+          <RouterLink v-if="!row.archived && session.can('INTEGRATION_PROJECT', 'EDIT')" class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑项目</RouterLink>
         </template>
       </RecordHeading>
       <section class="surface project-summary">
         <IntegrationProjectInfo :row="row" />
       </section>
       <nav class="actions integration-tabs" aria-label="集成项目详情页签">
-        <RouterLink v-for="(label, key) in tabs" :key="key" class="button" :class="{ active: tab === key }"
-          :aria-current="tab === key ? 'page' : undefined" :to="{ path: route.path, query: { from, tab: key } }">{{ label }}</RouterLink>
+        <RouterLink v-for="item in tabs" :key="item.id" class="button" :class="{ active: tab === item.id }"
+          :aria-current="tab === item.id ? 'page' : undefined"
+          :to="{ path: route.path, query: { from, tab: item.id } }">{{ item.label }}</RouterLink>
       </nav>
       <IntegrationContacts v-if="tab === 'contacts'" :project-id="id" :writable="!row.archived" />
       <InstalledDevices v-else-if="tab === 'devices'"

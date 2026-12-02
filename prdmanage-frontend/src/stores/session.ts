@@ -41,8 +41,8 @@ export const useSessionStore = defineStore('session', () => {
     sessionStorage.removeItem(tokenKey)
   }
 
-  async function verify() {
-    if (user.value || !saved.value) return
+  async function verify(refresh = false) {
+    if ((!refresh && user.value) || !saved.value) return
     if (verifying) return verifying
     const token = saved.value.accessToken
     verifying = authApi.me().then(account => {
@@ -54,5 +54,16 @@ export const useSessionStore = defineStore('session', () => {
     return verifying
   }
 
-  return { saved, user, generation, establish, clear, verify }
+  function canSeeMenu(moduleCode: string) {
+    const account = user.value
+    return !!account && (account.systemAdmin || moduleCode === 'WORKBENCH' || !!account.menus?.includes(moduleCode))
+  }
+
+  function can(moduleCode: string, action: string) {
+    const account = user.value
+    return !!account && (account.systemAdmin || (moduleCode === 'WORKBENCH' && action === 'VIEW')
+      || !!account.permissions?.[moduleCode]?.includes(action))
+  }
+
+  return { saved, user, generation, establish, clear, verify, canSeeMenu, can }
 })

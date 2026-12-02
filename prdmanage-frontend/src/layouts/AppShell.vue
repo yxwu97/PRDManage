@@ -20,25 +20,27 @@ const { notify } = useNotice()
 const { unread, refresh: refreshInbox, reset: resetInbox } = useInboxCount()
 const inboxOpen = ref(false)
 let inboxPoll: number | undefined
-const projectLinks = [
-  { to: '/rd-projects', title: '研发项目', icon: '◇' },
-  { to: '/integration-projects', title: '集成项目', icon: '◫' },
-  { to: '/tasks', title: '我的任务', icon: '▤' },
-  { to: '/integration-tasks', title: '交付任务', icon: '▱' },
-  { to: '/issues', title: '需求与 Bug', icon: '◈' },
-  { to: '/presales-supports', title: '售前技术支持', icon: '◈' },
-]
-const catalogLinks = [
-  { to: '/products', title: '产品管理', icon: '◫', active: /^\/(?:products|software-products)(?:\/|$)/ },
-  { to: '/device-models', title: '设备管理', icon: '◇', active: /^\/device-models(?:\/|$)/ },
-]
-const collaborationLinks = [
-  { to: '/documents', title: '文档中心', icon: '▤' },
-  { to: '/comment-center', title: '评论中心', icon: '▱' },
-]
+const projectLinks = computed(() => [
+  { to: '/rd-projects', module: 'RD_PROJECT', title: '研发项目', icon: '◇' },
+  { to: '/integration-projects', module: 'INTEGRATION_PROJECT', title: '集成项目', icon: '◫' },
+  { to: '/tasks', module: 'RD_TASK', title: '研发任务', icon: '▤' },
+  { to: '/integration-tasks', module: 'INTEGRATION_TASK', title: '交付任务', icon: '▱' },
+  { to: '/issues', module: 'ISSUE', title: '需求与 Bug', icon: '◈' },
+  { to: '/presales-supports', module: 'PRESALES_SUPPORT', title: '售前技术支持', icon: '◈' },
+].filter(link => session.canSeeMenu(link.module)))
+const catalogLinks = computed(() => [
+  { to: '/products', module: 'PRODUCT', title: '产品管理', icon: '◫', active: /^\/(?:products|software-products)(?:\/|$)/ },
+  { to: '/device-models', module: 'DEVICE_MODEL', title: '设备管理', icon: '◇', active: /^\/device-models(?:\/|$)/ },
+].filter(link => session.canSeeMenu(link.module)))
+const collaborationLinks = computed(() => [
+  { to: '/documents', module: 'DOCUMENT', title: '文档中心', icon: '▤' },
+  { to: '/comment-center', module: 'COMMENT', title: '评论中心', icon: '▱' },
+].filter(link => session.canSeeMenu(link.module)))
 const systemLinks = [
   { to: '/system/departments', title: '部门管理', icon: '⌘' },
   { to: '/system/users', title: '用户管理', icon: '♙' },
+  { to: '/system/roles', title: '角色管理', icon: '◇' },
+  { to: '/system/permissions', title: '权限管理', icon: '▤' },
   { to: '/system/dictionaries', title: '数据字典', icon: '▤' },
   { to: '/system/oa-sync', title: 'OA 同步配置', icon: '↻' },
   { to: '/system/file-cleanup', title: '文件清理', icon: '▱' },
@@ -81,24 +83,26 @@ async function logout() {
       </RouterLink>
       <nav aria-label="主导航">
         <RouterLink class="nav-link" to="/" exact-active-class="selected"><span aria-hidden="true">⌂</span>工作台</RouterLink>
-        <RouterLink v-if="session.user?.systemAdmin && router.hasRoute('cockpit')" class="nav-link"
+        <RouterLink v-if="session.canSeeMenu('COCKPIT')" class="nav-link"
           to="/cockpit" exact-active-class="selected"><span aria-hidden="true">◫</span>管理驾驶舱</RouterLink>
-        <RouterLink class="nav-link" to="/analytics" exact-active-class="selected"><span aria-hidden="true">▥</span>统计分析</RouterLink>
-        <section class="nav-group">
+        <RouterLink v-if="session.canSeeMenu('ANALYTICS')" class="nav-link" to="/analytics" exact-active-class="selected"><span aria-hidden="true">▥</span>统计分析</RouterLink>
+        <RouterLink v-if="session.canSeeMenu('PERFORMANCE')" class="nav-link" to="/performance"
+          exact-active-class="selected"><span aria-hidden="true">▤</span>绩效考核</RouterLink>
+        <section v-if="projectLinks.length" class="nav-group">
           <h2>项目工作区</h2>
           <RouterLink v-for="link in projectLinks" :key="link.to" :to="link.to" class="nav-link"
             :class="{ selected: route.path.startsWith(link.to) }">
             <span aria-hidden="true">{{ link.icon }}</span>{{ link.title }}
           </RouterLink>
         </section>
-        <section v-if="router.hasRoute('products')" class="nav-group">
+        <section v-if="catalogLinks.length" class="nav-group">
           <h2>产品与设备</h2>
           <RouterLink v-for="link in catalogLinks" :key="link.to" :to="link.to" class="nav-link"
             :class="{ selected: link.active.test(route.path) }">
             <span aria-hidden="true">{{ link.icon }}</span>{{ link.title }}
           </RouterLink>
         </section>
-        <section class="nav-group">
+        <section v-if="collaborationLinks.length" class="nav-group">
           <h2>协作中心</h2>
           <RouterLink v-for="link in collaborationLinks" :key="link.to" :to="link.to" class="nav-link"
             :class="{ selected: route.path.startsWith(link.to) }">

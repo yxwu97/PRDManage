@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { catalogApi, productPath, type Product } from '../../api/catalog'
 import CommentPanel from '../../components/comment/CommentPanel.vue'
@@ -12,21 +12,24 @@ import { idFrom, objectBackLabel, returnPath } from '../rd/presentation'
 import CatalogRelations from './CatalogRelations.vue'
 import SoftwareVersions from './SoftwareVersions.vue'
 import { catalogType, productStatuses, productTypes, softwareTypes } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const id = route.params.id as string
 const type = catalogType(route.path)
 const anchor = idFrom(route.query.commentId)
 const from = returnPath(route.query.from, '/products')
-const tabs = [
-  { key: 'devices', label: '设备清单' },
+const tabs = computed(() => [
+  { key: 'devices', label: '设备清单', module: 'DEVICE_MODEL' },
   ...(type === 'SOFTWARE' ? [{ key: 'versions', label: '版本管理' }] : []),
-  { key: 'issues', label: '需求与 Bug' },
+  { key: 'issues', label: '需求与 Bug', module: 'ISSUE' },
   { key: 'related', label: '关联产品' },
-  { key: 'documents', label: '文档' },
-  { key: 'comments', label: '评论' },
-]
-const tab = typeof route.query.tab === 'string' && tabs.some(item => item.key === route.query.tab) ? route.query.tab : 'devices'
+  { key: 'documents', label: '文档', module: 'DOCUMENT' },
+  { key: 'comments', label: '评论', module: 'COMMENT' },
+].filter(item => !item.module || session.can(item.module, 'VIEW')))
+const tab = computed(() => tabs.value.find(item => item.key === route.query.tab)?.key ?? tabs.value[0]?.key)
 const product = ref<Product>()
 const related = ref<Product[]>([])
 const loading = ref(false)
@@ -36,7 +39,7 @@ async function load() {
   failure.value = ''
   try {
     product.value = await catalogApi.product(type, id)
-    if (tab === 'related') related.value = await catalogApi.related(type, id)
+    if (tab.value === 'related') related.value = await catalogApi.related(type, id)
   } catch (error) { failure.value = describeError(error) }
   finally { loading.value = false }
 }
@@ -47,7 +50,7 @@ onMounted(load)
   <LoadFeedback :loading="loading" :failure="failure" @retry="load">
     <template v-if="product">
       <RecordHeading :title="product.name" :number="product.productNo">
-        <template #actions><RouterLink class="button primary" :to="{ path: productPath(type, id) + '/edit', query: { from } }">编辑产品</RouterLink></template>
+        <template #actions><RouterLink v-if="session.can('PRODUCT', 'EDIT')" class="button primary" :to="{ path: productPath(type, id) + '/edit', query: { from } }">编辑产品</RouterLink></template>
       </RecordHeading>
       <section class="surface catalog-summary">
         <dl class="record-details">

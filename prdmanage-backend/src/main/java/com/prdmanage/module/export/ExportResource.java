@@ -9,7 +9,10 @@ public enum ExportResource {
     PRESALES_SUPPORTS("presales-supports"),
     INTEGRATION_PROJECTS("integration-projects"),
     PRODUCTS("products"),
-    DEVICE_MODELS("device-models");
+    DEVICE_MODELS("device-models"),
+    ROLES("roles"),
+    ROLE_PERMISSIONS("role-permissions"),
+    PERFORMANCE("performance");
 
     private final String path;
 
@@ -21,7 +24,7 @@ public enum ExportResource {
         return path;
     }
 
-    static ExportResource fromPath(String path) {
+    public static ExportResource fromPath(String path) {
         return Arrays.stream(values()).filter(resource -> resource.path.equals(path)).findFirst().orElse(null);
     }
 }

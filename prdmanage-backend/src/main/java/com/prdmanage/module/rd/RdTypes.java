@@ -22,8 +22,8 @@ public final class RdTypes {
     public enum ProjectStatus { NOT_STARTED, IN_PROGRESS, ON_HOLD, CLOSED }
     public enum Archive { ACTIVE, ARCHIVED }
     public enum ProjectAction { START, HOLD, RESUME, CLOSE, ARCHIVE, RESTORE }
-    public enum TaskStatus { NOT_STARTED, IN_PROGRESS, COMPLETED, CANCELLED }
-    public enum TaskAction { START, COMPLETE, CANCEL }
+    public enum TaskStatus { NOT_STARTED, IN_PROGRESS, ON_HOLD, COMPLETED, CANCELLED }
+    public enum TaskAction { START, HOLD, RESUME, COMPLETE, CANCEL }
     public enum Role { OWNER, REVIEWER, ASSISTANT }
 
     public record ProjectWrite(@Size(max = 64) String projectNo, @NotBlank @Size(max = 120) String name,
@@ -44,7 +44,9 @@ public final class RdTypes {
                           ProjectStatus status, LocalDate startDate, LocalDate plannedEndDate, LocalDate actualEndDate,
                           String description, LocalDateTime createTime, LocalDateTime updateTime, long version,
                           LocalDateTime archivedAt, Long archivedBy, boolean archived, boolean hasChildren,
-                          boolean canRestore, boolean startedLate) {
+                          boolean canRestore, boolean startedLate, int taskCount, int completedCount,
+                          int uncompletedCount, int overdueCount, int notStartedCount, int inProgressCount,
+                          int onHoldCount, int cancelledCount) {
     }
 
     public record MemberWrite(@Positive Long userId, @Size(max = 120) String responsibility,
@@ -52,7 +54,9 @@ public final class RdTypes {
     }
 
     public record Member(long userId, String userNo, String displayName, String departmentName, String status,
-                         String responsibility, String description, LocalDateTime createTime, LocalDateTime updateTime) {
+                         String responsibility, String description, LocalDateTime createTime, LocalDateTime updateTime,
+                         int taskCount, int notStartedCount, int inProgressCount, int onHoldCount, int completedCount,
+                         int overdueCount) {
     }
 
     public record PackageWrite(@NotBlank @Size(max = 120) String name, String sourceDescription,
@@ -64,7 +68,8 @@ public final class RdTypes {
                               long issuedBy, String issuedByName, LocalDate issuedOn, LocalDate dueDate,
                               String description, LocalDateTime createTime, LocalDateTime updateTime, long version,
                               int taskCount, int notStartedCount, int inProgressCount, int completedCount,
-                              int cancelledCount) {
+                              int cancelledCount, String projectName, String projectNo, boolean archived,
+                              int onHoldCount, int uncompletedCount) {
     }
 
     public record ParticipantWrite(@NotNull Role role, @NotNull @Positive Long userId) {
@@ -79,7 +84,8 @@ public final class RdTypes {
                             String description,
                             List<@Valid @NotNull ParticipantWrite> participants,
                             List<@NotNull @Positive Long> attachmentFileIds,
-                            @PositiveOrZero Long version) {
+                            @PositiveOrZero Long version, @PositiveOrZero Integer sortOrder,
+                            String predecessorTaskIds) {
     }
 
     public record TaskTransition(@NotNull TaskAction action, @NotNull @PositiveOrZero Long version,
@@ -89,18 +95,49 @@ public final class RdTypes {
     public record OwnerRef(long userId, String displayName) {
     }
 
+    public record PredecessorRef(long id, String taskNo, int sortOrder, String name) {
+    }
+
+    public record SortOrderWrite(@NotNull @PositiveOrZero Integer sortOrder,
+                                 @NotNull @PositiveOrZero Long version) {
+    }
+
+    public record TaskDeleteItem(@NotNull @Positive Long id, @NotNull @PositiveOrZero Long version) {
+    }
+
+    public record TaskBatchDelete(@NotNull @Size(min = 1, max = 100) List<@Valid @NotNull TaskDeleteItem> items) {
+    }
+
+    public record BatchDeleteResult(int deletedCount) {
+    }
+
+    public record RdGanttGraph(Project project, List<TaskPackage> packages, List<Task> tasks) {
+    }
+
+    public record UnpackagedTaskSummary(int taskCount, int completedCount, int uncompletedCount) {
+    }
+
+    public record ActiveTaskSummary(int activeProjectCount, int activeTaskCount, int completedTaskCount,
+                                    int uncompletedTaskCount, int overdueTaskCount) {
+    }
+
     public record Task(long id, long projectId, String projectName, String projectNo, Long packageId,
                        String packageName, Long sourceIssueId, String sourceIssueNo, String sourceIssueTitle,
                        String taskNo, String name, TaskStatus status, Long priorityItemId, String priorityLabel, String ownerNames,
                        LocalDate plannedStartDate, LocalDate plannedEndDate, LocalDate actualStartDate,
                        LocalDate actualEndDate, String deliverable, String description, LocalDateTime createTime,
                        LocalDateTime updateTime, long version, boolean archived, boolean overdue,
-                       List<OwnerRef> owners) {
-        Task withOwners(List<OwnerRef> owners) {
+                       List<OwnerRef> owners, List<OwnerRef> assistants, List<OwnerRef> reviewers,
+                       int sortOrder, String predecessorTaskIds, List<PredecessorRef> predecessors,
+                       boolean completedLate) {
+        Task withReferences(List<OwnerRef> owners, List<OwnerRef> assistants, List<OwnerRef> reviewers,
+                            List<PredecessorRef> predecessors) {
             return new Task(id, projectId, projectName, projectNo, packageId, packageName, sourceIssueId,
                     sourceIssueNo, sourceIssueTitle, taskNo, name, status, priorityItemId, priorityLabel,
                     ownerNames, plannedStartDate, plannedEndDate, actualStartDate, actualEndDate,
-                    deliverable, description, createTime, updateTime, version, archived, overdue, List.copyOf(owners));
+                    deliverable, description, createTime, updateTime, version, archived, overdue,
+                    List.copyOf(owners), List.copyOf(assistants), List.copyOf(reviewers), sortOrder,
+                    predecessorTaskIds, List.copyOf(predecessors), completedLate);
         }
     }
 

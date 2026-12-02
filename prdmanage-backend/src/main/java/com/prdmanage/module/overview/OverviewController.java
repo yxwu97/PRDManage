@@ -15,12 +15,20 @@ import org.springframework.web.bind.annotation.RestController;
 class OverviewController {
     private final WorkbenchService workbench;
     private final WorkbenchIssueService workbenchIssues;
+    private final WorkbenchPresalesService workbenchPresales;
+    private final WorkbenchRdService workbenchRd;
     private final CockpitService cockpit;
+    private final RdTaskCockpitService rdTaskCockpit;
 
-    OverviewController(WorkbenchService workbench, WorkbenchIssueService workbenchIssues, CockpitService cockpit) {
+    OverviewController(WorkbenchService workbench, WorkbenchIssueService workbenchIssues,
+                       WorkbenchPresalesService workbenchPresales, WorkbenchRdService workbenchRd,
+                       CockpitService cockpit, RdTaskCockpitService rdTaskCockpit) {
         this.workbench = workbench;
         this.workbenchIssues = workbenchIssues;
+        this.workbenchPresales = workbenchPresales;
+        this.workbenchRd = workbenchRd;
         this.cockpit = cockpit;
+        this.rdTaskCockpit = rdTaskCockpit;
     }
 
     @GetMapping("/api/workbench")
@@ -32,6 +40,17 @@ class OverviewController {
     Result<WorkbenchIssues> workbenchIssues(@AuthenticationPrincipal CurrentUser user,
                                             @ModelAttribute WorkbenchIssueQuery filters) {
         return Result.ok(workbenchIssues.load(user, filters));
+    }
+
+    @GetMapping("/api/workbench/presales")
+    Result<WorkbenchPresales> workbenchPresales(@AuthenticationPrincipal CurrentUser user,
+                                               @ModelAttribute WorkbenchPresalesQuery filters) {
+        return Result.ok(workbenchPresales.load(user, filters));
+    }
+
+    @GetMapping("/api/workbench/rd")
+    Result<WorkbenchRd> workbenchRd(@AuthenticationPrincipal CurrentUser user, @ModelAttribute WorkbenchRdQuery filters) {
+        return Result.ok(workbenchRd.load(user, filters));
     }
 
     @GetMapping("/api/cockpit/projects")
@@ -54,6 +73,12 @@ class OverviewController {
     Result<PresalesMetrics> presalesMetrics(@AuthenticationPrincipal CurrentUser user,
                                            @RequestParam MultiValueMap<String, String> parameters) {
         return Result.ok(cockpit.presalesMetrics(user, metricsQuery(parameters, null)));
+    }
+
+    @GetMapping("/api/cockpit/rd-task-metrics")
+    Result<RdTaskMetrics> rdTaskMetrics(@AuthenticationPrincipal CurrentUser user,
+                                        @RequestParam MultiValueMap<String, String> parameters) {
+        return Result.ok(rdTaskCockpit.load(user, metricsQuery(parameters, null)));
     }
 
     private static IssueMetricsQuery metricsQuery(MultiValueMap<String, String> parameters, String ownerId) {

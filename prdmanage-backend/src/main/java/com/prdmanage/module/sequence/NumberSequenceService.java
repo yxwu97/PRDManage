@@ -1,6 +1,5 @@
 package com.prdmanage.module.sequence;
 
-import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +16,10 @@ public class NumberSequenceService {
     @Transactional(propagation = Propagation.NEVER)
     public String next(SequenceKey key) {
         var entry = transaction.allocate(key);
-        return entry.prefix() + String.format(Locale.ROOT, "%0" + key.digits() + "d", entry.value());
+        return SequenceKey.format(entry.prefix(), key.digits(), entry.value());
+    }
+
+    public String nextYearlyRdProject(int year) {
+        return transaction.nextYearlyRdProject(year);
     }
 }

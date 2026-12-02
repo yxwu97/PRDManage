@@ -36,7 +36,11 @@ class OaIssueMerge {
     }
 
     static boolean editable(Stored issue) {
-        return issue.status() == Status.UNASSIGNED || issue.status() == Status.IN_PROGRESS;
+        return editable(issue.status());
+    }
+
+    static boolean editable(Status status) {
+        return status == Status.UNASSIGNED || status == Status.IN_PROGRESS;
     }
 
     static boolean canUseCustomer(Stored issue, Source source) {
@@ -327,7 +331,7 @@ class OaIssueMerge {
             conflict |= code.merge(item.text("XIUGDM"));
             conflict |= self.merge(item.text("YUNWCL"));
             conflict |= required.merge(item.date("YUJJCRQ"));
-            conflict |= expected.merge(item.expectedCompletionDate());
+            conflict |= mergeExpectedDate(item, expected);
             return conflict;
         }
 
@@ -339,6 +343,24 @@ class OaIssueMerge {
             return new WorkOrderFields(custom.applied, task.applied, code.applied, self.applied, required.applied,
                     expected.applied);
         }
+    }
+
+    record ExpectedDate(LocalDate value, LocalDate applied, boolean conflict) {}
+
+    static ExpectedDate expectedDate(Item item, LocalDate value, LocalDate applied) {
+        var field = new Field<>(value, applied);
+        boolean conflict = mergeExpectedDate(item, field);
+        return new ExpectedDate(field.value, field.applied, conflict);
+    }
+
+    private static boolean mergeExpectedDate(Item item, Field<LocalDate> expected) {
+        var engineers = item.engineers();
+        if (engineers.empty()) {
+            if (!expected.untouched() && expected.value != null) return true;
+            expected.accept(null);
+            return false;
+        }
+        return engineers.names().isEmpty() || expected.merge(item.expectedCompletionDate());
     }
 
     /** Retain the last automatically applied value when a manual change wins. */

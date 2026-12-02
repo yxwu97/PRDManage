@@ -2,6 +2,8 @@ import { request } from '../utils/http'
 import type { EntityId, EntityVersion } from '../utils/decimalString'
 import type { IssueStatus, IssueType } from './issue'
 import type { Page } from './system'
+import type { PresalesStatus } from './presales'
+import type { ProjectStatus, TaskStatus } from './rd'
 
 export type Source = 'RD_TASK' | 'REQUIREMENT' | 'BUG' | 'INTEGRATION_TASK'
 export type Duty = 'HANDLE' | 'REVIEW' | 'VERIFY_CLOSE'
@@ -66,6 +68,11 @@ export interface Alert {
   projectKey: ProjectKey | null
   projectName: string | null
   owners: Owner[]
+  priorityLabel: string | null
+  status: string | null
+  proposedOn: string | null
+  expectedCompletionDate: string | null
+  requiredCompletionDate: string | null
   dueDate: string
   deviceCount?: number | null
   overdueDays: number | null
@@ -79,7 +86,7 @@ export interface Cockpit extends Snapshot {
     unassignedIssues: { requirement: number; bug: number }
     rdProjectHealth: { healthy: number; attention: number; highRisk: number; total: number }
     warranty90: Warranty
-    presalesSupports: { total: number; incomplete: number }
+    presalesSupports: { total: number; incomplete: number } | null
   }
   priorityAlerts: Alert[]
   memberLoad: { ownerId: EntityId; displayName: string; rdTask: Load; integrationTask: Load }[]
@@ -98,15 +105,18 @@ export interface IssueMonthly {
   throughDate: string
   previousThroughDate: string
 }
-export interface IssueOwnerOverdue {
-  ownerId: EntityId | null
-  displayName: string
-  userNo: string | null
+interface IssueMetricCounts {
   overdue: number
   superOverdue: number
   monthCompleted: number
   unresolvedCount: number
   openCount: number
+}
+export type IssueMetric = keyof IssueMetricCounts
+export interface IssueOwnerOverdue extends IssueMetricCounts {
+  ownerId: EntityId | null
+  displayName: string
+  userNo: string | null
 }
 export interface IssueOwnerOption extends Owner { status: 'ACTIVE' | 'DISABLED' }
 interface IssueDaily { date: string; overdue: number }
@@ -117,12 +127,10 @@ export interface IssueMetricsFilter {
   ownerIds: EntityId[]
   includeInactive: boolean
 }
-export interface IssueMetrics {
+export interface IssueMetrics extends IssueMetricCounts {
   asOf: string
   businessDate: string
   superOverdueDays: number
-  overdue: number
-  superOverdue: number
   byOwner: IssueOwnerOverdue[]
   ownerOptions: IssueOwnerOption[]
   missingEndDateCount: number
@@ -156,6 +164,63 @@ export interface PresalesMetrics {
   monthly: IssueMonthly[]
 }
 
+export type WorkbenchPresalesSort = 'PROPOSED_DESC' | 'IMPORTANCE'
+export type WorkbenchRdSort = 'PLANNED_END_ASC' | 'UPDATE_DESC'
+
+interface ProgressSnapshot {
+  asOf: string
+  businessDate: string
+  periods: { month: IssuePeriod; year: IssuePeriod }
+  monthly: IssueMonthly[]
+}
+export interface WorkbenchPresales extends ProgressSnapshot {
+  openCount: number
+  currentByOwner: (WorkbenchIssueOwner & { openCount: number; overdueCount: number })[]
+  recent: Page<{
+    id: EntityId; supportNo: string; title: string; status: PresalesStatus
+    importanceItemId: EntityId | null; importanceLabel: string | null; proposedOn: string
+    expectedCompletionDate: string | null; requiredCompletionDate: string | null
+  }>
+}
+export interface ActiveRdProject {
+  id: EntityId; projectNo: string; name: string; status: ProjectStatus; managerName: string | null
+  plannedEndDate: string | null; taskCount: number; completedCount: number; uncompletedCount: number; overdueCount: number
+}
+export interface WorkbenchRd extends ProgressSnapshot {
+  activeProjectCount: number
+  activeProjects: ActiveRdProject[]
+  uncompletedTaskCount: number
+  currentByOwner: (WorkbenchIssueOwner & { uncompletedCount: number; overdueCount: number })[]
+  recent: Page<{
+    id: EntityId; taskNo: string; name: string; status: TaskStatus; projectId: EntityId; projectName: string
+    plannedEndDate: string | null; overdue: boolean
+  }>
+}
+interface RdTaskMetricCounts {
+  overdue: number
+  superOverdue: number
+  monthCompleted: number
+  inProgressCount: number
+  uncompletedCount: number
+}
+export type RdTaskMetric = keyof RdTaskMetricCounts
+export interface RdTaskOwnerMetrics extends RdTaskMetricCounts {
+  ownerId: EntityId | null
+  displayName: string
+  userNo: string | null
+}
+export interface RdTaskMetrics extends RdTaskMetricCounts {
+  asOf: string
+  businessDate: string
+  superOverdueDays: number
+  byOwner: RdTaskOwnerMetrics[]
+  ownerOptions: IssueOwnerOption[]
+  missingEndDateCount: number
+  daily: IssueDaily[]
+  dailySeries: IssueDailySeries[]
+  monthly: IssueMonthly[]
+}
+
 function ownerMetricsParams(project: ProjectFilter | undefined, filter: IssueMetricsFilter) {
   const params = new URLSearchParams({ ...project, includeTotal: String(filter.includeTotal) })
   if (filter.unassigned) params.set('unassigned', 'true')
@@ -168,6 +233,12 @@ export const overviewApi = {
   workbench: (params: Record<string, string | number>) => request<Workbench>({ url: '/workbench', params }),
   workbenchIssues: (params: { pageNum: number; pageSize: number; sort: WorkbenchIssueSort }) =>
     request<WorkbenchIssues>({ url: '/workbench/issues', params }),
+  workbenchPresales: (params: { pageNum: number; pageSize: number; sort: WorkbenchPresalesSort }) =>
+    request<WorkbenchPresales>({ url: '/workbench/presales', params }),
+  workbenchRd: (params: { pageNum: number; pageSize: number; sort: WorkbenchRdSort }) =>
+    request<WorkbenchRd>({ url: '/workbench/rd', params }),
+  rdTaskMetrics: (project: ProjectFilter | undefined, filter: IssueMetricsFilter) =>
+    request<RdTaskMetrics>({ url: '/cockpit/rd-task-metrics', params: ownerMetricsParams(project, filter) }),
   projects: (params: { q: string; pageNum: number; pageSize: number }) =>
     request<Page<ProjectOption> & Snapshot>({ url: '/cockpit/projects', params }),
   cockpit: (params?: ProjectFilter) => request<Cockpit>({ url: '/cockpit/overview', params }),

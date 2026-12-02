@@ -189,7 +189,7 @@ function issueLink(row: Issue, edit = false) {
   <div class="actions page-actions">
     <HistoricalStatusDialog v-if="session.user?.systemAdmin" mode="issue" @completed="refresh" />
     <OaSyncDialog v-if="session.user?.systemAdmin" @finished="refresh" />
-    <RouterLink class="button primary" :to="{ path: '/issues/new', query: { from: route.fullPath,
+    <RouterLink v-if="session.can('ISSUE', 'CREATE')" class="button primary" :to="{ path: '/issues/new', query: { from: route.fullPath,
       rdProjectId: filters.rdProjectId, integrationProjectId: filters.integrationProjectId, productId: filters.productId,
       deviceModelId: filters.deviceModelId, softwareProductId: filters.softwareProductId } }">新建需求 / Bug</RouterLink>
   </div>
@@ -228,19 +228,19 @@ function issueLink(row: Issue, edit = false) {
     :loading="loading" :failure="failure" @retry="refresh" @page="state.pageNum = $event" @size="changeSize">
     <template #actions>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="issueSorts" @update:model-value="changeSort" /></label>
-      <button class="button" type="button" @click="confirmBatch('CLOSED')">标志关闭</button>
-      <button class="button" type="button" @click="confirmBatch('RESOLVED')">标志解决</button>
-      <button class="button" type="button" @click="exportOpen = true">导出</button>
+      <button v-if="session.can('ISSUE', 'EDIT')" class="button" type="button" @click="confirmBatch('CLOSED')">标志关闭</button>
+      <button v-if="session.can('ISSUE', 'EDIT')" class="button" type="button" @click="confirmBatch('RESOLVED')">标志解决</button>
+      <button v-if="session.can('ISSUE', 'EXPORT')" class="button" type="button" @click="exportOpen = true">导出</button>
     </template>
     <table>
       <thead><tr>
-        <th class="issue-check"><input type="checkbox" aria-label="选择本页工单"
+        <th v-if="session.can('ISSUE', 'EDIT')" class="issue-check"><input type="checkbox" aria-label="选择本页工单"
           :checked="allChecked" :indeterminate.prop="partlyChecked" @change="checkPage(($event.target as HTMLInputElement).checked)" /></th>
         <th>工单编号</th><th class="table-name integration-project-name">关联集成项目</th><th class="table-title">标题</th>
         <th>类型</th><th>优先级</th><th>状态</th><th class="table-summary">责任人</th><th>申请日期</th><th>预计完成日期</th><th>要求完成日期</th><th>操作</th>
       </tr></thead>
       <tbody><tr v-for="row in rows" :key="row.id">
-        <td class="issue-check"><input type="checkbox" :aria-label="'选择工单 ' + row.issueNo"
+        <td v-if="session.can('ISSUE', 'EDIT')" class="issue-check"><input type="checkbox" :aria-label="'选择工单 ' + row.issueNo"
           :checked="checked.has(row.id)" @change="checkRow(row.id, ($event.target as HTMLInputElement).checked)" /></td>
         <td class="mono">{{ row.issueNo }}</td>
         <td class="table-name integration-project-name">
@@ -255,7 +255,7 @@ function issueLink(row: Issue, edit = false) {
         <td class="table-date">{{ row.proposedOn || '—' }}</td><td class="table-date">{{ row.expectedCompletionDate || '—' }}</td>
         <td class="table-date">{{ row.requiredCompletionDate || '—' }}</td>
         <td><div class="actions"><RouterLink class="text-button" :to="issueLink(row)">详情</RouterLink>
-          <RouterLink class="text-button" :to="issueLink(row, true)">编辑</RouterLink></div></td>
+          <RouterLink v-if="session.can('ISSUE', 'EDIT')" class="text-button" :to="issueLink(row, true)">编辑</RouterLink></div></td>
       </tr></tbody>
     </table>
   </BusinessResults>

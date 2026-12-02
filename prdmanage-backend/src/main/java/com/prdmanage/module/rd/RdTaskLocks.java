@@ -4,7 +4,9 @@ import com.prdmanage.module.rd.RdProjectLocks.ProjectState;
 import com.prdmanage.module.rd.RdTaskMapper.LockedTask;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,14 @@ class RdTaskLocks {
 
     ProjectState project(long projectId) {
         return projects.acquire(Set.of(projectId), Set.of(), false).get(projectId);
+    }
+
+    ProjectState projectExclusive(long projectId) {
+        return projectsExclusive(Set.of(projectId)).get(projectId);
+    }
+
+    Map<Long, ProjectState> projectsExclusive(Collection<Long> projectIds) {
+        return projects.acquire(projectIds, Set.copyOf(projectIds), false);
     }
 
     LockedTask current(LockedTask expected) {

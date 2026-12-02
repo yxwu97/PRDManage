@@ -24,6 +24,11 @@ const active = computed(() => isActive(run.value))
 const choosingDate = computed(() => !!settings.value && !runId.value)
 const formId = useId()
 const labels = { SUCCEEDED: '同步成功', FAILED: '同步失败', PARTIAL_FAILED: '部分失败', QUEUED: '等待执行', RUNNING: '同步中' }
+const stageLabels: Partial<Record<OaRun['stage'], string>> = {
+  FETCHING: '正在从 OA 拉取',
+  APPLYING: '正在入库',
+  REPLAYING: '正在重算本地旧版映射',
+}
 let request: AbortController | undefined
 let timer: number | undefined
 let refreshed = ''
@@ -197,7 +202,7 @@ onBeforeUnmount(reset)
     <p v-else-if="!run && !failure">{{ busy ? '正在读取批次…' : '暂无同步记录' }}</p>
     <template v-if="run">
       <p class="muted">批次 {{ run.runId }} · 归档查询起始日期 {{ run.startDate }}</p>
-      <p role="status"><strong>{{ run.stopping ? '正在停止同步' : run.stage === 'FETCHING' ? '正在从 OA 拉取' : run.stage === 'APPLYING' ? '正在入库' : labels[run.status] }}</strong></p>
+      <p role="status"><strong>{{ run.stopping ? '正在停止同步' : stageLabels[run.stage] ?? labels[run.status] }}</strong></p>
       <template v-if="run.totalCount !== null">
         <p>已处理 {{ run.processedCount }} / {{ run.totalCount }}，原始行数 {{ run.rawRowCount }}</p>
         <progress v-if="run.totalCount > 0" :value="run.processedCount" :max="run.totalCount" aria-label="入库进度" />

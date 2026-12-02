@@ -19,12 +19,17 @@ class IssueMonthlyTrend {
     }
 
     List<IssueMonthly> load(OverviewQuery query, String scope, String relation, String owner, LocalDate date) {
+        return load(query, "WITH " + scope, relation, "proposed_on", owner, date);
+    }
+
+    List<IssueMonthly> load(OverviewQuery query, String scope, String relation, String dateColumn,
+                            String owner, LocalDate date) {
         YearMonth base = YearMonth.from(date);
         YearMonth first = base.minusMonths(11);
         LocalDate previousThrough = date.minusYears(1);
         query.put("day", date).put("earliestMonth", first.minusYears(1).atDay(1))
                 .put("previousThrough", previousThrough).put("previousNextMonth", base.minusYears(1).plusMonths(1).atDay(1));
-        var counts = monthlyCounts(query, scope, relation, owner);
+        var counts = monthlyCounts(query, scope, relation, dateColumn, owner);
         return IntStream.range(0, 12).mapToObj(offset -> {
             YearMonth month = first.plusMonths(offset);
             LocalDate through = month.equals(base) ? date : month.atEndOfMonth();
@@ -33,13 +38,14 @@ class IssueMonthlyTrend {
         }).toList();
     }
 
-    private Map<String, Integer> monthlyCounts(OverviewQuery query, String scope, String relation, String owner) {
-        return query.bind(jdbc, "WITH " + scope + """
-                SELECT DATE_FORMAT(i.proposed_on,'%Y-%m') month,COUNT(*) count
-                """ + "FROM " + relation + " i\n" + """
-                WHERE i.proposed_on BETWEEN :earliestMonth AND :day
-                  AND NOT (i.proposed_on>:previousThrough AND i.proposed_on<:previousNextMonth)
-                """ + owner + " GROUP BY month").query(MonthCount.class).list().stream()
+    private Map<String, Integer> monthlyCounts(OverviewQuery query, String scope, String relation,
+                                                String dateColumn, String owner) {
+        return query.bind(jdbc, scope + """
+                SELECT DATE_FORMAT(i.%1$s,'%%Y-%%m') month,COUNT(*) count
+                FROM %2$s i
+                WHERE i.%1$s BETWEEN :earliestMonth AND :day
+                  AND NOT (i.%1$s>:previousThrough AND i.%1$s<:previousNextMonth)
+                """.formatted(dateColumn, relation) + owner + " GROUP BY month").query(MonthCount.class).list().stream()
                 .collect(Collectors.toMap(MonthCount::month, MonthCount::count));
     }
 

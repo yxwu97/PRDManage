@@ -1,0 +1,23 @@
+.workbench-progress { margin-top: 16px; }
+.workbench-content { display: grid; gap: 14px; padding: 0 16px 16px; }
+.workbench-stats { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; }
+.workbench-section-heading {
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 8px;
+}
+.workbench-section-heading strong { font-variant-numeric: tabular-nums; }
+.workbench-owners { max-height: 282px; overflow: auto; }
+.workbench-owners thead { position: sticky; top: 0; background: var(--surface); }
+.owner-counts :is(th, td):nth-child(n + 2), .progress-count {
+  text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.progress-count.late .text-button, .owner-counts .late .text-button { color: inherit; }
+.overview-table .table-name > button { max-width: 360px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.overview-table .table-name > :is(a, small, span), .overview-table .table-title > :is(a, small) {
+  white-space: normal; overflow-wrap: anywhere;
+}
+.stacked-cell { width: 34%; min-width: 80px; }
+.stacked-bar { display: flex; height: 10px; overflow: hidden; border-radius: 2px; }
+.stacked-done { background: var(--accent); }
+.stacked-open { background: var(--warning); }
+.overview-table .table-date { white-space: nowrap; }
+@media (max-width: 1050px) { .workbench-stats { grid-template-columns: minmax(0, 1fr); } }

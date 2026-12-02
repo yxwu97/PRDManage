@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { allPages } from '../../api/rd'
+import { roleApi, type RoleOption } from '../../api/role'
 import {
   departmentApi, dictionaryApi, userApi, type Department, type DepartmentNode,
   type Dictionary, type DictionaryItem, type User,
@@ -16,6 +18,7 @@ import { describeError, useFormFeedback } from '../../composables/useFormFeedbac
 import { useListState } from '../../composables/useListState'
 import { useNotice } from '../../composables/useNotice'
 import RecordDetails from './RecordDetails.vue'
+import RoleNames from './role/RoleNames.vue'
 import { flattenDepartments } from './departmentOptions'
 import { listPath, listRecords, passwordErrors, profiles, rawValue, recordValue, systemResource, type Choice, type Kind, type SystemRecord } from './systemResource'
 
@@ -27,19 +30,21 @@ const kind = route.meta.resource as Kind
 const parentId = kind === 'items' ? String(route.params.id) : ''
 const base = listPath(kind, parentId)
 const profile = profiles[kind]
+const usesRoles = kind === 'users' || kind === 'departments'
+const roleOptions = ref<RoleOption[]>([])
 const nameColumns = new Set([profile.titleKey, 'departmentName', 'parentId', 'leaderId'])
 function columnClass(key: string) {
   if (kind === 'users' && key === 'displayName') return 'table-name user-name'
   if (kind === 'users' && key === 'departmentName') return 'table-name user-department'
   if (nameColumns.has(key)) return 'table-name'
-  return key === 'description' || key === 'jobTitle' ? 'table-summary' : undefined
+  return ['description', 'jobTitle', 'directRoles', 'roles'].includes(key) ? 'table-summary' : undefined
 }
-const { state, query, reset, changeSize } = useListState(base, { q: '', status: '', departmentId: '' })
+const { state, query, reset, changeSize } = useListState(base, { q: '', status: '', departmentId: '', roleId: '' })
 const tree = ref<DepartmentNode[]>([])
 const departmentChoices = computed(() => flattenDepartments(tree.value).map(item => ({ value: item.id, label: item.label })))
 const leaders = ref<Choice[]>([])
 const collapsed = ref(new Set<string>())
-const treeMode = computed(() => kind === 'departments' && !state.filters.q.trim() && !state.filters.status)
+const treeMode = computed(() => kind === 'departments' && !state.filters.q.trim() && !state.filters.status && !state.filters.roleId)
 const rows = ref<SystemRecord[]>([])
 const total = ref(0)
 const loading = ref(true)
@@ -74,15 +79,26 @@ function visibleNodes(nodes: DepartmentNode[]): Department[] {
 }
 const hierarchy = computed(() => new Map(flattenDepartments(tree.value).map(item => [item.id, item])))
 
+async function loadLeaders(request: number) {
+  const ids = [...new Set(rows.value.flatMap(row => 'leaderId' in row && row.leaderId ? [row.leaderId] : []))]
+  const choices = await Promise.all(ids.map(async id => {
+    const leader = await userApi.get(id)
+    return { value: id, label: leader.displayName }
+  }))
+  if (request === loadSeq) leaders.value = choices
+}
+
 async function load() {
   const request = ++loadSeq
   loading.value = true
   failure.value = ''
   try {
-    if (kind === 'departments' || kind === 'users') {
-      const nextTree = await departmentApi.tree()
+    if (usesRoles) {
+      const roles = kind === 'departments' ? allPages(roleApi.list) : roleApi.options()
+      const [nextTree, nextRoles] = await Promise.all([departmentApi.tree(), roles])
       if (request !== loadSeq) return
       tree.value = nextTree
+      roleOptions.value = nextRoles
     }
     if (kind === 'items') {
       const parent = await dictionaryApi.get(parentId)
@@ -99,6 +115,7 @@ async function load() {
         q: state.filters.q.trim() || undefined,
         status: state.filters.status || undefined,
         departmentId: state.filters.departmentId || undefined,
+        roleId: state.filters.roleId || undefined,
         pageNum: state.pageNum, pageSize: state.pageSize,
       })
       if (request !== loadSeq) return
@@ -107,14 +124,7 @@ async function load() {
     }
     const last = Math.max(1, Math.ceil(total.value / state.pageSize))
     if (state.pageNum > last) state.pageNum = last
-    if (kind === 'departments') {
-      const ids = [...new Set(rows.value.flatMap(row => 'leaderId' in row && row.leaderId ? [row.leaderId] : []))]
-      const choices = await Promise.all(ids.map(async id => {
-        const leader = await userApi.get(id)
-        return { value: id, label: leader.displayName }
-      }))
-      if (request === loadSeq) leaders.value = choices
-    }
+    if (kind === 'departments') await loadLeaders(request)
   } catch (error) {
     if (request === loadSeq) failure.value = describeError(error)
   } finally {
@@ -221,6 +231,14 @@ async function fullDetails() {
         <option v-for="dept in departmentChoices" :key="dept.value" :value="dept.value">{{ dept.label }}</option>
       </select>
     </label>
+    <label v-if="usesRoles" class="filter-field">角色
+      <select v-model="state.draft.roleId">
+        <option value="">全部角色</option>
+        <option v-for="role in roleOptions" :key="role.id" :value="role.id">
+          {{ role.name }}{{ role.status === 'DISABLED' ? '（已停用）' : '' }}
+        </option>
+      </select>
+    </label>
     <label class="filter-field">{{ kind === 'users' ? '账号状态' : '状态' }}
       <select v-model="state.draft.status">
         <option value="">全部状态</option>
@@ -262,12 +280,14 @@ async function fullDetails() {
                   <span v-if="!row.passwordSet" class="muted"> / 未设密</span>
                 </template>
                 <StatusLabel v-else-if="column.key === 'status'" :status="String(rawValue(row, column.key))" />
+                <RoleNames v-else-if="column.key === 'directRoles' && 'directRoles' in row" :direct="row.directRoles" :inherited="row.inheritedRoles" />
+                <RoleNames v-else-if="column.key === 'roles' && 'roles' in row" :direct="row.roles" />
                 <span v-else :class="{ mono: ['deptNo', 'userNo', 'dictCode', 'itemCode'].includes(column.key) }">
                   {{ display(row, column.key) }}
                 </span>
               </td>
               <td :class="{ 'user-actions': kind === 'users' }">
-                <div class="actions">
+                <div class="actions record-actions">
                   <RouterLink class="text-button" :to="base + '/' + row.id">详情</RouterLink>
                   <RouterLink class="text-button" :to="base + '/' + row.id + '/edit'">编辑</RouterLink>
                   <RouterLink v-if="kind === 'departments'" class="text-button"
@@ -329,6 +349,7 @@ async function fullDetails() {
 .users-table .user-department { width: 170px; min-width: 105px; max-width: 170px; }
 .users-table .user-actions { width: 230px; min-width: 195px; white-space: nowrap; }
 .users-table .user-actions .actions { flex-wrap: nowrap; }
+.record-actions { flex-wrap: nowrap; }
 .tree-toggle { flex: none; padding-inline: 3px; }
 .user-action-form { display: grid; gap: 12px; }
 .user-action-form p { margin: 0; }

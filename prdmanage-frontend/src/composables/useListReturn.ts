@@ -2,7 +2,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter, type Rout
 import { returnPath } from '../views/rd/presentation'
 
 const returning = new Set<string>()
-const returnableLists = ['/', '/workbench', '/cockpit', '/analytics', '/issues', '/presales-supports', '/tasks']
+const returnableLists = ['/', '/workbench', '/cockpit', '/analytics', '/performance', '/issues', '/presales-supports', '/tasks']
 
 export function listDrillBack(route: RouteLocationNormalized) {
   const from = returnPath(route.query.from, '')

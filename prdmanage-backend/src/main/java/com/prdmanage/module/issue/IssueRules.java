@@ -97,6 +97,16 @@ class IssueRules {
         throw IssueChecks.field(field, "请输入有效日期，格式为 YYYY-MM-DD");
     }
 
+    static LocalDate closedDate(JsonNode input, Status target) {
+        if (!IssueChecks.present(input) || input.isNull() || (input.isTextual() && input.textValue().isEmpty())) {
+            return null;
+        }
+        if (target != CLOSED) {
+            throw IssueChecks.field("closedOn", "仅已关闭工单可设置关闭日期");
+        }
+        return businessDate(input, null, "closedOn", false);
+    }
+
     void validateDictionaries(Values values, Stored before) {
         validatePriority(values.priorityItemId(), before == null ? null : before.priorityItemId());
         validate(values.importanceItemId(), before == null ? null : before.importanceItemId(),
@@ -169,7 +179,7 @@ class IssueRules {
                 request.codeOrStructureChange(), request.operationsSelfHandling(), request.requiredCompletionDate(),
                 request.expectedCompletionDate(), request.solutionHtml()).anyMatch(IssueChecks::present);
         if (protectedFields) {
-            throw IssueChecks.invalidTransition("已解决或已关闭的工单仅可修改状态和实际完成日期");
+            throw IssueChecks.invalidTransition("已解决或已关闭的工单仅可修改状态、实际完成日期和关闭日期");
         }
         if (request.participants() != null && (!reopening || request.participants().stream()
                 .anyMatch(person -> person.role() != Role.OWNER))) {

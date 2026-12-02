@@ -46,7 +46,7 @@ class JwtSessions {
                 .requireIssuer(ISSUER).clock(() -> Date.from(clock.now())).build();
     }
 
-    AuthDtos.Session open(Account account) {
+    OpenedSession open(Account account) {
         String sid = UUID.randomUUID().toString();
         Instant now = clock.now();
         Instant expiresAt = now.plus(ttl).truncatedTo(ChronoUnit.SECONDS);
@@ -60,7 +60,7 @@ class JwtSessions {
         } catch (DataAccessException exception) {
             throw AuthFailure.sessionStoreUnavailable();
         }
-        return new AuthDtos.Session(token, expiresAt, account.currentUser());
+        return new OpenedSession(token, expiresAt);
     }
 
     SessionClaims verify(String token) {
@@ -144,6 +144,9 @@ class JwtSessions {
 
     private static String sessionValue(long userId, long epoch) {
         return userId + ":" + epoch;
+    }
+
+    record OpenedSession(String token, Instant expiresAt) {
     }
 
     record SessionClaims(long userId, long epoch, String sessionId) {

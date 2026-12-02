@@ -1,8 +1,10 @@
 package com.prdmanage.module.rd;
 
 import static com.prdmanage.module.access.TargetType.RD_PROJECT;
+import static com.prdmanage.module.access.TargetType.RD_TASK;
 import static com.prdmanage.module.rd.RdTypes.ProjectStatus.*;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.prdmanage.common.ApiException;
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
@@ -36,29 +38,32 @@ class RdProjectService {
     private final SystemLookups lookups;
     private final OperationAudit audit;
     private final BusinessClock clock;
+    private final RdCascadeDeleteService cascade;
 
     RdProjectService(RdProjectMapper projects, RdProjectLocks locks, ObjectAccessService access,
-                     SystemLookups lookups, OperationAudit audit, BusinessClock clock) {
+                     SystemLookups lookups, OperationAudit audit, BusinessClock clock, RdCascadeDeleteService cascade) {
         this.projects = projects;
         this.locks = locks;
         this.access = access;
         this.lookups = lookups;
         this.audit = audit;
         this.clock = clock;
+        this.cascade = cascade;
     }
 
     @Transactional(readOnly = true)
     public PageResult<Project> list(CurrentUser actor, RdProjectFilter filter, String sort, int pageNum, int pageSize) {
         long offset = RdQueries.offset(pageNum, pageSize);
         var query = filter.query(actor, access);
-        return new PageResult<>(projects.list(query, RdProjectFilter.order(sort), offset, pageSize),
+        return new PageResult<>(projects.list(query, RdProjectFilter.order(sort), offset, pageSize,
+                access.scope(actor, RD_TASK, "t"), clock.businessDate()),
                 projects.count(query), pageNum, pageSize);
     }
 
     @Transactional(readOnly = true)
     public Project detail(CurrentUser actor, long id) {
         readable(actor, id);
-        return row(id);
+        return progressRow(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -76,7 +81,7 @@ class RdProjectService {
         }
         long id = projects.insert(number, input, manager(input, null), clock.utcDateTime());
         record(actor, id, "CREATE");
-        return row(id);
+        return progressRow(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -91,7 +96,7 @@ class RdProjectService {
         }
         projects.update(id, input, manager(input, state.managerId()), clock.utcDateTime());
         record(actor, id, "UPDATE");
-        return row(id);
+        return progressRow(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -108,7 +113,7 @@ class RdProjectService {
         validateMove(actor, project, input.parentId(), states);
         projects.move(id, input.parentId(), project.version(), clock.utcDateTime());
         record(actor, id, "MOVE");
-        return row(id);
+        return progressRow(actor, id);
     }
 
     private void validateMove(CurrentUser actor, ProjectState project, Long newParent, Map<Long, ProjectState> states) {
@@ -138,7 +143,7 @@ class RdProjectService {
             default -> changeStatus(state, input);
         }
         record(actor, id, input.action().name());
-        return row(id);
+        return progressRow(actor, id);
     }
 
     private void archive(CurrentUser actor, ProjectState state) {
@@ -188,15 +193,20 @@ class RdProjectService {
         readable(actor, id);
         RdChecks.version(version, state.version());
         requireUnarchived(state);
-        if (state.status() != NOT_STARTED) {
-            throw RdChecks.conflict("仅未开始的项目可以删除");
+        if (projects.hasChildProjects(id)) {
+            throw RdChecks.dependency("请先删除或移出子级研发项目");
         }
-        if (projects.hasDependency(id)) {
-            throw RdChecks.dependency("项目仍包含关联业务记录");
-        }
-        access.requireNoCollaborationDependency(new ObjectKey(RD_PROJECT, id));
+        var project = row(id);
+        var now = clock.utcDateTime();
+        int unlinkedIssues = projects.unlinkIssues(id, now);
+        int unlinkedPresales = projects.unlinkPresales(id, now);
+        var records = cascade.deleteProjectRecords(id);
         projects.delete(id, version);
-        record(actor, id, "DELETE");
+        var summary = JsonNodeFactory.instance.objectNode().put("projectNo", project.projectNo())
+                .put("name", project.name()).put("taskCount", records.taskCount())
+                .put("packageCount", records.packageCount()).put("unlinkedIssueCount", unlinkedIssues)
+                .put("unlinkedPresalesCount", unlinkedPresales);
+        audit.record(actor.id(), RD_PROJECT.name(), id, "DELETE", summary);
     }
 
     private ProjectState editable(CurrentUser actor, long id, Long version) {
@@ -221,6 +231,11 @@ class RdProjectService {
 
     private Project row(long id) {
         return projects.find(id).orElseThrow(RdChecks::notFound);
+    }
+
+    private Project progressRow(CurrentUser actor, long id) {
+        return projects.find(id, access.scope(actor, RD_TASK, "t"), clock.businessDate())
+                .orElseThrow(RdChecks::notFound);
     }
 
     private void record(CurrentUser actor, long id, String action) {

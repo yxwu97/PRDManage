@@ -14,6 +14,9 @@ import { idFrom } from '../rd/presentation'
 import BlobThumbnail from './BlobThumbnail.vue'
 import ProductSelect from './ProductSelect.vue'
 import { deviceSorts, modelStatuses } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const productId = idFrom(route.query.productId) ?? ''
@@ -33,7 +36,7 @@ function link(item: Device, edit = false) {
 </script>
 <template>
   <div class="actions page-actions">
-    <RouterLink class="button primary" :to="{ path: '/device-models/new', query: { productId: filters.productId } }">新建设备型号</RouterLink>
+    <RouterLink v-if="session.can('DEVICE_MODEL', 'CREATE')" class="button primary" :to="{ path: '/device-models/new', query: { productId: filters.productId } }">新建设备型号</RouterLink>
   </div>
   <ListFilters @query="query" @reset="reset">
     <label class="filter-field">设备名称或型号<input v-model="state.draft.q" placeholder="输入名称或型号" /></label>
@@ -44,17 +47,17 @@ function link(item: Device, edit = false) {
     :loading="loading" :failure="failure" @retry="load" @page="state.pageNum = $event" @size="changeSize">
     <template #actions>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="deviceSorts" @update:model-value="changeSort" /></label>
-      <button class="button" type="button" @click="exportOpen = true">导出</button>
+      <button v-if="session.can('DEVICE_MODEL', 'EXPORT')" class="button" type="button" @click="exportOpen = true">导出</button>
     </template>
     <table>
       <thead><tr><th>缩略图</th><th class="table-name">设备名称</th><th>型号</th><th class="table-name">所属产品</th><th>销售状态</th><th>维护者</th><th>操作</th></tr></thead>
       <tbody><tr v-for="item in rows" :key="item.id">
         <td><BlobThumbnail :file-id="item.thumbnailFileId" :alt="item.name" /></td>
         <td class="table-name"><button class="text-button" type="button" @click="summary(item)">{{ item.name }}</button></td>
-        <td class="mono">{{ item.modelNo }}</td><td class="table-name">{{ item.productName }}</td><td><BusinessStatus :status="item.status" :labels="modelStatuses" /></td>
+        <td class="mono">{{ item.modelNo }}</td><td class="table-name">{{ item.productName || '—' }}</td><td><BusinessStatus :status="item.status" :labels="modelStatuses" /></td>
         <td class="table-summary">{{ item.maintainerName ?? '—' }}</td><td><div class="actions">
           <RouterLink class="text-button" :to="link(item)">详情</RouterLink>
-          <RouterLink class="text-button" :to="link(item, true)">编辑</RouterLink>
+          <RouterLink v-if="session.can('DEVICE_MODEL', 'EDIT')" class="text-button" :to="link(item, true)">编辑</RouterLink>
         </div></td>
       </tr></tbody>
     </table>
@@ -62,7 +65,7 @@ function link(item: Device, edit = false) {
   <DetailsDrawer v-model="drawer" title="设备型号概览">
     <dl v-if="selected" class="record-details">
       <dt>设备名称</dt><dd>{{ selected.name }}</dd><dt>型号</dt><dd>{{ selected.modelNo }}</dd>
-      <dt>所属产品</dt><dd>{{ selected.productName }}</dd><dt>销售状态</dt><dd>{{ modelStatuses[selected.status] }}</dd>
+      <dt>所属产品</dt><dd>{{ selected.productName || '—' }}</dd><dt>销售状态</dt><dd>{{ modelStatuses[selected.status] }}</dd>
       <dt>发布 / 停产</dt><dd>{{ selected.releasedOn ?? '—' }} / {{ selected.discontinuedOn ?? '—' }}</dd>
       <dt>维护者</dt><dd>{{ selected.maintainerName ?? '—' }}</dd><dt>说明</dt><dd>{{ selected.description ?? '—' }}</dd>
     </dl>

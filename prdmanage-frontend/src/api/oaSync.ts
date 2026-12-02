@@ -20,7 +20,7 @@ export type PresalesOaSettings = Omit<OaSettings, 'priorityItemId'>
 export interface OaRun {
   runId: EntityId
   status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'PARTIAL_FAILED' | 'FAILED'
-  stage: 'QUEUED' | 'FETCHING' | 'APPLYING' | 'DONE'
+  stage: 'QUEUED' | 'FETCHING' | 'APPLYING' | 'REPLAYING' | 'DONE'
   startDate: string
   rawRowCount: number | null
   totalCount: number | null

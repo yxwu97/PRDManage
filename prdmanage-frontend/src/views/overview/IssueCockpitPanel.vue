@@ -1,16 +1,25 @@
 <script setup lang="ts">
-import { overviewApi, type AlertPeopleFilter, type ProjectFilter } from '../../api/overview'
+import { overviewApi, type AlertPeopleFilter, type IssueMetric, type ProjectFilter } from '../../api/overview'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import CockpitTrendFilters from './CockpitTrendFilters.vue'
 import IssueMonthlyChart from './IssueMonthlyChart.vue'
 import IssueOverdueChart from './IssueOverdueChart.vue'
+import { cockpitIssueMetricLink } from './navigation'
 import { useCockpitOwnerTrends } from './useCockpitOwnerTrends'
 
-const props = defineProps<{ project?: ProjectFilter; refreshKey: number }>()
+const props = defineProps<{ project?: ProjectFilter; from: string; refreshKey: number }>()
 const emit = defineEmits<{ alerts: [people?: AlertPeopleFilter]; forbidden: []; invalidProject: [] }>()
 const { metrics, selection, includeInactive, loading, failure, ownerIds, ownerOptions, ownerLabels,
   load, changeSelection, changeInactive } = useCockpitOwnerTrends(props, overviewApi.issueMetrics,
   () => emit('forbidden'), () => emit('invalidProject'))
+
+const columns: { key: IssueMetric; label: string; columnClass: string }[] = [
+  { key: 'overdue', label: '逾期工单数', columnClass: 'owner-overdue' },
+  { key: 'superOverdue', label: '超级预警', columnClass: 'owner-super' },
+  { key: 'monthCompleted', label: '当月完成数量', columnClass: 'owner-completed' },
+  { key: 'unresolvedCount', label: '未解决数量', columnClass: 'owner-open' },
+  { key: 'openCount', label: '未关闭数量', columnClass: 'owner-open' },
+]
 
 function peopleFilter(ownerId: string | null): AlertPeopleFilter {
   return ownerId === null ? { unassigned: true } : { ownerId }
@@ -26,30 +35,31 @@ function peopleFilter(ownerId: string | null): AlertPeopleFilter {
     <template v-if="metrics">
       <div class="trend-summary">
         <dl class="summary-counts">
-          <div>
-            <dt><button type="button" class="text-button" @click="emit('alerts')">逾期工单数</button></dt>
-            <dd>{{ metrics.overdue }}</dd>
-          </div>
-          <div>
-            <dt>超级预警<small>逾期超过 {{ metrics.superOverdueDays }} 天</small></dt>
-            <dd class="late">{{ metrics.superOverdue }}</dd>
+          <div v-for="column in columns" :key="column.key">
+            <dt>{{ column.label }}<small v-if="column.key === 'superOverdue'">逾期超过 {{ metrics.superOverdueDays }} 天</small></dt>
+            <dd>
+              <RouterLink v-if="metrics[column.key] > 0" class="issue-count-link" :class="{ late: column.key === 'superOverdue' }"
+                :to="cockpitIssueMetricLink(column.key, metrics.businessDate, project, from)"
+                :aria-label="column.label + ' ' + metrics[column.key] + ' 条'">{{ metrics[column.key] }}</RouterLink>
+              <template v-else>{{ metrics[column.key] }}</template>
+            </dd>
           </div>
         </dl>
         <div class="overview-table-scroll owner-breakdown" role="region" aria-label="责任人工单统计" tabindex="0">
           <table v-if="metrics.byOwner.length" class="overview-table">
-            <colgroup><col class="owner-name"><col class="owner-overdue"><col class="owner-super">
-              <col class="owner-completed"><col class="owner-open"><col class="owner-open"></colgroup>
-            <thead><tr><th scope="col" class="table-name">责任人</th><th scope="col">逾期工单数</th>
-              <th scope="col">超级预警</th><th scope="col">当月完成数量</th><th scope="col">未解决数量</th><th scope="col">未关闭数量</th></tr></thead>
+            <colgroup><col class="owner-name"><col v-for="column in columns" :key="column.key" :class="column.columnClass"></colgroup>
+            <thead><tr><th scope="col" class="table-name">责任人</th>
+              <th v-for="column in columns" :key="column.key" scope="col">{{ column.label }}</th></tr></thead>
             <tbody>
               <tr v-for="row in metrics.byOwner" :key="row.ownerId ?? 'unassigned'">
                 <td class="table-name"><button type="button" class="text-button" @click="emit('alerts', peopleFilter(row.ownerId))">{{ row.displayName }}</button>
                   <small v-if="row.userNo">{{ row.userNo }}</small></td>
-                <td>{{ row.overdue }}</td>
-                <td :class="{ late: row.superOverdue > 0 }">{{ row.superOverdue }}</td>
-                <td>{{ row.monthCompleted }}</td>
-                <td>{{ row.unresolvedCount }}</td>
-                <td>{{ row.openCount }}</td>
+                <td v-for="column in columns" :key="column.key">
+                  <RouterLink v-if="row[column.key] > 0" class="issue-count-link" :class="{ late: column.key === 'superOverdue' }"
+                    :to="cockpitIssueMetricLink(column.key, metrics.businessDate, project, from, row)"
+                    :aria-label="row.displayName + ' · ' + column.label + ' ' + row[column.key] + ' 条'">{{ row[column.key] }}</RouterLink>
+                  <template v-else>{{ row[column.key] }}</template>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -79,4 +89,6 @@ function peopleFilter(ownerId: string | null): AlertPeopleFilter {
 .owner-super { width: 12%; }
 .owner-completed { width: 17%; }
 .owner-open { width: 15%; }
+.issue-count-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.issue-count-link.late { color: var(--danger); }
 </style>

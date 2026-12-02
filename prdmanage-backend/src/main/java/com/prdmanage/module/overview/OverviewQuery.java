@@ -5,9 +5,11 @@ import static com.prdmanage.module.overview.OverviewTypes.ProjectType.*;
 import com.prdmanage.common.ApiException;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.access.ObjectAccessService;
+import com.prdmanage.module.access.ObjectKey;
 import com.prdmanage.module.access.TargetType;
 import com.prdmanage.module.overview.OverviewTypes.ProjectQuery;
 import com.prdmanage.module.overview.OverviewTypes.ProjectType;
+import com.prdmanage.module.system.permission.PermissionService;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +89,23 @@ final class OverviewQuery {
 
     static ApiException invalid(String message) {
         return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", message);
+    }
+
+    static void requireView(PermissionService permissions, CurrentUser actor, String module, String label) {
+        if (!permissions.hasAction(actor, module, "VIEW")) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OPERATION_FORBIDDEN", "无" + label + "查看权限");
+        }
+    }
+
+    static void requireProject(ObjectAccessService access, CurrentUser actor, ProjectQuery project) {
+        ProjectType type = project.projectType();
+        Long id = project.projectId();
+        if ((type == null) != (id == null) || id != null && id < 1) {
+            throw invalid("项目类型和 ID 须同时提供");
+        }
+        if (id != null && access.requireReadable(actor, new ObjectKey(TargetType.valueOf(type.name()), id)).archived()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "项目不可用");
+        }
     }
 
     static String like(String q) {

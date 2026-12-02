@@ -4,6 +4,8 @@ import {
   type ListParams, type User,
 } from '../../api/system'
 import { formatTime, statusLabels } from '../../utils/format'
+import type { EntityId } from '../../utils/decimalString'
+import type { RoleOption } from '../../api/role'
 
 export type Kind = 'departments' | 'users' | 'dictionaries' | 'items'
 export type SystemRecord = Department | User | Dictionary | DictionaryItem
@@ -35,6 +37,7 @@ export const profiles: Record<Kind, Profile> = {
     columns: [
       { key: 'name', label: '部门名称' }, { key: 'deptNo', label: '部门编号' },
       { key: 'parentId', label: '上级部门' }, { key: 'leaderId', label: '负责人' },
+      { key: 'memberCount', label: '成员数' }, { key: 'roles', label: '已分配角色' },
       { key: 'status', label: '状态' }, { key: 'sortOrder', label: '排序' },
     ],
     detail: [{ key: 'description', label: '部门描述' }, { key: 'updateTime', label: '更新时间' }],
@@ -54,10 +57,11 @@ export const profiles: Record<Kind, Profile> = {
     columns: [
       { key: 'displayName', label: '姓名' }, { key: 'userNo', label: '登录账号' },
       { key: 'departmentName', label: '所属部门' }, { key: 'jobTitle', label: '职务' },
-      { key: 'systemAdmin', label: '系统管理员' }, { key: 'status', label: '账号状态' },
+      { key: 'directRoles', label: '角色' }, { key: 'status', label: '账号状态' },
     ],
     detail: [
-      { key: 'phone', label: '联系电话' }, { key: 'email', label: '电子邮箱' }, { key: 'updateTime', label: '更新时间' },
+      { key: 'phone', label: '联系电话' }, { key: 'email', label: '电子邮箱' },
+      { key: 'systemAdmin', label: '系统管理员' }, { key: 'updateTime', label: '更新时间' },
     ],
     fields: [
       { key: 'displayName', label: '姓名', required: true, length: 120 },
@@ -66,7 +70,6 @@ export const profiles: Record<Kind, Profile> = {
       { key: 'jobTitle', label: '职务', length: 100 },
       { key: 'phone', label: '联系电话', length: 32 },
       { key: 'email', label: '电子邮箱', type: 'email', length: 254 },
-      { key: 'systemAdmin', label: '系统管理员', type: 'boolean' },
     ],
   },
   dictionaries: {
@@ -139,6 +142,17 @@ export function fieldValues(kind: Kind, current?: SystemRecord): FormValues {
   }))
 }
 
+export function assignedRoles(record?: SystemRecord): RoleOption[] {
+  if (record && 'directRoles' in record) return record.directRoles
+  if (record && 'roles' in record) return record.roles
+  return []
+}
+
+export function roleChoices(available: RoleOption[], assigned: RoleOption[]) {
+  const ids = new Set(available.map(role => role.id))
+  return [...available, ...assigned.filter(role => !ids.has(role.id))]
+}
+
 export function passwordErrors(password: string, confirmation: string, field: 'initialPassword' | 'newPassword') {
   const errors: Record<string, string> = {}
   if (!password.trim() || password.length < 8 || new TextEncoder().encode(password).length > 72) {
@@ -150,6 +164,7 @@ export function passwordErrors(password: string, confirmation: string, field: 'i
 
 export async function saveRecord(
   kind: Kind, parentId: string, current: SystemRecord | undefined, fields: FormValues, initialPassword = '',
+  roleIds?: EntityId[], systemAdmin = false,
 ): Promise<User | undefined> {
   const status: EnabledStatus = fields.status === 'DISABLED' ? 'DISABLED' : 'ACTIVE'
   const version = current?.version
@@ -158,7 +173,7 @@ export async function saveRecord(
       const data = {
         parentId: fields.parentId || null, name: fields.name.trim(), deptNo: fields.deptNo.trim(),
         leaderId: fields.leaderId || null, status, sortOrder: Number(fields.sortOrder || '0'),
-        description: fields.description, version,
+        description: fields.description, version, roleIds,
       }
       if (current) await departmentApi.update(current.id, data)
       else await departmentApi.create(data)
@@ -168,7 +183,7 @@ export async function saveRecord(
       const data = {
         displayName: fields.displayName.trim(), departmentId: fields.departmentId,
         jobTitle: fields.jobTitle, phone: fields.phone, email: fields.email.trim(),
-        systemAdmin: fields.systemAdmin === 'true',
+        systemAdmin, roleIds,
       }
       return current ? userApi.update(current.id, { ...data, version }) : userApi.create({ ...data, initialPassword })
     }

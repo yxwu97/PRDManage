@@ -1,6 +1,8 @@
 package com.prdmanage.module.auth;
 
 import com.prdmanage.common.ApiErrors;
+import com.prdmanage.common.CurrentUser;
+import com.prdmanage.module.system.permission.PermissionService;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
 
@@ -12,14 +14,16 @@ public class AuthService {
     private final PasswordPolicy passwords;
     private final AuthRateLimiter limiter;
     private final AccountCredentialsService credentials;
+    private final PermissionService permissions;
 
     AuthService(AccountMapper accounts, JwtSessions sessions, PasswordPolicy passwords, AuthRateLimiter limiter,
-                AccountCredentialsService credentials) {
+                AccountCredentialsService credentials, PermissionService permissions) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.passwords = passwords;
         this.limiter = limiter;
         this.credentials = credentials;
+        this.permissions = permissions;
     }
 
     public SessionAuthenticationFilter filter(ApiErrors errors) {
@@ -34,7 +38,15 @@ public class AuthService {
                 || account == null || !account.active()) {
             throw AuthFailure.loginRejected();
         }
-        return sessions.open(account);
+        var user = authenticatedUser(account.currentUser());
+        var session = sessions.open(account);
+        return new AuthDtos.Session(session.token(), session.expiresAt(), user);
+    }
+
+    AuthDtos.AuthenticatedUser authenticatedUser(CurrentUser user) {
+        var grants = permissions.effectiveSnapshot(user.id(), user.systemAdmin());
+        return new AuthDtos.AuthenticatedUser(user.id(), user.userNo(), user.displayName(), user.systemAdmin(),
+                grants.roleCodes(), grants.menus(), grants.permissions());
     }
 
     void changePassword(long userId, long epoch, AuthDtos.ChangePassword request) {

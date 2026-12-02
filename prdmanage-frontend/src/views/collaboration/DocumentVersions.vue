@@ -15,6 +15,9 @@ import DocumentInput from './DocumentInput.vue'
 import DocumentFileActions from './DocumentFileActions.vue'
 import { requestIdForPayload } from './presentation'
 import { documentDescription, uploadDocument, validateDocumentFile } from './useDocumentForm'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ document: DocumentItem; readOnly?: boolean }>()
 const open = defineModel<boolean>({ required: true })
@@ -94,7 +97,7 @@ function save() {
   <ModalPanel v-model="open" :title="document.name + ' · 版本'" drawer :dismissible="!pending" class="version-window">
     <div class="actions version-tools">
       <span class="muted">当前版本 {{ document.currentVersion.versionNo }}</span>
-      <button v-if="!readOnly && !document.readOnly && !adding" class="button primary" type="button" @click="adding = true">追加版本</button>
+      <button v-if="!readOnly && !document.readOnly && !adding && session.can('DOCUMENT', 'EDIT')" class="button primary" type="button" @click="adding = true">追加版本</button>
     </div>
     <form v-if="adding" class="surface append-form" @submit.prevent="save">
       <div class="form-grid">

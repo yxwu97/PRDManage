@@ -10,6 +10,9 @@ import { richImageIds } from '../../components/editor/richText'
 import { useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 import { issueActions } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ issue: IssueDetail }>()
 const emit = defineEmits<{ changed: [IssueDetail] }>()
@@ -23,6 +26,7 @@ const imageBusy = ref(false)
 const { pending, failure, fields, submit } = useFormFeedback()
 const { notify } = useNotice()
 const actions = computed<IssueAction[]>(() => {
+  if (!session.can('ISSUE', 'EDIT')) return []
   switch (props.issue.status) {
     case 'UNASSIGNED': return ['ASSIGN']
     case 'IN_PROGRESS': return ['RESOLVE']

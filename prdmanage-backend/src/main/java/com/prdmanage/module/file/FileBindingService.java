@@ -5,6 +5,7 @@ import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.access.ObjectKey;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +72,18 @@ public class FileBindingService {
         long versionId = insertVersion.getAsLong();
         files.transition(file.id(), FileState.BOUND, null, now);
         return versionId;
+    }
+
+    /** Releases files after their caller has removed the owning rows in the same transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void unbindRemovedFiles(Collection<Long> fileIds) {
+        var now = clock.utcDateTime();
+        for (long id : new TreeSet<>(fileIds)) {
+            var file = files.lock(id).orElseThrow(FileErrors::invalidBinding);
+            if (file.state() == FileState.BOUND && !bindings.hasBinding(id)) {
+                files.transition(id, FileState.UNBOUND, now.plus(settings.unboundRetention), now);
+            }
+        }
     }
 
     /** Call while holding the device-model write lock. */

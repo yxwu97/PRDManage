@@ -30,8 +30,8 @@ class AuthController {
     }
 
     @GetMapping("/me")
-    ResponseEntity<Result<CurrentUser>> me(@AuthenticationPrincipal CurrentUser user) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Result.ok(user));
+    ResponseEntity<Result<AuthDtos.AuthenticatedUser>> me(@AuthenticationPrincipal CurrentUser user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Result.ok(auth.authenticatedUser(user)));
     }
 
     @PostMapping("/logout")

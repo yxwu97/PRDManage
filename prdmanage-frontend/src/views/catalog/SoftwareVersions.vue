@@ -6,6 +6,9 @@ import ModalPanel from '../../components/common/ModalPanel.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { useFormFeedback, describeError } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ product: Product }>()
 const emit = defineEmits<{ published: [Product] }>()
@@ -59,7 +62,7 @@ onMounted(load)
 <template>
   <section class="surface catalog-panel">
     <div class="catalog-panel-heading"><h2>版本管理</h2>
-      <button class="button primary" type="button" @click="select()">新建版本</button></div>
+      <button v-if="session.can('PRODUCT', 'CREATE')" class="button primary" type="button" @click="select()">新建版本</button></div>
     <LoadFeedback :loading="loading" :failure="loadError" :empty="!rows.length" empty-text="暂无软件版本" @retry="load">
       <table>
         <thead><tr><th class="table-name">版本号</th><th>发布日期</th><th class="table-summary">版本变更</th><th class="table-summary">重要提示</th><th class="table-summary">数据库要求</th><th>操作</th></tr></thead>
@@ -67,8 +70,8 @@ onMounted(load)
           <td class="mono table-name">{{ item.versionNo }} <small v-if="item.id === product.currentVersionId">当前版本</small></td>
           <td class="table-date">{{ item.releasedOn ?? '—' }}</td><td class="table-summary">{{ item.changes ?? '—' }}</td><td class="table-summary">{{ item.importantNotice ?? '—' }}</td>
           <td class="table-summary">{{ item.databaseRequirement ?? '—' }}</td>
-          <td><div class="actions"><button class="text-button" type="button" @click="select(item)">编辑</button>
-            <button class="text-button" type="button" @click="select(item, true)">{{ item.id === product.currentVersionId ? '更正发布日期' : '发布为当前版' }}</button></div></td>
+          <td><div class="actions"><button v-if="session.can('PRODUCT', 'EDIT')" class="text-button" type="button" @click="select(item)">编辑</button>
+            <button v-if="session.can('PRODUCT', 'EDIT')" class="text-button" type="button" @click="select(item, true)">{{ item.id === product.currentVersionId ? '更正发布日期' : '发布为当前版' }}</button></div></td>
         </tr></tbody>
       </table>
     </LoadFeedback>

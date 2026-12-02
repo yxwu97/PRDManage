@@ -1,0 +1,10 @@
+{
+  "dispatcher": "/root",
+  "agent": "/root/plan_review",
+  "tool": "collaboration.spawn_agent",
+  "role": "ewan-plan-reviewer",
+  "run_id": "prdmanage-20261201-rd-opt11-review",
+  "subject_plan": "plan/plan-20261201-研发项目优化11.md",
+  "sha256": "fb14cbcc3c42749d8484eaf5ea3e4b0dc085786c7dda29f6e951ee0b1f08ff11",
+  "reviewer_result_received": true
+}

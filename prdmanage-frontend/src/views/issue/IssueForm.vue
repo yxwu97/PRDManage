@@ -41,12 +41,20 @@ const items = ref<DictionaryItem[][]>([[], [], [], []])
 const type = ref<IssueType>(route.query.type === 'BUG' ? 'BUG' : 'REQUIREMENT')
 const status = ref<IssueStatus>('UNASSIGNED')
 const actualDate = ref('')
+const closedDate = ref('')
 const confirmUnassign = ref(false)
 const writable = computed(() => !issue.value || ['UNASSIGNED', 'IN_PROGRESS'].includes(issue.value.status))
 const statusChanged = computed(() => !!issue.value && status.value !== issue.value.status)
 const unassigning = computed(() => statusChanged.value && status.value === 'UNASSIGNED')
 const assigning = computed(() => statusChanged.value && status.value === 'IN_PROGRESS')
 const reopening = computed(() => !writable.value && (unassigning.value || assigning.value))
+const closing = computed(() => status.value === 'CLOSED')
+const closedDateHint = computed(() => {
+  const originallyClosed = issue.value?.status === 'CLOSED'
+  if (!closing.value && originallyClosed) return '改为非已关闭状态将清空关闭日期。'
+  if (closing.value && !originallyClosed && !closedDate.value) return '留空默认使用当前业务日期。'
+  return undefined
+})
 const showParticipants = computed(() => assigning.value || (issue.value?.status === 'IN_PROGRESS' && !unassigning.value))
 const draft = reactive<IssueWrite & { solutionHtml: string }>({
   title: '', priorityItemId: id ? null : '', importanceItemId: null, urgencyItemId: null, moduleItemId: null,
@@ -97,6 +105,7 @@ function hydrate(existing: IssueDetail) {
   type.value = existing.type
   status.value = existing.status
   actualDate.value = existing.actualCompletionDate ?? ''
+  closedDate.value = existing.status === 'CLOSED' ? existing.closedOn ?? '' : ''
   Object.assign(draft, {
     title: existing.title, priorityItemId: existing.priorityItemId, importanceItemId: existing.importanceItemId,
     urgencyItemId: existing.urgencyItemId, moduleItemId: existing.moduleItemId, rdProjectId: existing.rdProjectId,
@@ -127,6 +136,8 @@ function updateFields(existing: IssueDetail): IssueUpdate {
   if (!reopening.value && actualDate.value !== (existing.actualCompletionDate ?? '')) {
     data.actualCompletionDate = actualDate.value || null
   }
+  const previousClosedDate = existing.status === 'CLOSED' ? existing.closedOn ?? '' : ''
+  if (closing.value && closedDate.value !== previousClosedDate) data.closedOn = closedDate.value || null
   if (showParticipants.value) {
     data.participants = (writable.value ? participantDraft.value : ownerDraft.value).filter(person => person.userId)
   }
@@ -182,6 +193,11 @@ onMounted(load)
               v-slot="{ id: field, descriptionId }">
               <input :id="field" :value="reopening ? '' : actualDate" :disabled="reopening" :aria-describedby="descriptionId"
                 type="date" @input="actualDate = ($event.target as HTMLInputElement).value" />
+            </FormField>
+            <FormField label="关闭日期" :error="fields.closedOn" :hint="closedDateHint"
+              v-slot="{ id: field, descriptionId }">
+              <input :id="field" :value="closing ? closedDate : ''" :disabled="!closing" :aria-describedby="descriptionId"
+                type="date" min="1000-01-01" max="9999-12-31" @input="closedDate = ($event.target as HTMLInputElement).value" />
             </FormField>
           </template>
           <template v-if="writable">

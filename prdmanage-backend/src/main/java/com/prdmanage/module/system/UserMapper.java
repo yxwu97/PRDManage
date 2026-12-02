@@ -1,10 +1,12 @@
 package com.prdmanage.module.system;
 
 import com.prdmanage.common.PageResult;
+import com.prdmanage.module.system.role.RoleTypes.RoleOption;
 import com.prdmanage.module.system.SystemDtos.User;
 import com.prdmanage.module.system.SystemDtos.UserOption;
 import com.prdmanage.module.system.SystemDtos.UserWrite;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -25,6 +27,10 @@ public class UserMapper {
             """;
     private static final String FILTERS = """
             AND (:status IS NULL OR u.status=:status) AND (:departmentId IS NULL OR u.department_id=:departmentId)
+            AND (:roleId IS NULL OR EXISTS(
+                SELECT 1 FROM t_role r WHERE r.id=:roleId AND r.status='ACTIVE'
+                  AND (EXISTS(SELECT 1 FROM t_user_role ur WHERE ur.role_id=r.id AND ur.user_id=u.id)
+                    OR EXISTS(SELECT 1 FROM t_department_role dr WHERE dr.role_id=r.id AND dr.department_id=u.department_id))))
             """;
     private final JdbcClient jdbc;
 
@@ -32,9 +38,9 @@ public class UserMapper {
         this.jdbc = jdbc;
     }
 
-    Optional<User> get(long id) {
+    Optional<UserRow> get(long id) {
         return jdbc.sql("SELECT " + FIELDS + JOIN + "WHERE u.id=:id")
-                .param("id", id).query(User.class).optional();
+                .param("id", id).query(UserRow.class).optional();
     }
 
     Optional<LockedUser> lock(long id) {
@@ -57,13 +63,13 @@ public class UserMapper {
                 .param("id", id).query(Boolean.class).single();
     }
 
-    PageResult<User> list(String pattern, String status, Long departmentId, SystemChecks.Page page) {
+    PageResult<UserRow> list(String pattern, String status, Long departmentId, Long roleId, SystemChecks.Page page) {
         String where = JOIN + SEARCH + FILTERS;
-        int total = filters(jdbc.sql("SELECT COUNT(*) " + where), pattern, status, departmentId)
+        int total = filters(jdbc.sql("SELECT COUNT(*) " + where), pattern, status, departmentId, roleId)
                 .query(Integer.class).single();
         var rows = filters(jdbc.sql("SELECT " + FIELDS + where + "ORDER BY u.update_time DESC,u.id DESC"
-                        + " LIMIT :size OFFSET :start"), pattern, status, departmentId)
-                .param("size", page.size()).param("start", page.offset()).query(User.class).list();
+                        + " LIMIT :size OFFSET :start"), pattern, status, departmentId, roleId)
+                .param("size", page.size()).param("start", page.offset()).query(UserRow.class).list();
         return new PageResult<>(rows, total, page.number(), page.size());
     }
 
@@ -86,9 +92,9 @@ public class UserMapper {
     long insert(String number, UserWrite data, String passwordHash, LocalDateTime now) {
         var keys = new GeneratedKeyHolder();
         values(jdbc.sql("""
-                INSERT INTO t_user(user_no,display_name,department_id,job_title,phone,email,status,is_system_admin,
+                INSERT INTO t_user(user_no,display_name,department_id,job_title,phone,email,status,
                     password_hash,create_time,update_time)
-                VALUES (:number,:name,:departmentId,:jobTitle,:phone,:email,'ACTIVE',:admin,:passwordHash,:now,:now)
+                VALUES (:number,:name,:departmentId,:jobTitle,:phone,:email,'ACTIVE',:passwordHash,:now,:now)
                 """), data, now).param("number", number).param("passwordHash", passwordHash).update(keys, "id");
         return keys.getKey().longValue();
     }
@@ -96,7 +102,7 @@ public class UserMapper {
     void update(long id, UserWrite data, LocalDateTime now) {
         values(jdbc.sql("""
                 UPDATE t_user SET display_name=:name,department_id=:departmentId,job_title=:jobTitle,
-                    phone=:phone,email=:email,is_system_admin=COALESCE(:admin,is_system_admin),
+                    phone=:phone,email=:email,
                     version=version+1,update_time=:now WHERE id=:id
                 """), data, now).param("id", id).update();
     }
@@ -113,6 +119,11 @@ public class UserMapper {
                 .param("id", id).param("now", now).update();
     }
 
+    void touch(long id, LocalDateTime now) {
+        jdbc.sql("UPDATE t_user SET update_time=:now,version=version+1 WHERE id=:id")
+                .param("id", id).param("now", now).update();
+    }
+
     void reset(long id, String passwordHash, LocalDateTime now) {
         jdbc.sql("""
                 UPDATE t_user SET password_hash=:passwordHash,session_epoch=session_epoch+1,
@@ -121,14 +132,24 @@ public class UserMapper {
     }
 
     private JdbcClient.StatementSpec filters(JdbcClient.StatementSpec statement, String pattern, String status,
-                                             Long departmentId) {
-        return statement.param("pattern", pattern).param("status", status).param("departmentId", departmentId);
+                                             Long departmentId, Long roleId) {
+        return statement.param("pattern", pattern).param("status", status).param("departmentId", departmentId)
+                .param("roleId", roleId);
     }
 
     private JdbcClient.StatementSpec values(JdbcClient.StatementSpec statement, UserWrite data, LocalDateTime now) {
         return statement.param("name", data.displayName().strip()).param("departmentId", data.departmentId())
                 .param("jobTitle", SystemChecks.text(data.jobTitle())).param("phone", SystemChecks.text(data.phone()))
-                .param("email", SystemChecks.text(data.email())).param("admin", data.systemAdmin()).param("now", now);
+                .param("email", SystemChecks.text(data.email())).param("now", now);
+    }
+
+    record UserRow(long id, String userNo, String displayName, long departmentId, String departmentName,
+                   String jobTitle, String phone, String email, String status, boolean systemAdmin, boolean passwordSet,
+                   long version, LocalDateTime createTime, LocalDateTime updateTime) {
+        User view(List<RoleOption> direct, List<RoleOption> inherited) {
+            return new User(id, userNo, displayName, departmentId, departmentName, jobTitle, phone, email, status,
+                    systemAdmin, passwordSet, version, createTime, updateTime, direct, inherited);
+        }
     }
 
     record LockedUser(long departmentId, String status, long version) {

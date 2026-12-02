@@ -6,8 +6,11 @@ import FormField from '../../components/common/FormField.vue'
 import { useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 import { projectActions } from './presentation'
+import { useSessionStore } from '../../stores/session'
 
-const props = defineProps<{ project: Project; compact?: boolean }>()
+const session = useSessionStore()
+
+const props = defineProps<{ project: Project; compact?: boolean; deleteOnly?: boolean }>()
 const emit = defineEmits<{ changed: [Project]; removed: [] }>()
 const action = ref<ProjectAction | 'DELETE' | 'MOVE'>()
 const open = ref(false)
@@ -19,11 +22,12 @@ const { notify } = useNotice()
 
 const labels = { ...projectActions, DELETE: '删除', MOVE: '移动项目' }
 const available = computed<ProjectAction[]>(() => {
+  if (props.deleteOnly || !session.can('RD_PROJECT', 'EDIT')) return []
   const p = props.project
   if (p.archived) return p.canRestore ? ['RESTORE'] : []
   return ({ NOT_STARTED: ['START', 'ARCHIVE'], IN_PROGRESS: ['HOLD', 'CLOSE'], ON_HOLD: ['RESUME', 'CLOSE'], CLOSED: ['ARCHIVE'] } as const)[p.status].slice()
 })
-const canDelete = computed(() => !props.project.archived && props.project.status === 'NOT_STARTED')
+const canDelete = computed(() => !props.project.archived && session.can('RD_PROJECT', 'DELETE'))
 const title = computed(() => action.value ? labels[action.value] : '')
 async function prepare(next: typeof action.value) {
   action.value = next
@@ -70,17 +74,18 @@ function confirm() {
   <div class="actions">
     <button v-for="entry in available.filter(item => !compact || ['ARCHIVE', 'RESTORE'].includes(item))"
       :key="entry" type="button" class="button" @click="prepare(entry)">{{ labels[entry] }}</button>
-    <button v-if="!compact && !project.archived && project.status !== 'CLOSED'" type="button" class="button" @click="prepare('MOVE')">移动项目</button>
-    <button v-if="canDelete" type="button" class="button danger-button" @click="prepare('DELETE')">删除</button>
+    <button v-if="!deleteOnly && !compact && !project.archived && project.status !== 'CLOSED' && session.can('RD_PROJECT', 'EDIT')" type="button" class="button" @click="prepare('MOVE')">移动项目</button>
+    <button v-if="canDelete" type="button" :class="deleteOnly ? 'text-button danger' : 'button danger-button'" @click="prepare('DELETE')">删除</button>
   </div>
-  <ModalPanel v-model="open" :title="title" :dismissible="!pending">
+  <ModalPanel v-if="action" v-model="open" :title="title" :dismissible="!pending">
     <FormField v-if="action === 'MOVE'" label="上级项目" :error="fields.parentId" v-slot="{ id }">
       <select :id="id" v-model="parentId" :disabled="parentsLoading">
         <option value="">无上级（顶层项目）</option>
         <option v-for="parent in parents" :key="parent.id" :value="parent.id">{{ parent.name }} · {{ parent.projectNo }}</option>
       </select>
     </FormField>
-    <p v-else>{{ action === 'DELETE' ? '确认删除项目' : '确认' + title + '项目' }}「{{ project.name }}」？</p>
+    <p v-else>确认{{ title }}项目「{{ project.name }}」？</p>
+    <p v-if="action === 'DELETE'">将一并删除该项目的任务包、任务、成员及相关文档和评论，并解除关联工单和售前支持的研发项目绑定。</p>
     <p v-if="failure" class="inline-error" role="alert">{{ failure }}</p>
     <template #footer>
       <button class="button" type="button" :disabled="pending" @click="open = false">取消</button>
@@ -90,4 +95,5 @@ function confirm() {
 </template>
 <style scoped>
 .danger-button { color: var(--danger); }
+p { overflow-wrap: anywhere; }
 </style>

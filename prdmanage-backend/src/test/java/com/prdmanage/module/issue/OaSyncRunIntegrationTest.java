@@ -41,6 +41,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 @EnabledIfEnvironmentVariable(named = "PRD_OA_SYNC_IT", matches = "true")
 class OaSyncRunIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String OA_EXPECTED = "2026-12-05";
+    private static final String MANUAL_EXPECTED = "2026-12-07";
+    private static final String OLD_SYNC_TIME = "2026-11-20 01:02:03.123";
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private final String tag = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     private final String account = "OA" + tag.toUpperCase(java.util.Locale.ROOT);
@@ -429,6 +432,123 @@ class OaSyncRunIntegrationTest {
         assertThat(value("SELECT expected_completion_date FROM t_issue WHERE id=" + terminalId)).isEqualTo("2026-12-05");
         assertThat(List.of(issueVersion(editableId), issueVersion(terminalId))).containsExactly(manualVersion, versions.get(1));
         System.out.printf("V02 expected date v3 upgrade=%s repeat=%s manual-and-frozen=%s%n", upgrade, repeat, changed);
+    }
+
+    @Test
+    void skipsExpectedDateWithoutEngineerAndFillsOnlyEligibleDatesAfterOaAssignment() throws Exception {
+        Files.createFile(work.resolve("release"));
+        var automatic = expectedRow("AUTO", false);
+        var manual = expectedRow("MANUAL", false);
+        var assigned = expectedRow("ASSIGNED", false);
+        var terminal = expectedRow("TERMINAL", false);
+        terminal.put("GUIDRQ", "2026-11-25");
+        var reopening = expectedRow("REOPEN", false);
+        reopening.put("GUIDRQ", "2026-11-25");
+        rows = List.of(automatic, manual, assigned, terminal, reopening);
+        String initial = start();
+        awaitStatus(initial, "SUCCEEDED");
+        for (String suffix : List.of("AUTO", "MANUAL", "ASSIGNED", "TERMINAL", "REOPEN")) {
+            var issue = api("GET", "/issues/" + sourceIssue(suffix), null, 200);
+            assertThat(issue.path("requiredCompletionDate").asText()).isEqualTo("2026-11-30");
+            assertThat(issue.path("expectedCompletionDate").isNull()).isTrue();
+        }
+        String manualId = sourceIssue("MANUAL"), assignedId = sourceIssue("ASSIGNED");
+        api("PUT", "/issues/" + manualId,
+                Map.of("version", issueVersion(manualId), "expectedCompletionDate", MANUAL_EXPECTED), 200);
+        assign(assignedId, value("SELECT id FROM t_user WHERE user_no='" + account + "'"));
+        String repeat = start();
+        awaitStatus(repeat, "SUCCEEDED");
+        assertCounts(repeat, 0, 1, 4, 0);
+        assertPendingConflict(manualId, "1");
+        assertExpectedDate("ASSIGNED", null);
+        for (var item : List.of(automatic, manual, terminal, reopening)) {
+            item.put("WENTCLGCS", tag + "工程师" + item.get("DANH"));
+        }
+        reopening.remove("GUIDRQ");
+        String changed = start();
+        awaitStatus(changed, "SUCCEEDED");
+        assertExpectedDate("AUTO", OA_EXPECTED);
+        assertExpectedDate("MANUAL", MANUAL_EXPECTED);
+        assertPendingConflict(manualId, "1");
+        assertThat(assertLifecycle("TERMINAL", "CLOSED", "2026-11-25").path("expectedCompletionDate").isNull()).isTrue();
+        assertThat(assertLifecycle("REOPEN", "IN_PROGRESS", null).path("expectedCompletionDate").asText())
+                .isEqualTo(OA_EXPECTED);
+        System.out.printf("V03 OA empty engineer initial=%s repeat=%s assigned=%s%n", initial, repeat, changed);
+    }
+
+    @Test
+    void replaysMissedMappingsAndKeepsOriginalFetchTimeAndManualLifecycle() throws Exception {
+        Files.createFile(work.resolve("release"));
+        var archived = expectedRow("ARCHIVED", false);
+        archived.put("GUIDRQ", "2026-11-25");
+        var cleared = expectedRow("CLEARED", false);
+        var closed = expectedRow("CLOSED", true);
+        rows = List.of(expectedRow("UNASSIGNED", false), expectedRow("ASSIGNED", false), archived,
+                expectedRow("MANUAL", false), cleared, expectedRow("ENGINEER", true), closed);
+        awaitStatus(start(), "SUCCEEDED");
+        String assigned = sourceIssue("ASSIGNED"), closedId = sourceIssue("CLOSED");
+        assign(assigned, value("SELECT id FROM t_user WHERE user_no='" + account + "'"));
+        editLifecycle("CLOSED", "CLOSED");
+        String closedState = lifecycleState(closedId);
+        downgradeExpected("UNASSIGNED", 3, "2026-11-30", "2026-11-30");
+        for (String suffix : List.of("ASSIGNED", "ARCHIVED", "ENGINEER", "CLOSED")) {
+            downgradeExpected(suffix, 4, OA_EXPECTED, OA_EXPECTED);
+        }
+        downgradeExpected("MANUAL", 4, OA_EXPECTED, MANUAL_EXPECTED);
+        downgradeExpected("CLEARED", 4, OA_EXPECTED, null);
+        var live = expectedRow("LIVE", true);
+        rows = List.of(live);
+        String replay = startBlockedReplay("UNASSIGNED", 8);
+        awaitStatus(replay, "SUCCEEDED");
+        assertCounts(replay, 1, 7, 0, 0);
+        for (String suffix : List.of("UNASSIGNED", "ASSIGNED", "ARCHIVED", "CLEARED")) {
+            assertReplayedExpected(suffix, null, null, "0");
+        }
+        assertReplayedExpected("MANUAL", MANUAL_EXPECTED, OA_EXPECTED, "1");
+        assertReplayedExpected("ENGINEER", OA_EXPECTED, OA_EXPECTED, "0");
+        assertReplayedExpected("CLOSED", OA_EXPECTED, OA_EXPECTED, "0");
+        assertThat(lifecycleState(closedId)).isEqualTo(closedState);
+        String repeat = start();
+        awaitStatus(repeat, "SUCCEEDED");
+        assertCounts(repeat, 0, 0, 1, 0);
+        cleared.put("WENTCLGCS", tag + "新工程师");
+        cleared.put("YUJWCRQ", "2026-12-10");
+        rows = List.of(cleared);
+        String refilled = start();
+        awaitStatus(refilled, "SUCCEEDED");
+        assertExpectedDate("CLEARED", "2026-12-10");
+        assertPendingConflict(sourceIssue("CLEARED"), "0");
+        System.out.printf("V04 local replay=%s repeat=%s refilled=%s%n", replay, repeat, refilled);
+    }
+
+    @Test
+    void protectsManualLifecycleDuringOlderLocalReplayAndMatchingV4LiveUpgrade() throws Exception {
+        Files.createFile(work.resolve("release"));
+        var statuses = List.of("CLOSED", "RESOLVED", "UNASSIGNED");
+        var oldRows = statuses.stream().map(status -> expectedRow(status, true)).toList();
+        rows = oldRows;
+        awaitStatus(start(), "SUCCEEDED");
+        var preserved = new HashMap<String, String>();
+        for (String status : statuses) {
+            editLifecycle(status, status);
+            preserved.put(status, lifecycleState(sourceIssue(status)));
+            downgradeExpected(status, 3, OA_EXPECTED, OA_EXPECTED);
+        }
+        rows = List.of();
+        String replay = start();
+        awaitStatus(replay, "SUCCEEDED");
+        assertCounts(replay, 0, 3, 0, 0);
+        for (String status : statuses) {
+            assertThat(lifecycleState(sourceIssue(status))).isEqualTo(preserved.get(status));
+            downgradeExpected(status, 4, OA_EXPECTED, OA_EXPECTED);
+        }
+        rows = oldRows;
+        String live = start();
+        awaitStatus(live, "SUCCEEDED");
+        assertCounts(live, 0, 3, 0, 0);
+        for (String status : statuses) {
+            assertThat(lifecycleState(sourceIssue(status))).isEqualTo(preserved.get(status));
+        }
     }
 
     @Test
@@ -1066,16 +1186,25 @@ class OaSyncRunIntegrationTest {
     }
 
     private void installBlock(String suffix) throws Exception {
+        installBlock("INSERT", suffix);
+    }
+
+    private void installBlock(String event, String suffix) throws Exception {
         assertThat(value("SELECT GET_LOCK('" + tag + "',0)")).isEqualTo("1");
-        installTrigger("IF NEW.danh='" + tag + suffix + "' THEN DO GET_LOCK('" + tag + "entered',0); "
+        installTrigger(event, "IF NEW.danh='" + tag + suffix + "' THEN DO GET_LOCK('" + tag + "entered',0); "
                 + "DO GET_LOCK('" + tag + "',45); DO RELEASE_LOCK('" + tag + "'); "
                 + "DO RELEASE_LOCK('" + tag + "entered'); END IF;");
     }
 
     private void installTrigger(String condition) throws Exception {
+        installTrigger("INSERT", condition);
+    }
+
+    private void installTrigger(String event, String condition) throws Exception {
         trigger = "oa_it_" + tag;
         try (var sql = db.createStatement()) {
-            sql.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON t_issue_oa_source FOR EACH ROW BEGIN " + condition + " END");
+            sql.execute("CREATE TRIGGER " + trigger + " BEFORE " + event
+                    + " ON t_issue_oa_source FOR EACH ROW BEGIN " + condition + " END");
         }
     }
 
@@ -1108,6 +1237,77 @@ class OaSyncRunIntegrationTest {
         values.put("YUNWCL", "可以");
         values.put("YUJJCRQ", "2026-11-30T10:00:00");
         return values;
+    }
+
+    private Map<String, String> expectedRow(String suffix, boolean engineer) {
+        var input = mappedRow(suffix, "预计完成日期验收", "预计日期客户" + suffix);
+        input.put("YUJWCRQ", OA_EXPECTED);
+        if (!engineer) input.remove("WENTCLGCS");
+        return input;
+    }
+
+    private void editLifecycle(String suffix, String status) throws Exception {
+        String id = sourceIssue(suffix);
+        api("PUT", "/issues/" + id, Map.of("version", issueVersion(id), "status", status,
+                "actualCompletionDate", "2026-11-27"), 200);
+    }
+
+    private String lifecycleState(String issue) throws Exception {
+        return value("SELECT CAST(JSON_ARRAY(status,actual_completion_date,resolved_by,resolved_on,closed_by,closed_on)"
+                + " AS CHAR) FROM t_issue WHERE id=" + issue);
+    }
+
+    private void downgradeExpected(String suffix, int mappingVersion, String baseline, String current) throws Exception {
+        String issue = sourceIssue(suffix);
+        try (var update = db.prepareStatement("UPDATE t_issue SET expected_completion_date=? WHERE id=?")) {
+            update.setString(1, current);
+            update.setLong(2, Long.parseLong(issue));
+            update.executeUpdate();
+        }
+        try (var update = db.prepareStatement("""
+                UPDATE t_issue_oa_source SET mapping_version=?,synced_at=?,
+                    mapping_values=JSON_SET(mapping_values, '$.fields.expectedCompletionDate', CAST(? AS CHAR))
+                WHERE issue_id=?
+                """)) {
+            update.setInt(1, mappingVersion);
+            update.setString(2, OLD_SYNC_TIME);
+            update.setString(3, baseline);
+            update.setLong(4, Long.parseLong(issue));
+            assertThat(update.executeUpdate()).isOne();
+        }
+    }
+
+    private String startBlockedReplay(String firstLagging, int expectedTotal) throws Exception {
+        installBlock("UPDATE", firstLagging);
+        try {
+            String replay = start();
+            waitFor("replay stage opened", this::enteredGate);
+            var running = api("GET", "/oa-sync/runs/" + replay, null, 200);
+            assertThat(running.path("stage").asText()).isEqualTo("REPLAYING");
+            assertThat(running.path("rawRowCount").asInt()).isOne();
+            assertThat(running.path("totalCount").asInt()).isEqualTo(expectedTotal);
+            assertThat(running.path("processedCount").asInt()).isOne();
+            return replay;
+        } finally {
+            value("SELECT RELEASE_LOCK('" + tag + "')");
+        }
+    }
+
+    private void assertExpectedDate(String suffix, String expected) throws Exception {
+        String issue = sourceIssue(suffix);
+        assertThat(value("SELECT expected_completion_date FROM t_issue WHERE id=" + issue)).isEqualTo(expected);
+    }
+
+    private void assertReplayedExpected(String suffix, String expected, String baseline, String conflict) throws Exception {
+        String issue = sourceIssue(suffix);
+        assertExpectedDate(suffix, expected);
+        assertPendingConflict(issue, conflict);
+        assertThat(value("SELECT mapping_version FROM t_issue_oa_source WHERE issue_id=" + issue)).isEqualTo("5");
+        assertThat(value("SELECT synced_at FROM t_issue_oa_source WHERE issue_id=" + issue)).isEqualTo(OLD_SYNC_TIME);
+        String expression = baseline == null ? "JSON_TYPE(JSON_EXTRACT(mapping_values, '$.fields.expectedCompletionDate'))"
+                : "mapping_values->>'$.fields.expectedCompletionDate'";
+        assertThat(value("SELECT " + expression + " FROM t_issue_oa_source WHERE issue_id=" + issue))
+                .isEqualTo(baseline == null ? "NULL" : baseline);
     }
 
     private void assertArchiveCounts(String suffix, String count) throws Exception {
@@ -1155,7 +1355,7 @@ class OaSyncRunIntegrationTest {
         assertThat(detail.path("status").asText()).isEqualTo(status);
         assertThat(detail.path("actualCompletionDate").asText(null)).isEqualTo(date);
         assertThat(detail.path("transitions").isEmpty()).isTrue();
-        assertThat(value("SELECT mapping_version FROM t_issue_oa_source WHERE issue_id=" + issue)).isEqualTo("4");
+        assertThat(value("SELECT mapping_version FROM t_issue_oa_source WHERE issue_id=" + issue)).isEqualTo("5");
         return detail;
     }
 

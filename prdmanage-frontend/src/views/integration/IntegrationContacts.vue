@@ -9,6 +9,9 @@ import { useBusinessList } from '../../composables/useBusinessList'
 import { useFormFeedback } from '../../composables/useFormFeedback'
 import { useListState } from '../../composables/useListState'
 import { useNotice } from '../../composables/useNotice'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ projectId: string; writable: boolean }>()
 const route = useRoute()
@@ -44,16 +47,16 @@ function remove() {
 <template>
   <BusinessResults title="联系人清单" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
     :loading="loading" :failure="failure" @retry="load" @page="state.pageNum = $event" @size="changeSize">
-    <template v-if="writable" #actions><RouterLink class="button primary" :to="link('/new')">新建联系人</RouterLink></template>
+    <template v-if="writable && session.can('INTEGRATION_PROJECT', 'CREATE')" #actions><RouterLink class="button primary" :to="link('/new')">新建联系人</RouterLink></template>
     <table>
-      <thead><tr><th class="table-name">姓名</th><th>职务</th><th class="table-name">部门</th><th>电话</th><th>邮箱</th><th v-if="writable">操作</th></tr></thead>
+      <thead><tr><th class="table-name">姓名</th><th>职务</th><th class="table-name">部门</th><th>电话</th><th>邮箱</th><th v-if="writable && (session.can('INTEGRATION_PROJECT', 'EDIT') || session.can('INTEGRATION_PROJECT', 'DELETE'))">操作</th></tr></thead>
       <tbody><tr v-for="item in rows" :key="item.id">
         <td class="table-name"><button class="text-button" type="button" @click="open(item)">{{ item.name }}</button></td>
         <td class="table-summary">{{ item.jobTitle ?? '—' }}</td><td class="table-name">{{ item.departmentName ?? '—' }}</td>
         <td>{{ item.phone ?? '—' }}</td><td>{{ item.email ?? '—' }}</td>
-        <td v-if="writable"><div class="actions">
-          <RouterLink class="text-button" :to="link('/' + item.id + '/edit')">编辑</RouterLink>
-          <button class="text-button" type="button" @click="open(item, true)">删除</button>
+        <td v-if="writable && (session.can('INTEGRATION_PROJECT', 'EDIT') || session.can('INTEGRATION_PROJECT', 'DELETE'))"><div class="actions">
+          <RouterLink v-if="session.can('INTEGRATION_PROJECT', 'EDIT')" class="text-button" :to="link('/' + item.id + '/edit')">编辑</RouterLink>
+          <button v-if="session.can('INTEGRATION_PROJECT', 'DELETE')" class="text-button" type="button" @click="open(item, true)">删除</button>
         </div></td>
       </tr></tbody>
     </table>
@@ -65,7 +68,7 @@ function remove() {
       <dt>邮箱</dt><dd>{{ chosen.email ?? '—' }}</dd><dt>办公地址</dt><dd>{{ chosen.officeAddress ?? '—' }}</dd>
       <dt>说明</dt><dd>{{ chosen.description ?? '—' }}</dd>
     </dl>
-    <template v-if="writable && chosen" #footer><RouterLink class="button" :to="link('/' + chosen.id + '/edit')">编辑联系人</RouterLink></template>
+    <template v-if="writable && chosen && session.can('INTEGRATION_PROJECT', 'EDIT')" #footer><RouterLink class="button" :to="link('/' + chosen.id + '/edit')">编辑联系人</RouterLink></template>
   </DetailsDrawer>
   <ModalPanel v-model="showDelete" title="删除联系人" :dismissible="!pending">
     <p>确定删除「{{ chosen?.name }}」？</p>

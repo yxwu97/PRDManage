@@ -14,9 +14,14 @@ record IssueLifecycleEdits(Status status, LocalDate actualCompletionDate, Assign
                            Resolution resolution, Closure closure) {
     static IssueLifecycleEdits change(Stored before, Status target, LocalDate actualDate, boolean ownersChanged,
                                       long actor, LocalDate businessDate, LocalDateTime now) {
+        return change(before, target, actualDate, ownersChanged, actor, businessDate, now,
+                editClosure(before, target, false, null, actor, businessDate));
+    }
+
+    static IssueLifecycleEdits change(Stored before, Status target, LocalDate actualDate, boolean ownersChanged,
+                                      long actor, LocalDate businessDate, LocalDateTime now, Closure closure) {
         var assignment = new Assignment(before.assignedBy(), before.assignedAt());
         var resolution = new Resolution(before.resolvedBy(), before.resolvedOn(), before.resolvedAt());
-        var closure = new Closure(before.closedBy(), before.closedOn());
         if (before.status() == target) {
             return new IssueLifecycleEdits(target, actualDate, assignment, resolution, closure);
         }
@@ -24,16 +29,25 @@ record IssueLifecycleEdits(Status status, LocalDate actualCompletionDate, Assign
             actualDate = null;
         }
         return switch (target) {
-            case UNASSIGNED -> new IssueLifecycleEdits(target, actualDate, Assignment.EMPTY, Resolution.EMPTY, Closure.EMPTY);
+            case UNASSIGNED -> new IssueLifecycleEdits(target, actualDate, Assignment.EMPTY, Resolution.EMPTY, closure);
             case IN_PROGRESS -> new IssueLifecycleEdits(target, actualDate,
                     before.status() == UNASSIGNED || ownersChanged ? new Assignment(actor, now) : assignment,
-                    Resolution.EMPTY, Closure.EMPTY);
+                    Resolution.EMPTY, closure);
             case RESOLVED -> new IssueLifecycleEdits(target, actualDate, assignment,
                     before.status() == CLOSED && !Resolution.EMPTY.equals(resolution)
-                            ? resolution : new Resolution(actor, businessDate, now), Closure.EMPTY);
-            case CLOSED -> new IssueLifecycleEdits(target, actualDate, assignment, resolution,
-                    new Closure(actor, businessDate));
+                            ? resolution : new Resolution(actor, businessDate, now), closure);
+            case CLOSED -> new IssueLifecycleEdits(target, actualDate, assignment, resolution, closure);
         };
+    }
+
+    static Closure editClosure(Stored before, Status target, boolean explicitDate, LocalDate date, long actor,
+                               LocalDate businessDate) {
+        if (target != CLOSED) return Closure.EMPTY;
+        if (explicitDate) {
+            return new Closure(Objects.requireNonNullElse(before.closedBy(), actor), date);
+        }
+        return before.status() == CLOSED
+                ? new Closure(before.closedBy(), before.closedOn()) : new Closure(actor, businessDate);
     }
 
     boolean statusChanged(Stored before) {
@@ -41,13 +55,20 @@ record IssueLifecycleEdits(Status status, LocalDate actualCompletionDate, Assign
     }
 
     ObjectNode audit(Stored before) {
-        if (!statusChanged(before) && Objects.equals(before.actualCompletionDate(), actualCompletionDate)) {
+        boolean closureDateChanged = !Objects.equals(before.closedOn(), closure.on());
+        if (!statusChanged(before) && Objects.equals(before.actualCompletionDate(), actualCompletionDate)
+                && !closureDateChanged) {
             return null;
         }
-        return JsonNodeFactory.instance.objectNode()
+        var changes = JsonNodeFactory.instance.objectNode()
                 .put("statusBefore", before.status().name()).put("statusAfter", status.name())
                 .put("actualCompletionDateBefore", Objects.toString(before.actualCompletionDate(), null))
                 .put("actualCompletionDateAfter", Objects.toString(actualCompletionDate, null));
+        if (closureDateChanged) {
+            changes.put("closedOnBefore", Objects.toString(before.closedOn(), null))
+                    .put("closedOnAfter", Objects.toString(closure.on(), null));
+        }
+        return changes;
     }
 
     record Assignment(Long by, LocalDateTime at) {

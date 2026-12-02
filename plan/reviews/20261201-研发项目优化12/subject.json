@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "dd9c4ba9ab68216b6fb86aab7717e96c6e505ae1101703e2bfe7c08bfb99cd10"
+    },
+    {
+      "path": "plan/plan-20261201-研发项目优化12.md",
+      "state": "present",
+      "sha256": "d33c12a458bfbaded4d6578939ab18b34f60174e8a01ddf90dab3be211376ddd"
+    },
+    {
+      "path": "prompt/prompt-20261201-研发项目优化12.md",
+      "state": "present",
+      "sha256": "daea6fed34fcdabca27fda27475a9d8325d75224e4c8a024f335cccb915ae2d4"
+    }
+  ],
+  "git": null
+}

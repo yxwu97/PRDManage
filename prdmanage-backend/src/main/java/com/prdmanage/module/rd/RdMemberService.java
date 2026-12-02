@@ -1,6 +1,7 @@
 package com.prdmanage.module.rd;
 
 import static com.prdmanage.module.access.TargetType.RD_PROJECT;
+import static com.prdmanage.module.access.TargetType.RD_TASK;
 
 import com.prdmanage.common.ApiException;
 import com.prdmanage.common.BusinessClock;
@@ -42,13 +43,14 @@ class RdMemberService {
     public PageResult<Member> list(CurrentUser actor, long projectId, int pageNum, int pageSize) {
         access.requireReadable(actor, new ObjectKey(RD_PROJECT, projectId));
         long offset = RdQueries.offset(pageNum, pageSize);
-        return new PageResult<>(members.list(projectId, offset, pageSize), members.count(projectId), pageNum, pageSize);
+        var rows = members.list(projectId, offset, pageSize, access.scope(actor, RD_TASK, "t"), clock.businessDate());
+        return new PageResult<>(rows, members.count(projectId), pageNum, pageSize);
     }
 
     @Transactional(readOnly = true)
     public Member detail(CurrentUser actor, long projectId, long userId) {
         access.requireReadable(actor, new ObjectKey(RD_PROJECT, projectId));
-        return row(projectId, userId);
+        return row(actor, projectId, userId);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -60,7 +62,7 @@ class RdMemberService {
         lookups.requireActiveUser(input.userId(), "userId");
         members.insert(projectId, input.userId(), input, clock.utcDateTime());
         audit.record(actor.id(), RD_PROJECT.name(), projectId, "ADD_MEMBER");
-        return row(projectId, input.userId());
+        return row(actor, projectId, input.userId());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -69,16 +71,16 @@ class RdMemberService {
             throw RdChecks.field("userId", "成员账号与路径不一致");
         }
         writable(actor, projectId);
-        row(projectId, userId);
+        row(actor, projectId, userId);
         members.update(projectId, userId, input, clock.utcDateTime());
         audit.record(actor.id(), RD_PROJECT.name(), projectId, "UPDATE_MEMBER");
-        return row(projectId, userId);
+        return row(actor, projectId, userId);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(CurrentUser actor, long projectId, long userId) {
         writable(actor, projectId);
-        row(projectId, userId);
+        row(actor, projectId, userId);
         var openTasks = members.openTasks(projectId, userId);
         if (!openTasks.isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT, "DEPENDENCY_EXISTS", "成员仍参与未结束的任务",
@@ -94,7 +96,8 @@ class RdMemberService {
         state.requireUsable();
     }
 
-    private Member row(long projectId, long userId) {
-        return members.find(projectId, userId).orElseThrow(RdChecks::notFound);
+    private Member row(CurrentUser actor, long projectId, long userId) {
+        return members.find(projectId, userId, access.scope(actor, RD_TASK, "t"), clock.businessDate())
+                .orElseThrow(RdChecks::notFound);
     }
 }

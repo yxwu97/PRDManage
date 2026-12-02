@@ -183,7 +183,7 @@ onMounted(loadOptions)
   <div class="actions page-actions">
     <HistoricalStatusDialog v-if="session.user?.systemAdmin" mode="presales" @completed="refresh" />
     <OaSyncDialog v-if="session.user?.systemAdmin" mode="presales" @finished="refresh" />
-    <RouterLink class="button primary" :to="{ path: '/presales-supports/new', query: {
+    <RouterLink v-if="session.can('PRESALES_SUPPORT', 'CREATE')" class="button primary" :to="{ path: '/presales-supports/new', query: {
       from: route.fullPath, rdProjectId: filters.rdProjectId, integrationProjectId: filters.integrationProjectId,
       productId: filters.productId, deviceModelId: filters.deviceModelId, softwareProductId: filters.softwareProductId,
     } }">新建售前支持</RouterLink>
@@ -227,20 +227,20 @@ onMounted(loadOptions)
     :loading="loading" :failure="failure" @retry="refresh" @page="state.pageNum = $event" @size="changeSize">
     <template #actions>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="presalesSorts" @update:model-value="changeSort" /></label>
-      <button class="button" type="button" :disabled="loading" @click="confirmBatch('CLOSED')">标志关闭</button>
-      <button class="button" type="button" :disabled="loading" @click="confirmBatch('RESOLVED')">标志解决</button>
-      <button class="button" type="button" @click="exportOpen = true">导出</button>
+      <button v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="button" type="button" :disabled="loading" @click="confirmBatch('CLOSED')">标志关闭</button>
+      <button v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="button" type="button" :disabled="loading" @click="confirmBatch('RESOLVED')">标志解决</button>
+      <button v-if="session.can('PRESALES_SUPPORT', 'EXPORT')" class="button" type="button" @click="exportOpen = true">导出</button>
     </template>
     <table>
       <thead><tr>
-        <th class="presales-check"><input type="checkbox" aria-label="选择本页售前支持"
+        <th v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="presales-check"><input type="checkbox" aria-label="选择本页售前支持"
           :checked="allChecked" :indeterminate.prop="partlyChecked" @change="checkPage" /></th>
         <th>售前支持编号</th><th class="table-name integration-project-name">关联集成项目</th><th class="table-title">售前支持名称</th>
         <th>重要程度</th><th>紧急程度</th><th>处理状态</th>
         <th class="table-summary">责任人</th><th>提出日期</th><th>预计完成日期</th><th>要求完成日期</th><th>实际完成日期</th><th>操作</th>
       </tr></thead>
       <tbody><tr v-for="row in rows" :key="row.id">
-        <td class="presales-check"><input type="checkbox" :aria-label="'选择售前支持 ' + row.supportNo"
+        <td v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="presales-check"><input type="checkbox" :aria-label="'选择售前支持 ' + row.supportNo"
           :checked="checked.has(row.id)" @change="checkRow(row.id, ($event.target as HTMLInputElement).checked)" /></td>
         <td class="mono">{{ row.supportNo }}</td>
         <td class="table-name integration-project-name">
@@ -257,7 +257,7 @@ onMounted(loadOptions)
         <td class="table-date">{{ row.requiredCompletionDate || '—' }}</td>
         <td class="table-date">{{ row.actualCompletionDate || '—' }}</td>
         <td><div class="actions"><RouterLink class="text-button" :to="supportLink(row)">详情</RouterLink>
-          <RouterLink class="text-button" :to="supportLink(row, true)">编辑</RouterLink></div></td>
+          <RouterLink v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="text-button" :to="supportLink(row, true)">编辑</RouterLink></div></td>
       </tr></tbody>
     </table>
   </BusinessResults>

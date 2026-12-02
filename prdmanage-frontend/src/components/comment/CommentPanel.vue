@@ -273,11 +273,11 @@ onMounted(async () => {
                 {{ replyToggleText(row.comment) }}
               </button>
               <template v-if="!readOnly">
-                <button v-if="row.comment.availableActions.includes('REPLY')" class="text-button" type="button"
+                <button v-if="row.comment.availableActions.includes('REPLY') && session.can('COMMENT', 'CREATE')" class="text-button" type="button"
                   :disabled="sending || uploading" @click="start('reply', row.comment)">回复</button>
-                <button v-if="row.comment.availableActions.includes('EDIT')" class="text-button" type="button"
+                <button v-if="row.comment.availableActions.includes('EDIT') && session.can('COMMENT', 'EDIT')" class="text-button" type="button"
                   :disabled="sending || uploading" @click="start('edit', row.comment)">编辑评论</button>
-                <button v-if="row.comment.availableActions.includes('DELETE')" class="text-button" type="button"
+                <button v-if="row.comment.availableActions.includes('DELETE') && session.can('COMMENT', 'DELETE')" class="text-button" type="button"
                   :disabled="sending || uploading" @click="askRemoval(row.comment)">删除评论</button>
               </template>
             </div>
@@ -299,7 +299,7 @@ onMounted(async () => {
         @click="loadPage(null, true)">加载更多评论</button>
     </LoadFeedback>
     <p v-if="readOnly" class="muted">归档对象仅可查看评论</p>
-    <form v-else ref="composer" class="comment-form" @submit.prevent="save">
+    <form v-else-if="session.can('COMMENT', mode.action === 'edit' ? 'EDIT' : 'CREATE')" ref="composer" class="comment-form" @submit.prevent="save">
       <p v-if="mode.action !== 'publish'" class="comment-mode">
         {{ mode.action === 'edit' ? '编辑评论' : `回复 @${mode.comment.author.displayName}` }}
       </p>

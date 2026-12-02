@@ -39,6 +39,6 @@ class PersonProfileService {
                 person.phone(), person.email(), person.status(), today, dates.monthStart(), dates.yearStart(),
                 superOverdueDays, mapper.issues(id, dates, access.scope(actor, ISSUE, "i")),
                 mapper.presales(id, dates, access.scope(actor, PRESALES_SUPPORT, "s")),
-                mapper.rdTasks(id, dates, access.scope(actor, RD_TASK, "t"), access.scope(actor, RD_PROJECT, "p")));
+                mapper.rdTasks(id, dates, access.scope(actor, RD_TASK, "t")));
     }
 }

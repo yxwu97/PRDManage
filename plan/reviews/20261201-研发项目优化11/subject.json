@@ -1,0 +1,105 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "dd9c4ba9ab68216b6fb86aab7717e96c6e505ae1101703e2bfe7c08bfb99cd10"
+    },
+    {
+      "path": "data/研发项目/研发项目-FILE/思岚盘点机器人-方华真-261223/附件/29-明天前往现场测试双主板新固件，测试完成后归档资料并更新任务状态-update-3588-generic.6.3.2-rk33xx-rc8-20261122.bin",
+      "state": "present",
+      "sha256": "4f5d378d2fcbcc85415e86d13ca8322ee31156c62ae1a0b54a7c67ae317d2857"
+    },
+    {
+      "path": "data/研发项目/研发项目.xlsx",
+      "state": "present",
+      "sha256": "289906dee6ce1493f3f9b3f86002c0ba0350c0dce1eed6b26623aa9402ff2adb"
+    },
+    {
+      "path": "deploy/nginx.conf",
+      "state": "present",
+      "sha256": "f490126d508ca0a274b50f71510b1d23ee59082e85fb41893c28e80865663a5c"
+    },
+    {
+      "path": "deploy/publish-local.py",
+      "state": "present",
+      "sha256": "19151c8f41494d862edb39eab44267077b83db13faadc77ed3b9dff6c1e17853"
+    },
+    {
+      "path": "deploy/snapshot.sh",
+      "state": "present",
+      "sha256": "b4db706442488b4983b8ff5bac8d27b5c95b2fb29a7f61cb9452e5872531a4e8"
+    },
+    {
+      "path": "design/详细设计.md",
+      "state": "present",
+      "sha256": "c91be4c5d4f57666826b690fdfdd3d9b18828204f1fdb10f6c981332292ea3ae"
+    },
+    {
+      "path": "plan/plan-20261201-研发项目优化11.md",
+      "state": "present",
+      "sha256": "fb14cbcc3c42749d8484eaf5ea3e4b0dc085786c7dda29f6e951ee0b1f08ff11"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/access/ModulePermissionInterceptor.java",
+      "state": "present",
+      "sha256": "88dfccffc0c9ef32fcd7689e45dd181eda320194f6270432d51e9698edaf58c6"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/access/RbacObjectScopePolicy.java",
+      "state": "present",
+      "sha256": "a0405644d977df681876a58e862e72fb935ff4632e8e6a3c21a0d5e51a0c5764"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/file/FileSettings.java",
+      "state": "present",
+      "sha256": "e3a188594aa01bf58081140c7f0b38011a19b5ffd50c615de9d2ce6e75ea5d59"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/file/PrivateFileStorage.java",
+      "state": "present",
+      "sha256": "0e2bfe69e65587b39f039cb0222522cf3c558210f56b47fd679f5288dc54eeec"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/rd/RdMemberMapper.java",
+      "state": "present",
+      "sha256": "fb89365ebc2846bbdcfc8ca478074b6ddbf7a1fd3692f77a660d21c61704aacf"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/rd/RdMemberService.java",
+      "state": "present",
+      "sha256": "f9134e7f2baed83bed755b1096d7c269f17a299741abb307eede486f3183b9c5"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/rd/RdProjectLocks.java",
+      "state": "present",
+      "sha256": "8f8658a4744633370df8ceccfb41b5ddb3f6c11c10e2e5bd3e310cc2f3cc9b82"
+    },
+    {
+      "path": "prdmanage-backend/src/main/java/com/prdmanage/module/rd/RdTaskLocks.java",
+      "state": "present",
+      "sha256": "f09879b122505b94d93b7eed0a010882f4b7331645856abd46bc43e4f08b2e34"
+    },
+    {
+      "path": "prdmanage-backend/src/main/resources/application.yml",
+      "state": "present",
+      "sha256": "56429fc25fc8f5e3723b523252eef16f08f55da04507905a2c5fba2babb55def"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/database/DatabaseViewerIntegrationTest.java",
+      "state": "present",
+      "sha256": "7f58e05ccc81c926f444e6d41430d3a2b5d7c0956d2bdc38b86f256770a70283"
+    },
+    {
+      "path": "prdmanage-backend/src/test/java/com/prdmanage/module/database/DatabaseViewerMysql84IntegrationTest.java",
+      "state": "present",
+      "sha256": "14c10762f8a28c8cbfd71556c82f41b3028d8a14da589cf7224f2e65c532a132"
+    },
+    {
+      "path": "prompt/prompt-20261201-研发项目优化11.md",
+      "state": "present",
+      "sha256": "a4232727bc5266359412182d3883b58d5af748cb5e8de3fad7a021281cab21a4"
+    }
+  ],
+  "git": null
+}

@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.prdmanage.module.system.permission.PermissionCatalog;
+import com.prdmanage.module.system.role.RoleService;
+import com.prdmanage.module.system.role.RoleTypes.RoleMembers;
+import com.prdmanage.module.system.role.RoleTypes.RoleOption;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -34,6 +38,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @EnabledIfEnvironmentVariable(named = "PRD_DATABASE_VIEWER_IT", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -51,6 +57,8 @@ class DatabaseViewerIntegrationTest {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
+    @Autowired RoleService roles;
+    @Autowired PlatformTransactionManager transactions;
     @LocalServerPort int port;
 
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -120,6 +128,53 @@ class DatabaseViewerIntegrationTest {
     }
 
     @Test
+    void roleSeedsMatchTheRuntimeCatalog() {
+        for (String role : List.of("SYS_ADMIN", "RD_ENGINEER", "COLLABORATOR")) {
+            var actual = jdbc.queryForList("""
+                    SELECT CONCAT(p.module_code, ':', p.permission_kind, ':', p.permission_code)
+                    FROM t_role_permission p JOIN t_role r ON r.id=p.role_id WHERE r.role_code=?
+                    """, String.class, role);
+            var scopes = jdbc.queryForList("""
+                    SELECT CONCAT(s.module_code, ':', s.scope_code) FROM t_role_data_scope s
+                    JOIN t_role r ON r.id=s.role_id WHERE r.role_code=?
+                    """, String.class, role);
+            var modules = PermissionCatalog.modules().stream()
+                    .filter(module -> role.equals("SYS_ADMIN") || !module.code().equals("COCKPIT"))
+                    .filter(module -> !role.equals("COLLABORATOR") || !module.code().equals("PERFORMANCE"))
+                    .toList();
+            assertThat(actual).containsExactlyInAnyOrderElementsOf(modules.stream().flatMap(module -> Stream.concat(
+                    Stream.of(module.code() + ":MENU:VISIBLE"),
+                    module.actions().stream().map(action -> module.code() + ":ACTION:" + action))).toList());
+            assertThat(scopes).containsExactlyInAnyOrderElementsOf(modules.stream()
+                    .map(module -> module.code() + ":" + module.scopes().getFirst()).toList());
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM t_department_role dr JOIN t_department d ON d.id=dr.department_id
+                JOIN t_role r ON r.id=dr.role_id WHERE d.dept_no='ROOT' AND r.role_code='COLLABORATOR'
+                """, Integer.class)).isOne();
+    }
+
+    @Test
+    void administratorRoleAssignmentSynchronizesFlagAndInvalidatesPreviousSessions() {
+        new TransactionTemplate(transactions).executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly();
+            long id = roles.options().stream().filter(role -> role.roleCode().equals("SYS_ADMIN"))
+                    .mapToLong(RoleOption::id).findFirst().orElseThrow();
+            var initial = roles.members(id);
+            long user = ADMIN + 1;
+            long epoch = jdbc.queryForObject("SELECT session_epoch FROM t_user WHERE id=?", Long.class, user);
+            var updatedUsers = Stream.concat(initial.userIds().stream(), Stream.of(user)).toList();
+            var assigned = roles.saveMembers(id, new RoleMembers(initial.version(), List.of(), updatedUsers), ADMIN);
+            assertThat(jdbc.queryForObject("SELECT is_system_admin FROM t_user WHERE id=?", Boolean.class, user)).isTrue();
+            assertThat(roles.userDirectRoles(user)).extracting(RoleOption::roleCode).contains("SYS_ADMIN");
+            roles.saveMembers(id, new RoleMembers(assigned.version(), List.of(), initial.userIds()), ADMIN);
+            assertThat(jdbc.queryForObject("SELECT is_system_admin FROM t_user WHERE id=?", Boolean.class, user)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT session_epoch FROM t_user WHERE id=?", Long.class, user))
+                    .isEqualTo(epoch + 2);
+        });
+    }
+
+    @Test
     void requiresAdministratorOnEveryEndpoint() throws Exception {
         for (String path : List.of("tables", "tables/t_issue/schema", "tables/t_issue/rows", "status")) {
             assertThat(get(path, null, 401).path("errorCode").asText()).isEqualTo("UNAUTHENTICATED");
@@ -132,7 +187,7 @@ class DatabaseViewerIntegrationTest {
     void coversAllTablesAndColumnsWithChineseDescriptions() throws Exception {
         var tables = get("tables", adminToken, 200);
         assertThat(tables.path("databaseName").asText()).isEqualTo(SCHEMA);
-        assertThat(tables.path("tableCount").asInt()).isEqualTo(52);
+        assertThat(tables.path("tableCount").asInt()).isEqualTo(59);
         assertThat(tables.path("modules").size()).isEqualTo(9);
         assertThat(named(tables.path("items"), "tableName", "flyway_schema_history")).isNotNull();
         int covered = 0;
@@ -151,8 +206,20 @@ class DatabaseViewerIntegrationTest {
         assertThat(presales.path("items").size()).isEqualTo(8);
         assertThat(get("tables?q=" + encode("售前技术支持单"), adminToken, 200).path("items").size())
                 .isPositive();
+        assertRdImportSchema();
         System.out.printf("V02 dictionary: %d tables, %d columns, %d Chinese modules.%n",
                 tables.path("tableCount").asInt(), covered, tables.path("modules").size());
+    }
+
+    private void assertRdImportSchema() throws Exception {
+        var tasks = get("tables/t_rd_task/schema", adminToken, 200).path("columns");
+        assertThat(named(tasks, "columnName", "predecessor_task_ids").path("description").asText()).contains("前置");
+        assertThat(named(tasks, "columnName", "sort_order").path("description").asText()).contains("顺序");
+        var run = get("tables/t_rd_project_import_run/schema", adminToken, 200).path("columns");
+        var failure = get("tables/t_rd_project_import_failure/schema", adminToken, 200).path("columns");
+        assertThat(named(run, "columnName", "started_by").path("foreignKeyTarget").asText()).isEqualTo("t_user.id");
+        assertThat(named(failure, "columnName", "run_id").path("foreignKeyTarget").asText())
+                .isEqualTo("t_rd_project_import_run.id");
     }
 
     @Test
@@ -285,8 +352,8 @@ class DatabaseViewerIntegrationTest {
         assertThat(connections.path("usagePercent").isNumber()).isTrue();
         assertThat(innodb.path("usagePercent").isNumber()).isTrue();
         assertThat(innodb.path("hitRatioPercent").isNumber()).isTrue();
-        assertThat(snapshot.path("storageSummary").path("tableCount").asInt()).isEqualTo(52);
-        System.out.printf("MySQL %s status captured at %s: 52 tables, Hikari available, connections %s/%s, "
+        assertThat(snapshot.path("storageSummary").path("tableCount").asInt()).isEqualTo(59);
+        System.out.printf("MySQL %s status captured at %s: 59 tables, Hikari available, connections %s/%s, "
                         + "aborted %s/%s, buffer usage %s%%, hit %s%%%n",
                 snapshot.path("mysqlVersion").asText(), snapshot.path("capturedAt").asText(),
                 connections.path("threadsConnected").asText(), connections.path("maxConnections").asText(),

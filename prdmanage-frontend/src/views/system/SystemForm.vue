@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { roleApi, SYSTEM_ADMIN_ROLE, type RoleOption } from '../../api/role'
 import { departmentApi, userApi, type UserOption } from '../../api/system'
 import FormField from '../../components/common/FormField.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
@@ -10,7 +11,9 @@ import { useSessionStore } from '../../stores/session'
 import { useNotice } from '../../composables/useNotice'
 import { isDecimalString } from '../../utils/decimalString'
 import { flattenDepartments, type DepartmentOption } from './departmentOptions'
-import { fieldValues, listPath, passwordErrors, profiles, saveRecord, systemResource, type Kind, type SystemRecord } from './systemResource'
+import RoleChoices from './role/RoleChoices.vue'
+import RoleNames from './role/RoleNames.vue'
+import { assignedRoles, fieldValues, listPath, passwordErrors, profiles, roleChoices, saveRecord, systemResource, type Kind, type SystemRecord } from './systemResource'
 
 const route = useRoute()
 const router = useRouter()
@@ -24,6 +27,13 @@ const preset = kind === 'departments' && isDecimalString(route.query.parentId) ?
 const values = ref(fieldValues(kind))
 const original = ref<SystemRecord>()
 const departments = ref<DepartmentOption[]>([])
+const usesRoles = kind === 'users' || kind === 'departments'
+const options = ref<RoleOption[]>([])
+const selected = ref<string[]>([])
+const choices = computed(() => roleChoices(options.value, assignedRoles(original.value)))
+const systemAdmin = computed(() => options.value.some(role => role.roleCode === SYSTEM_ADMIN_ROLE && selected.value.includes(role.id)))
+const inherited = computed(() => departments.value.find(dept => dept.id === values.value.departmentId)?.node.roles
+  .filter(role => role.status === 'ACTIVE') ?? [])
 const seed = ref<UserOption>()
 const loading = ref(true)
 const loadError = ref('')
@@ -45,12 +55,16 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    const options = ['departments', 'users'].includes(kind) ? departmentApi.tree() : Promise.resolve([])
+    const treeOptions = usesRoles ? departmentApi.tree() : Promise.resolve([])
+    const roles = usesRoles ? roleApi.options() : Promise.resolve([])
     const record = id ? systemResource(kind, parentId).get(id) : Promise.resolve(undefined)
-    const [tree, item] = await Promise.all([options, record])
+    const [tree, item, roleOptions] = await Promise.all([treeOptions, record, roles])
     departments.value = flattenDepartments(tree)
     original.value = item
     values.value = fieldValues(kind, item)
+    options.value = kind === 'departments' ? roleOptions.filter(role => role.roleCode !== SYSTEM_ADMIN_ROLE) : roleOptions
+    selected.value = item ? assignedRoles(item).map(role => role.id)
+      : createsUser ? roleOptions.filter(role => role.roleCode === 'COLLABORATOR').map(role => role.id) : []
     if (preset && !id && departments.value.some(item => item.id === preset)) values.value.parentId = preset
     if (item && 'leaderId' in item && item.leaderId) {
       const person = await userApi.get(item.leaderId)
@@ -85,12 +99,11 @@ function save() {
       fields.value = passwordErrors(initialPassword.value, confirmation.value, 'initialPassword')
       if (Object.keys(fields.value).length) return
     }
-    const result = await saveRecord(kind, parentId, original.value, values.value, initialPassword.value)
+    const result = await saveRecord(kind, parentId, original.value, values.value, initialPassword.value,
+      usesRoles ? selected.value : undefined, systemAdmin.value)
     initialPassword.value = ''
     confirmation.value = ''
-    if (result && session.user?.id === result.id) {
-      session.user = { id: result.id, displayName: result.displayName, userNo: result.userNo, systemAdmin: result.systemAdmin }
-    }
+    if (result && session.user?.id === result.id) await session.verify(true).catch(() => undefined)
     notify(id ? '修改已保存' : `${profile.name}已创建`)
     await router.push(back)
   })
@@ -105,7 +118,7 @@ function save() {
       <div class="form-grid">
         <FormField v-for="field in profile.fields" :key="field.key" v-slot="{ id: controlId, descriptionId }"
           :label="field.label" :required="field.required" :error="fields[field.key]" :wide="field.type === 'textarea'">
-          <input v-if="field.key === 'userNo'" :id="controlId" :value="values.userNo" readonly :placeholder="values.systemAdmin === 'true' ? '保存后分配管理员账号' : '保存后按姓名全拼分配'" />
+          <input v-if="field.key === 'userNo'" :id="controlId" :value="values.userNo" readonly :placeholder="systemAdmin ? '保存后分配管理员账号' : '保存后按姓名全拼分配'" />
           <select v-else-if="field.type === 'status'" :id="controlId" v-model="values[field.key]" :aria-describedby="descriptionId">
             <option value="ACTIVE">启用</option><option value="DISABLED">停用</option>
           </select>
@@ -118,11 +131,6 @@ function save() {
             :model-value="values[field.key] || null" @update:model-value="changePerson" />
           <textarea v-else-if="field.type === 'textarea'" :id="controlId" v-model="values[field.key]" rows="4"
             :maxlength="field.length" :aria-describedby="descriptionId" />
-          <div v-else-if="field.type === 'boolean'" class="form-check">
-            <input :id="controlId" v-model="values[field.key]" type="checkbox" true-value="true" false-value="false"
-              :aria-describedby="descriptionId" />
-            <span class="muted">可管理部门、用户、字典和文件清理</span>
-          </div>
           <input v-else :id="controlId" v-model="values[field.key]" :type="field.type === 'email' ? 'email' : 'text'"
             :inputmode="field.type === 'number' ? 'numeric' : undefined"
             :pattern="field.type === 'number' ? '-?[0-9]{1,10}' : undefined"
@@ -138,6 +146,11 @@ function save() {
               required :aria-describedby="descriptionId" />
           </FormField>
         </template>
+        <RoleChoices v-if="usesRoles" v-model="selected" class="wide" :roles="choices" :disabled="pending"
+          :label="kind === 'users' ? '直接角色' : '已分配角色'" :error="fields.roleIds" />
+        <div v-if="kind === 'users'" class="form-field wide">
+          <span>继承角色</span><RoleNames :direct="[]" :inherited="inherited" />
+        </div>
       </div>
       <p v-if="failure" class="inline-error" role="alert">{{ failure }}</p>
       <footer class="form-actions">

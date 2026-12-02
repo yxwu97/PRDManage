@@ -31,6 +31,17 @@ public class RdProjectLocks {
         return acquire(Set.of(projectId), Set.of(), false).get(projectId);
     }
 
+    /** Write lock for the project, with optional exclusive tree protection. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProjectState lockProject(long projectId, boolean exclusiveTree) {
+        return acquire(Set.of(projectId), Set.of(projectId), exclusiveTree).get(projectId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockProjectTreeForImport() {
+        guard(true);
+    }
+
     Map<Long, ProjectState> acquire(Collection<Long> targets, Set<Long> exclusive, boolean treeWrite) {
         guard(treeWrite);
         Map<Long, PathNode> paths = new HashMap<>();
@@ -100,12 +111,16 @@ public class RdProjectLocks {
                                Long archivedBy, boolean archived) {
 
         public void requireUsable() {
+            requireUnarchived();
+            if (status == RdTypes.ProjectStatus.CLOSED) {
+                throw RdChecks.conflict("已关闭项目只读");
+            }
+        }
+
+        void requireUnarchived() {
             if (archived) {
                 throw new com.prdmanage.common.ApiException(org.springframework.http.HttpStatus.CONFLICT,
                         "OBJECT_ARCHIVED", "归档项目只读");
-            }
-            if (status == RdTypes.ProjectStatus.CLOSED) {
-                throw RdChecks.conflict("已关闭项目只读");
             }
         }
     }

@@ -1,16 +1,19 @@
 package com.prdmanage.module.rd;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.prdmanage.module.access.ObjectScopePolicy;
+import com.prdmanage.module.access.ObjectScopePolicy.SqlScope;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 public final class RdQueries {
+    private static final Pattern SQL_PARAMETER = Pattern.compile(":([a-zA-Z][a-zA-Z0-9_]*)");
     public static final String PROJECT_TREE = """
             WITH RECURSIVE project_tree AS (
               SELECT id, CAST(archived_at IS NOT NULL AS UNSIGNED) AS archived
@@ -23,6 +26,8 @@ public final class RdQueries {
 
     private final List<String> conditions = new ArrayList<>();
     private final Map<String, Object> parameters = new LinkedHashMap<>();
+    private String projectVisibility = "1=1";
+    private String sourceVisibility = "1=1";
 
     RdQueries() {
     }
@@ -36,10 +41,41 @@ public final class RdQueries {
         parameters.put(parameter, value);
     }
 
-    void scope(ObjectScopePolicy.SqlScope scope) {
+    void scope(SqlScope scope) {
         where("(" + scope.predicate() + ")");
         parameters.putAll(scope.parameters());
     }
+
+    void projectVisible(SqlScope scope) {
+        scope = prefixedScope(scope, "projFilter_");
+        projectVisibility = scope.predicate();
+        parameters.putAll(scope.parameters());
+    }
+
+    void sourceVisible(SqlScope scope) {
+        scope = prefixedScope(scope, "issueFilter_");
+        sourceVisibility = scope.predicate();
+        parameters.putAll(scope.parameters());
+    }
+
+    void wherePrefixedScope(SqlScope scope, String prefix) {
+        scope(prefixedScope(scope, prefix));
+    }
+
+    static SqlScope prefixedScope(SqlScope scope, String prefix) {
+        if (scope.parameters().isEmpty()) return scope;
+        Map<String, Object> namespaced = new LinkedHashMap<>();
+        scope.parameters().forEach((name, value) -> namespaced.put(prefix + name, value));
+        String predicate = SQL_PARAMETER.matcher(scope.predicate()).replaceAll(parameter -> {
+            String name = parameter.group(1);
+            return Matcher.quoteReplacement(":" + (scope.parameters().containsKey(name) ? prefix : "") + name);
+        });
+        return new SqlScope(predicate, namespaced);
+    }
+
+    String projectVisibility() { return projectVisibility; }
+
+    String sourceVisibility() { return sourceVisibility; }
 
     String whereSql() {
         return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);

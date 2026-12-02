@@ -1,9 +1,16 @@
 package com.prdmanage.module.system;
 
+import static com.prdmanage.module.system.role.RoleTypes.COLLABORATOR;
+import static com.prdmanage.module.system.role.RoleTypes.SYS_ADMIN;
+
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.common.PageResult;
 import com.prdmanage.module.auth.PasswordPolicy;
+import com.prdmanage.module.system.permission.PermissionService;
+import com.prdmanage.module.system.SystemDtos.RoleWrite;
+import com.prdmanage.module.system.SystemDtos.UserAuthorization;
+import java.util.List;
 import com.prdmanage.module.system.SystemDtos.PasswordReset;
 import com.prdmanage.module.system.SystemDtos.User;
 import com.prdmanage.module.system.SystemDtos.UserCreate;
@@ -23,20 +30,26 @@ public class UserService {
     private final PasswordPolicy passwords;
     private final BusinessClock clock;
     private final OperationAudit audit;
+    private final SystemRoleAssignments roles;
+    private final PermissionService permissions;
 
-    UserService(UserMapper mapper, PasswordPolicy passwords, BusinessClock clock, OperationAudit audit) {
+    UserService(UserMapper mapper, PasswordPolicy passwords, BusinessClock clock, OperationAudit audit,
+                SystemRoleAssignments roles, PermissionService permissions) {
         this.mapper = mapper;
         this.passwords = passwords;
         this.clock = clock;
         this.audit = audit;
+        this.roles = roles;
+        this.permissions = permissions;
     }
 
     @Transactional(readOnly = true)
-    public PageResult<User> list(String q, String status, Long departmentId, int page, int size) {
+    public PageResult<User> list(String q, String status, Long departmentId, Long roleId, int page, int size) {
         if (status != null && !STATES.contains(status)) {
             throw SystemChecks.field("status", "账号状态无效");
         }
-        return mapper.list(SystemChecks.pattern(q), status, departmentId, SystemChecks.page(page, size));
+        var result = mapper.list(SystemChecks.pattern(q), status, departmentId, roleId, SystemChecks.page(page, size));
+        return new PageResult<>(views(result.items()), result.total(), result.pageNum(), result.pageSize());
     }
 
     @Transactional(readOnly = true)
@@ -46,8 +59,25 @@ public class UserService {
                 : mapper.optionById(userId, paging);
     }
 
+    @Transactional(readOnly = true)
     public User get(long id) {
-        return mapper.get(id).orElseThrow(SystemChecks::notFound);
+        return views(List.of(mapper.get(id).orElseThrow(SystemChecks::notFound))).getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public UserAuthorization authorization(long id) {
+        var user = get(id);
+        return new UserAuthorization(user.version(), user.directRoles(), user.inheritedRoles(),
+                permissions.effectiveMatrix(id, user.systemAdmin()));
+    }
+
+    @Transactional
+    public User setRoles(long id, RoleWrite data, long actor) {
+        lock(id, data.version());
+        roles.setUserRoles(id, data.roleIds());
+        mapper.touch(id, clock.utcDateTime());
+        audit.record(actor, "USER", id, "UPDATE_USER_ROLES");
+        return get(id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -55,19 +85,33 @@ public class UserService {
         requireEnabledDepartment(data.departmentId());
         String hash = passwords.hash(data.initialPassword(), "initialPassword");
         var create = new UserWrite(data.displayName(), data.departmentId(), data.jobTitle(),
-                data.phone(), data.email(), Boolean.TRUE.equals(data.systemAdmin()), null);
+                data.phone(), data.email(), false, null, data.roleIds());
         long id = mapper.insert(number == null ? nextLogin(data.displayName()) : number, create, hash,
                 clock.utcDateTime());
+        List<Long> desiredRoles = data.roleIds() == null
+                ? List.of(roles.id(Boolean.TRUE.equals(data.systemAdmin()) ? SYS_ADMIN : COLLABORATOR)) : data.roleIds();
+        roles.setUserRoles(id, desiredRoles);
         audit.record(actor, "USER", id, "CREATE");
+        if (data.roleIds() != null) audit.record(actor, "USER", id, "CREATE_USER_ROLES");
         return get(id);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public long createFromOa(CurrentUser actor, String name, long department) {
+        return createExternalPerson(actor, name, department, "OA_CREATE");
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long createFromImport(CurrentUser actor, String name, long department) {
+        return createExternalPerson(actor, name, department, "IMPORT_CREATE");
+    }
+
+    private long createExternalPerson(CurrentUser actor, String name, long department, String action) {
         requireEnabledDepartment(department);
-        var input = new UserWrite(name, department, null, null, null, false, null);
+        var input = new UserWrite(name, department, null, null, null, false, null, null);
         long id = mapper.insert(nextLogin(name), input, null, clock.utcDateTime());
-        audit.record(actor.id(), "USER", id, "OA_CREATE");
+        roles.setUserRoles(id, List.of(roles.id(COLLABORATOR)));
+        audit.record(actor.id(), "USER", id, action);
         return id;
     }
 
@@ -79,6 +123,12 @@ public class UserService {
         }
         mapper.update(id, data, clock.utcDateTime());
         audit.record(actor, "USER", id, "UPDATE");
+        if (data.roleIds() != null) {
+            roles.setUserRoles(id, data.roleIds());
+            audit.record(actor, "USER", id, "UPDATE_USER_ROLES");
+        } else if (data.systemAdmin() != null) {
+            roles.setLegacyAdmin(id, data.systemAdmin());
+        }
         return get(id);
     }
 
@@ -114,6 +164,14 @@ public class UserService {
         mapper.reset(id, hash, clock.utcDateTime());
         audit.record(actor, "USER", id, "RESET_PASSWORD");
         return get(id);
+    }
+
+    private List<User> views(List<UserMapper.UserRow> rows) {
+        var direct = roles.assignedRoles(true, rows.stream().map(UserMapper.UserRow::id).toList(), false);
+        var inherited = roles.assignedRoles(false,
+                rows.stream().map(UserMapper.UserRow::departmentId).distinct().toList(), true);
+        return rows.stream().map(row -> row.view(direct.getOrDefault(row.id(), List.of()),
+                inherited.getOrDefault(row.departmentId(), List.of()))).toList();
     }
 
     private String nextLogin(String name) {

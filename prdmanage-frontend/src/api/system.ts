@@ -1,5 +1,7 @@
 import { request } from '../utils/http'
 import type { EntityId, EntityVersion } from '../utils/decimalString'
+import type { PermissionRow } from './permission'
+import type { RoleOption } from './role'
 
 export type EnabledStatus = 'ACTIVE' | 'DISABLED'
 export type AccountStatus = EnabledStatus
@@ -15,6 +17,7 @@ export interface ListParams {
   q?: string
   status?: string
   departmentId?: EntityId
+  roleId?: EntityId
   pageNum?: number
   pageSize?: number
 }
@@ -35,9 +38,12 @@ export interface DepartmentWrite {
   description: string
   sortOrder: number
   version?: EntityVersion
+  roleIds?: EntityId[]
 }
-export interface Department extends Versioned, Omit<DepartmentWrite, 'version' | 'description'> {
+export interface Department extends Versioned, Omit<DepartmentWrite, 'version' | 'description' | 'roleIds'> {
   description: string | null
+  roles: RoleOption[]
+  memberCount: number
 }
 export interface DepartmentNode extends Omit<Department, 'createTime' | 'updateTime'> {
   children: DepartmentNode[]
@@ -51,11 +57,12 @@ export interface UserWrite {
   email: string
   systemAdmin: boolean
   version?: EntityVersion
+  roleIds?: EntityId[]
 }
 export interface UserCreate extends Omit<UserWrite, 'version'> {
   initialPassword: string
 }
-export interface User extends Versioned, Omit<UserWrite, 'version' | 'jobTitle' | 'phone' | 'email'> {
+export interface User extends Versioned, Omit<UserWrite, 'version' | 'jobTitle' | 'phone' | 'email' | 'roleIds'> {
   userNo: string
   departmentName: string
   jobTitle: string | null
@@ -63,6 +70,14 @@ export interface User extends Versioned, Omit<UserWrite, 'version' | 'jobTitle' 
   email: string | null
   status: AccountStatus
   passwordSet: boolean
+  directRoles: RoleOption[]
+  inheritedRoles: RoleOption[]
+}
+export interface UserAuthorization {
+  version: EntityVersion
+  directRoles: RoleOption[]
+  inheritedRoles: RoleOption[]
+  effectivePermissions: PermissionRow[]
 }
 export interface UserOption {
   userId: EntityId
@@ -139,6 +154,9 @@ export const departmentApi = {
   tree: () => request<DepartmentNode[]>({ method: 'get', url: '/departments/tree' }),
   move: (id: EntityId, parentId: EntityId | null, version: EntityVersion) =>
     request<Department>({ method: 'put', url: `/departments/${id}/parent`, data: { parentId, version } }),
+  updateRoles: (id: EntityId, version: EntityVersion, roleIds: EntityId[]) =>
+    request<Department>({ method: 'put', url: `/departments/${id}/roles`, data: { version, roleIds } }),
+  users: (id: EntityId, params: ListParams) => request<Page<User>>({ url: `/departments/${id}/users`, params }),
 }
 
 export const userApi = {
@@ -149,6 +167,9 @@ export const userApi = {
   optionById: (userId: EntityId) =>
     request<Page<AccountOption>>({ url: '/users/options', params: { userId } }),
   profile: (id: EntityId) => request<PersonProfile>({ url: `/users/${id}/profile` }),
+  authorization: (id: EntityId) => request<UserAuthorization>({ url: `/users/${id}/authorization` }),
+  updateRoles: (id: EntityId, version: EntityVersion, roleIds: EntityId[]) =>
+    request<User>({ method: 'put', url: `/users/${id}/roles`, data: { version, roleIds } }),
   disable: (id: EntityId, version: EntityVersion) =>
     request<User>({ method: 'post', url: `/users/${id}/disable`, data: { version } }),
   enable: (id: EntityId, version: EntityVersion) =>

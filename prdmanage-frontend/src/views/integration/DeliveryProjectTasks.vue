@@ -11,15 +11,19 @@ import ListFilters from '../../components/common/ListFilters.vue'
 import PersonSelect from '../../components/common/PersonSelect.vue'
 import { useBusinessList } from '../../composables/useBusinessList'
 import { useListState } from '../../composables/useListState'
-import { idFrom, listSorts, taskStatuses } from '../rd/presentation'
+import { idFrom, listSorts } from '../rd/presentation'
+import { deliveryTaskStatuses } from './presentation'
 import DeliveryTaskInfo from './DeliveryTaskInfo.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ projectId?: string; writable?: boolean }>()
 const route = useRoute()
 const initial = {
   q: '', projectId: props.projectId || idFrom(route.query.projectId) || '',
   ownerId: idFrom(route.query.ownerId) || '',
-  status: typeof route.query.status === 'string' && Object.hasOwn(taskStatuses, route.query.status) ? route.query.status : '',
+  status: typeof route.query.status === 'string' && Object.hasOwn(deliveryTaskStatuses, route.query.status) ? route.query.status : '',
   plannedEndBefore: typeof route.query.plannedEndBefore === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.plannedEndBefore)
     ? route.query.plannedEndBefore : '',
 }
@@ -60,7 +64,7 @@ function link(task: DeliveryTask) {
     <div class="filter-field"><label for="delivery-owner">责任人</label>
       <PersonSelect id="delivery-owner" :model-value="state.draft.ownerId || null" @update:model-value="state.draft.ownerId = $event || ''" />
     </div>
-    <label class="filter-field">任务状态<BusinessSelect v-model="state.draft.status" :choices="taskStatuses" placeholder="全部状态" /></label>
+    <label class="filter-field">任务状态<BusinessSelect v-model="state.draft.status" :choices="deliveryTaskStatuses" placeholder="全部状态" /></label>
     <label class="filter-field">预计完成早于<input v-model="state.draft.plannedEndBefore" type="date" /></label>
   </ListFilters>
   <BusinessResults title="交付任务清单" :total="results.total.value" :page-num="state.pageNum" :page-size="state.pageSize"
@@ -68,7 +72,7 @@ function link(task: DeliveryTask) {
     @page="state.pageNum = $event" @size="changeSize">
     <template #actions>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="listSorts" @update:model-value="changeSort" /></label>
-      <RouterLink v-if="projectId && writable" class="button primary"
+      <RouterLink v-if="projectId && writable && session.can('INTEGRATION_TASK', 'CREATE')" class="button primary"
         :to="{ path: '/integration-tasks/new', query: { projectId, from: route.fullPath } }">新建交付任务</RouterLink>
     </template>
     <table>
@@ -78,9 +82,9 @@ function link(task: DeliveryTask) {
         <tr v-for="task in results.rows.value" :key="task.id">
           <td class="mono">{{ task.taskNo }}</td>
           <td class="table-name"><button type="button" class="text-button" @click="show(task)">{{ task.name }}</button></td>
-          <td v-if="!projectId" class="table-name">{{ task.projectName }}</td>
+          <td v-if="!projectId" class="table-name">{{ task.projectName || '—' }}</td>
           <td class="table-summary">{{ task.ownerName || '—' }}</td>
-          <td><BusinessStatus :status="task.status" :labels="taskStatuses" :archived="task.archived" /></td>
+          <td><BusinessStatus :status="task.status" :labels="deliveryTaskStatuses" :archived="task.archived" /></td>
           <td class="table-date" :class="{ required: task.overdue }">{{ task.plannedEndDate || '—' }}</td>
           <td><RouterLink class="text-button" :to="link(task)">详情</RouterLink></td>
         </tr>

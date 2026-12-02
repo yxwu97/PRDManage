@@ -179,6 +179,48 @@ class IssueCockpitIntegrationTest {
     }
 
     @Test
+    void drillsFromTopLevelAndEachOwnerWithoutDoubleCountingSharedIssue() throws Exception {
+        long id = 991178L;
+        issue(id, "IN_PROGRESS", DAY.minusDays(20), DAY.minusDays(8), null, null, EMPTY, null);
+        try {
+            participant(id, ALICE, "OWNER");
+            participant(id, BOB, "OWNER");
+            assertSharedIssueTotals(0, 1);
+            jdbc.sql("UPDATE t_issue SET status='RESOLVED',resolved_on=:day WHERE id=:id")
+                    .param("day", DAY).param("id", id).update();
+            assertSharedIssueTotals(1, 0);
+        } finally {
+            jdbc.sql("DELETE FROM t_issue_participant WHERE issue_id=:id").param("id", id).update();
+            jdbc.sql("DELETE FROM t_issue WHERE id=:id").param("id", id).update();
+        }
+    }
+
+    private void assertSharedIssueTotals(int completed, int unresolved) throws Exception {
+        var summary = get("issue-metrics", "?projectType=RD_PROJECT&projectId=" + EMPTY, adminToken, 200);
+        var filters = Map.of("overdue", "status=&overdue=true", "superOverdue", "status=&superOverdue=true",
+                "monthCompleted", "status=RESOLVED,CLOSED&completedFrom=" + DAY.withDayOfMonth(1) + "&completedTo=" + DAY,
+                "unresolvedCount", "status=UNASSIGNED,IN_PROGRESS", "openCount", "status=UNASSIGNED,IN_PROGRESS,RESOLVED");
+        var expected = Map.of("overdue", 1, "superOverdue", 1, "monthCompleted", completed,
+                "unresolvedCount", unresolved, "openCount", 1);
+        for (var entry : filters.entrySet()) {
+            String metric = entry.getKey();
+            String query = "?rdProjectId=" + EMPTY + "&" + entry.getValue();
+            assertThat(summary.path(metric).asInt(-1)).as(metric).isEqualTo(expected.get(metric));
+            assertThat(issueTotal(query)).as(metric).isEqualTo(expected.get(metric));
+            for (long owner : List.of(ALICE, BOB)) {
+                var row = find(summary.path("byOwner"), "ownerId", owner);
+                assertThat(row.path(metric).asInt(-1)).as(metric).isEqualTo(expected.get(metric));
+                assertThat(issueTotal(query + "&ownerId=" + owner)).as(metric).isEqualTo(expected.get(metric));
+            }
+        }
+    }
+
+    private int issueTotal(String query) throws Exception {
+        return send(base("/api/issues" + query).header("Authorization", "Bearer " + adminToken).GET().build(), 200)
+                .path("total").asInt(-1);
+    }
+
+    @Test
     void loadsOrderedDailySeriesAndDeduplicatesMonthlyScope() throws Exception {
         retireUser();
         try {
@@ -280,6 +322,65 @@ class IssueCockpitIntegrationTest {
         assertThat(strings(health.path("page").path("items"), "objectType")).containsExactly("RD_TASK");
         assertThat(health.path("counts").path("affectedProjects").asInt()).isOne();
         System.out.printf("V06 dual-project precedence, unassigned, owner, health and legacy source counts match%n");
+    }
+
+    @Test
+    void returnsAlertFieldsFromAllSixSources() throws Exception {
+        LocalDate yesterday = DAY.minusDays(1);
+        try {
+            addAlertFieldFixtures(yesterday);
+            var response = get("alerts", "?pageSize=20", adminToken, 200);
+            var rows = response.path("page").path("items");
+            var issue = issueDetail(ABOVE_THRESHOLD, adminToken);
+            var issueAlert = find(rows, "objectId", ABOVE_THRESHOLD);
+            for (String field : List.of("status", "priorityLabel", "proposedOn", "expectedCompletionDate",
+                    "requiredCompletionDate")) {
+                assertThat(issueAlert.path(field)).as(field).isEqualTo(issue.path(field));
+            }
+            assertThat(issueAlert.path("priorityLabel").asText()).isNotBlank();
+            assertAlertFields(find(rows, "objectId", RD_RISK), null, "IN_PROGRESS", null, yesterday, null);
+            assertAlertFields(find(rows, "objectId", 991130L), null, null, null, null, yesterday);
+            assertAlertFields(find(rows, "objectId", 991131L), priorityLabel("RD_TASK_PRIORITY"),
+                    "IN_PROGRESS", null, yesterday, null);
+            assertAlertFields(find(rows, "objectId", 991133L), null, "IN_PROGRESS", null, yesterday, null);
+            var warranty = find(rows, "objectId", INTEGRATION);
+            assertAlertFields(warranty, null, "ACCEPTED", null, null, null);
+            assertThat(warranty.path("dueDate").asText()).isEqualTo(DAY.plusDays(5).toString());
+            var overview = get("overview", "", adminToken, 200);
+            assertThat(find(overview.path("priorityAlerts"), "objectId", LATE_APPLICATION).path("proposedOn").asText())
+                    .isEqualTo(DAY.minusDays(5).toString());
+        } finally {
+            removeAlertFieldFixtures();
+        }
+    }
+
+    private static void assertAlertFields(JsonNode row, String priority, String status, LocalDate proposed,
+                                          LocalDate expected, LocalDate required) {
+        assertThat(row.path("priorityLabel").asText(null)).isEqualTo(priority);
+        assertThat(row.path("status").asText(null)).isEqualTo(status);
+        assertThat(row.path("proposedOn").asText(null)).isEqualTo(java.util.Objects.toString(proposed, null));
+        assertThat(row.path("expectedCompletionDate").asText(null)).isEqualTo(java.util.Objects.toString(expected, null));
+        assertThat(row.path("requiredCompletionDate").asText(null)).isEqualTo(java.util.Objects.toString(required, null));
+    }
+
+    private void addAlertFieldFixtures(LocalDate due) {
+        jdbc.sql("UPDATE t_rd_project SET planned_end_date=:due WHERE id=:id")
+                .param("due", due).param("id", RD_RISK).update();
+        jdbc.sql("""
+                INSERT INTO t_rd_task_package(id,project_id,package_no,name,issued_by,issued_on,due_date,create_time,update_time)
+                VALUES(991130,:project,'CK-PACKAGE','预警验收任务包',:issuer,:issued,:due,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
+                """).param("project", RD_RISK).param("issuer", ALICE).param("issued", due.minusDays(5)).param("due", due).update();
+        jdbc.sql("UPDATE t_rd_task SET package_id=991130,priority_item_id=:priority WHERE id=991131")
+                .param("priority", Long.parseLong(priorityId("RD_TASK_PRIORITY", "HIGH"))).update();
+        jdbc.sql("UPDATE t_issue SET priority_item_id=:priority WHERE id=:id")
+                .param("priority", Long.parseLong(dictionaryPriority("HIGH"))).param("id", ABOVE_THRESHOLD).update();
+    }
+
+    private void removeAlertFieldFixtures() {
+        jdbc.sql("UPDATE t_issue SET priority_item_id=NULL WHERE id=:id").param("id", ABOVE_THRESHOLD).update();
+        jdbc.sql("UPDATE t_rd_task SET package_id=NULL,priority_item_id=NULL WHERE id=991131").update();
+        jdbc.sql("DELETE FROM t_rd_task_package WHERE id=991130").update();
+        jdbc.sql("UPDATE t_rd_project SET planned_end_date=NULL WHERE id=:id").param("id", RD_RISK).update();
     }
 
     @Test
@@ -447,10 +548,19 @@ class IssueCockpitIntegrationTest {
     }
 
     private String dictionaryPriority(String code) {
+        return priorityId("ISSUE_PRIORITY", code);
+    }
+
+    private String priorityId(String dictionary, String code) {
         return jdbc.sql("""
                 SELECT i.id FROM t_dictionary_item i JOIN t_dictionary d ON d.id=i.dictionary_id
-                WHERE d.dict_code='ISSUE_PRIORITY' AND i.item_code=:code
-                """).param("code", code).query(String.class).single();
+                WHERE d.dict_code=:dictionary AND i.item_code=:code
+                """).param("dictionary", dictionary).param("code", code).query(String.class).single();
+    }
+
+    private String priorityLabel(String dictionary) {
+        return jdbc.sql("SELECT label FROM t_dictionary_item WHERE id=:id")
+                .param("id", Long.parseLong(priorityId(dictionary, "HIGH"))).query(String.class).single();
     }
 
     private JsonNode priorityPayload(String version, String priority) {

@@ -18,11 +18,17 @@ import OaPresalesSourcePanel from './OaPresalesSourcePanel.vue'
 import PresalesActions from './PresalesActions.vue'
 import PresalesInfo from './PresalesInfo.vue'
 import { presalesRichFields, presalesStatuses, presalesTransitionActions } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const id = route.params.id as string
 const from = returnPath(route.query.from, '/presales-supports')
-const tab = route.query.tab
+const canComment = computed(() => session.can('COMMENT', 'VIEW'))
+const canReadDocuments = computed(() => session.can('DOCUMENT', 'VIEW'))
+const showComments = computed(() => canComment.value && route.query.tab === 'comments')
+const showDocuments = computed(() => canReadDocuments.value && route.query.tab === 'documents')
 const anchor = isDecimalString(route.query.commentId) ? route.query.commentId : undefined
 const support = ref<PresalesDetail>()
 const attachments = computed(() => support.value?.attachments.filter(file => file.purpose === 'ATTACHMENT') ?? [])
@@ -73,16 +79,16 @@ onBeforeUnmount(() => { active = false })
         <template #actions>
           <PresalesActions :support="support" @changed="support = $event" />
           <button v-if="support.hasOaSource" class="button" type="button" aria-haspopup="dialog" @click="sourceOpen = true">OA 来源</button>
-          <RouterLink class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑</RouterLink>
+          <RouterLink v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑</RouterLink>
         </template>
       </RecordHeading>
       <nav class="actions detail-tabs" aria-label="售前技术支持详情页签">
-        <RouterLink class="button" :class="{ active: tab !== 'documents' && tab !== 'comments' }" :to="tabLink()">支持信息</RouterLink>
-        <RouterLink class="button" :class="{ active: tab === 'documents' }" :to="tabLink('documents')">文档</RouterLink>
-        <RouterLink class="button" :class="{ active: tab === 'comments' }" :to="tabLink('comments')">评论</RouterLink>
+        <RouterLink class="button" :class="{ active: !showDocuments && !showComments }" :to="tabLink()">支持信息</RouterLink>
+        <RouterLink v-if="canReadDocuments" class="button" :class="{ active: showDocuments }" :to="tabLink('documents')">文档</RouterLink>
+        <RouterLink v-if="canComment" class="button" :class="{ active: showComments }" :to="tabLink('comments')">评论</RouterLink>
       </nav>
-      <CommentPanel v-if="tab === 'comments'" target="PRESALES_SUPPORT" :target-id="id" :anchor-id="anchor" />
-      <DocumentList v-else-if="tab === 'documents'" target="PRESALES_SUPPORT" :target-id="id" />
+      <CommentPanel v-if="showComments" target="PRESALES_SUPPORT" :target-id="id" :anchor-id="anchor" />
+      <DocumentList v-else-if="showDocuments" target="PRESALES_SUPPORT" :target-id="id" />
       <template v-else>
         <section class="surface support-panel support-summary"><PresalesInfo :support="support" /></section>
         <section v-for="field in presalesRichFields" :key="field.name" class="surface support-panel">

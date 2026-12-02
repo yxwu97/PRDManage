@@ -20,6 +20,8 @@ final class OverviewTypes {
     enum ProjectType { RD_PROJECT, INTEGRATION_PROJECT }
     enum Health { AT_RISK }
     enum IssueSort { PROPOSED_DESC, PRIORITY }
+    enum PresalesSort { PROPOSED_DESC, IMPORTANCE }
+    enum RdSort { PLANNED_END_ASC, UPDATE_DESC }
 
     record ProjectsQuery(String q, Integer pageNum, Integer pageSize) {}
     record ProjectQuery(ProjectType projectType, Long projectId) {}
@@ -27,6 +29,8 @@ final class OverviewTypes {
                              String unassigned, String includeTotal, String includeInactive) {}
     record WorkQuery(Source source, Duty duty, Due due, Integer pageNum, Integer pageSize) {}
     record WorkbenchIssueQuery(Integer pageNum, Integer pageSize, IssueSort sort) {}
+    record WorkbenchPresalesQuery(Integer pageNum, Integer pageSize, PresalesSort sort) {}
+    record WorkbenchRdQuery(Integer pageNum, Integer pageSize, RdSort sort) {}
     record AlertQuery(ProjectType projectType, Long projectId, Category category, ObjectType objectType,
                       Long ownerId, Boolean unassigned, Health health, Integer pageNum, Integer pageSize) {}
 
@@ -58,6 +62,21 @@ final class OverviewTypes {
                        Long priorityItemId, String priorityLabel, LocalDate proposedOn) {}
     record WorkbenchIssues(Instant asOf, LocalDate businessDate, int openCount, List<CurrentIssueOwner> currentByOwner,
                            IssuePeriods periods, List<IssueMonthly> monthly, PageResult<RecentIssue> recent) {}
+    record RecentPresales(long id, String supportNo, String title, String status, Long importanceItemId,
+                          String importanceLabel, LocalDate proposedOn, LocalDate expectedCompletionDate,
+                          LocalDate requiredCompletionDate) {}
+    record WorkbenchPresales(Instant asOf, LocalDate businessDate, int openCount,
+                             List<CurrentIssueOwner> currentByOwner, IssuePeriods periods,
+                             List<IssueMonthly> monthly, PageResult<RecentPresales> recent) {}
+    record ActiveRdProject(long id, String projectNo, String name, String status, String managerName,
+                           LocalDate plannedEndDate, int taskCount, int completedCount, int uncompletedCount,
+                           int overdueCount) {}
+    record CurrentRdOwner(Long userId, String displayName, String userNo, int uncompletedCount, int overdueCount) {}
+    record RecentRdTask(long id, String taskNo, String name, String status, long projectId, String projectName,
+                        LocalDate plannedEndDate, boolean overdue) {}
+    record WorkbenchRd(Instant asOf, LocalDate businessDate, int activeProjectCount, List<ActiveRdProject> activeProjects,
+                       int uncompletedTaskCount, List<CurrentRdOwner> currentByOwner, IssuePeriods periods,
+                       List<IssueMonthly> monthly, PageResult<RecentRdTask> recent) {}
 
     record TaskCount(int rdTask, int integrationTask) {}
     record IssueCount(int requirement, int bug) {}
@@ -73,23 +92,27 @@ final class OverviewTypes {
     record Owner(long userId, String displayName, String userNo) {}
     record AlertRow(String category, String objectType, long objectId, String code, String title,
                     ProjectType projectType, Long projectId, String projectName, LocalDate dueDate,
-                    Long ownerId, Integer deviceCount, Integer overdueDays, boolean superOverdue) {
+                    Long ownerId, Integer deviceCount, Integer overdueDays, boolean superOverdue,
+                    String priorityLabel, String status, LocalDate proposedOn, LocalDate expectedCompletionDate,
+                    LocalDate requiredCompletionDate) {
         Alert alert(List<Owner> owners) {
             var projectKey = projectId == null ? null : new ProjectKey(projectType, projectId);
             return new Alert(category, objectType, objectId, code, title, projectKey,
-                    projectName, owners, dueDate, deviceCount, overdueDays, superOverdue);
+                    projectName, owners, dueDate, deviceCount, overdueDays, superOverdue,
+                    priorityLabel, status, proposedOn, expectedCompletionDate, requiredCompletionDate);
         }
     }
     record Alert(String category, String objectType, long objectId, String code, String title, ProjectKey projectKey,
                  String projectName, List<Owner> owners, LocalDate dueDate, Integer deviceCount,
-                 Integer overdueDays, boolean superOverdue) {}
+                 Integer overdueDays, boolean superOverdue, String priorityLabel, String status,
+                 LocalDate proposedOn, LocalDate expectedCompletionDate, LocalDate requiredCompletionDate) {}
     record AlertCounts(int overdue, int dueThisWeek, WarrantyCount warranty90, Integer affectedProjects) {}
     record Cockpit(Instant asOf, LocalDate businessDate, List<String> enabledSources, Metrics metrics,
                    List<Alert> priorityAlerts, List<MemberLoad> memberLoad, List<ModuleBugs> bugsByModule) {}
     record Alerts(Instant asOf, LocalDate businessDate, List<String> enabledSources, AlertCounts counts,
                   PageResult<Alert> page, List<Owner> ownerOptions) {}
 
-    record IssueOverdue(int overdue, int superOverdue) {}
+    record IssueOverdue(int overdue, int superOverdue, int monthCompleted, int unresolvedCount, int openCount) {}
     record IssueOwnerOverdue(Long ownerId, String displayName, String userNo, int overdue, int superOverdue,
                              int monthCompleted, int unresolvedCount, int openCount) {}
     record IssueOwnerOption(long userId, String displayName, String userNo, String status) {}
@@ -98,8 +121,16 @@ final class OverviewTypes {
     record IssueMonthly(String month, int count, String previousMonth, int previousCount,
                         LocalDate throughDate, LocalDate previousThroughDate) {}
     record IssueMetrics(Instant asOf, LocalDate businessDate, int superOverdueDays, int overdue, int superOverdue,
+                        int monthCompleted, int unresolvedCount, int openCount,
                         List<IssueOwnerOverdue> byOwner, List<IssueOwnerOption> ownerOptions, int missingEndDateCount,
                         List<IssueDaily> daily, List<IssueDailySeries> dailySeries, List<IssueMonthly> monthly) {}
+    record RdTaskOverdue(int overdue, int superOverdue, int monthCompleted, int inProgressCount, int uncompletedCount) {}
+    record RdTaskOwnerMetrics(Long ownerId, String displayName, String userNo, int overdue, int superOverdue,
+                              int monthCompleted, int inProgressCount, int uncompletedCount) {}
+    record RdTaskMetrics(Instant asOf, LocalDate businessDate, int superOverdueDays, int overdue, int superOverdue,
+                         int monthCompleted, int inProgressCount, int uncompletedCount, List<RdTaskOwnerMetrics> byOwner,
+                         List<IssueOwnerOption> ownerOptions, int missingEndDateCount, List<IssueDaily> daily,
+                         List<IssueDailySeries> dailySeries, List<IssueMonthly> monthly) {}
     record PresalesOwnerMetrics(Long ownerId, String displayName, String userNo, int incompleteCount,
                                 int monthCompleted, int yearCompleted) {}
     record PresalesDaily(LocalDate date, int incomplete) {}

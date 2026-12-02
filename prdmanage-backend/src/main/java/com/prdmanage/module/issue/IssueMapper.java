@@ -54,7 +54,7 @@ class IssueMapper {
                 model.id AS device_model_id,model.name AS device_model_name,
                 software.id AS software_product_id,software.name AS software_product_name,
                 i.proposed_by,proposer.display_name AS proposer_name,i.proposed_on,
-                i.required_completion_date,i.expected_completion_date,
+                i.required_completion_date,i.expected_completion_date,i.actual_completion_date,i.closed_on,
                 (SELECT GROUP_CONCAT(u.display_name ORDER BY p.user_id SEPARATOR '、')
                    FROM t_issue_participant p JOIN t_user u ON u.id=p.user_id
                   WHERE p.issue_id=i.id AND p.role='OWNER') AS owner_names,
@@ -131,7 +131,7 @@ class IssueMapper {
                 SELECT i.problem_html,i.solution_html,i.reproduction_steps,i.description,
                     i.assigned_by,a.display_name AS assigner_name,i.assigned_at,
                     i.resolved_by,r.display_name AS resolver_name,i.resolved_on,i.resolved_at,
-                    i.closed_by,c.display_name AS closer_name,i.closed_on,i.actual_completion_date,
+                    i.closed_by,c.display_name AS closer_name,
                 """ + WORK_ORDER + """
                 FROM t_issue i LEFT JOIN t_user a ON a.id=i.assigned_by
                     LEFT JOIN t_user r ON r.id=i.resolved_by LEFT JOIN t_user c ON c.id=i.closed_by
@@ -318,7 +318,7 @@ class IssueMapper {
     record Extra(String problemHtml, String solutionHtml, String reproductionSteps, String description,
                  Long assignedBy, String assignerName, LocalDateTime assignedAt,
                  Long resolvedBy, String resolverName, LocalDate resolvedOn, LocalDateTime resolvedAt,
-                 Long closedBy, String closerName, LocalDate closedOn, LocalDate actualCompletionDate,
+                 Long closedBy, String closerName,
                  String customIntegrationType, String oaTaskType,
                  String codeOrStructureChange, String operationsSelfHandling, LocalDate requiredCompletionDate,
                  LocalDate expectedCompletionDate, boolean hasOaSource) {

@@ -1,6 +1,7 @@
 package com.prdmanage.module.system;
 
 import com.prdmanage.common.PageResult;
+import com.prdmanage.module.system.role.RoleTypes.RoleOption;
 import com.prdmanage.module.system.SystemDtos.Department;
 import com.prdmanage.module.system.SystemDtos.DepartmentWrite;
 import java.time.LocalDateTime;
@@ -14,12 +15,15 @@ import org.springframework.stereotype.Repository;
 class DepartmentMapper {
 
     private static final String FIELDS = """
-            id,parent_id,dept_no,name,leader_id,status,description,sort_order,version,create_time,update_time
+            d.id,d.parent_id,d.dept_no,d.name,d.leader_id,d.status,d.description,d.sort_order,d.version,d.create_time,d.update_time,
+              (SELECT COUNT(*) FROM t_user u WHERE u.department_id=d.id) member_count
             """;
     private static final String FILTER = """
-            FROM t_department
+            FROM t_department d
             WHERE (dept_no LIKE UPPER(:pattern) ESCAPE '!' OR name LIKE :pattern ESCAPE '!')
                 AND (:status IS NULL OR status=:status)
+                AND (:roleId IS NULL OR EXISTS(
+                    SELECT 1 FROM t_department_role r WHERE r.department_id=d.id AND r.role_id=:roleId))
             """;
     private final JdbcClient jdbc;
 
@@ -27,14 +31,14 @@ class DepartmentMapper {
         this.jdbc = jdbc;
     }
 
-    Optional<Department> get(long id) {
-        return jdbc.sql("SELECT " + FIELDS + " FROM t_department WHERE id=:id")
-                .param("id", id).query(Department.class).optional();
+    Optional<DepartmentRow> get(long id) {
+        return jdbc.sql("SELECT " + FIELDS + " FROM t_department d WHERE d.id=:id")
+                .param("id", id).query(DepartmentRow.class).optional();
     }
 
-    Optional<Department> lock(long id) {
-        return jdbc.sql("SELECT " + FIELDS + " FROM t_department WHERE id=:id FOR UPDATE")
-                .param("id", id).query(Department.class).optional();
+    Optional<DepartmentRow> lock(long id) {
+        return jdbc.sql("SELECT " + FIELDS + " FROM t_department d WHERE d.id=:id FOR UPDATE")
+                .param("id", id).query(DepartmentRow.class).optional();
     }
 
     void lockTree() {
@@ -47,17 +51,17 @@ class DepartmentMapper {
                 .param("id", userId).query(Boolean.class).single();
     }
 
-    List<Department> treeNodes() {
-        return jdbc.sql("SELECT " + FIELDS + " FROM t_department ORDER BY sort_order,id")
-                .query(Department.class).list();
+    List<DepartmentRow> treeNodes() {
+        return jdbc.sql("SELECT " + FIELDS + " FROM t_department d ORDER BY sort_order,id")
+                .query(DepartmentRow.class).list();
     }
 
-    PageResult<Department> list(String pattern, String status, SystemChecks.Page page) {
-        int total = jdbc.sql("SELECT COUNT(*) " + FILTER).param("pattern", pattern).param("status", status)
+    PageResult<DepartmentRow> list(String pattern, String status, Long roleId, SystemChecks.Page page) {
+        int total = jdbc.sql("SELECT COUNT(*) " + FILTER).param("pattern", pattern).param("status", status).param("roleId", roleId)
                 .query(Integer.class).single();
         var rows = jdbc.sql("SELECT " + FIELDS + FILTER + "ORDER BY sort_order,id LIMIT :size OFFSET :start")
-                .param("pattern", pattern).param("status", status).param("size", page.size())
-                .param("start", page.offset()).query(Department.class).list();
+                .param("pattern", pattern).param("status", status).param("roleId", roleId).param("size", page.size())
+                .param("start", page.offset()).query(DepartmentRow.class).list();
         return new PageResult<>(rows, total, page.number(), page.size());
     }
 
@@ -76,6 +80,20 @@ class DepartmentMapper {
                     status=:status,description=:description,sort_order=:sort,update_time=:now,version=version+1
                 WHERE id=:id
                 """), data, now).param("id", id).update();
+    }
+
+    void touch(long id, LocalDateTime now) {
+        jdbc.sql("UPDATE t_department SET update_time=:now,version=version+1 WHERE id=:id")
+                .param("id", id).param("now", now).update();
+    }
+
+    record DepartmentRow(long id, Long parentId, String deptNo, String name, Long leaderId, String status,
+                         String description, int sortOrder, long version, LocalDateTime createTime,
+                         LocalDateTime updateTime, int memberCount) {
+        Department view(List<RoleOption> roles) {
+            return new Department(id, parentId, deptNo, name, leaderId, status, description, sortOrder,
+                    version, createTime, updateTime, roles, memberCount);
+        }
     }
 
     void move(long id, Long parentId, LocalDateTime now) {

@@ -23,11 +23,12 @@ defineProps<{ issue: Issue | IssueDetail }>()
       <dd><RecordLink :to="issue[association.id] && issue[association.name] ? association.path + issue[association.id] : null" :label="issue[association.name]" /></dd>
     </template>
     <dt>提出人</dt><dd>{{ issue.proposerName }}</dd>
-    <dt>提出日期</dt><dd>{{ issue.proposedOn || '—' }}</dd>
-    <dt>要求完成日期</dt><dd>{{ issue.requiredCompletionDate || '—' }}</dd>
-    <dt>预计完成日期</dt><dd>{{ issue.expectedCompletionDate || '—' }}</dd>
+    <dt>提出日期</dt><dd class="mono issue-date">{{ issue.proposedOn || '—' }}</dd>
+    <dt>要求完成日期</dt><dd class="mono issue-date">{{ issue.requiredCompletionDate || '—' }}</dd>
+    <dt>预计完成日期</dt><dd class="mono issue-date">{{ issue.expectedCompletionDate || '—' }}</dd>
+    <dt class="actual-date-label">实际完成日期</dt><dd class="mono issue-date">{{ issue.actualCompletionDate || '—' }}</dd>
+    <dt>关闭日期</dt><dd class="mono issue-date">{{ issue.closedOn || '—' }}</dd>
     <template v-if="'hasOaSource' in issue">
-      <dt>实际完成日期</dt><dd>{{ issue.actualCompletionDate || '—' }}</dd>
       <template v-for="item in issueWorkOrderFields" :key="item.name">
         <template v-if="item.name !== 'requiredCompletionDate' && item.name !== 'expectedCompletionDate'">
           <dt>{{ item.label }}</dt><dd>{{ issue[item.name] || '—' }}</dd>
@@ -37,3 +38,7 @@ defineProps<{ issue: Issue | IssueDetail }>()
     <dt>更新时间</dt><dd>{{ formatTime(issue.updateTime) }}</dd>
   </dl>
 </template>
+<style scoped>
+.record-details .issue-date { white-space: nowrap; }
+.issue-summary .actual-date-label { grid-column: 1; }
+</style>

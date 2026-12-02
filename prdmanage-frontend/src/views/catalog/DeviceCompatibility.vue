@@ -8,6 +8,9 @@ import ModalPanel from '../../components/common/ModalPanel.vue'
 import { describeError, useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 import ProductSelect from './ProductSelect.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ deviceId: string }>()
 const route = useRoute()
@@ -82,15 +85,15 @@ onMounted(load)
 <template>
   <section class="surface catalog-panel">
     <div class="catalog-panel-heading"><h2>软件版本兼容关系</h2>
-      <button class="button primary" type="button" @click="edit()">添加兼容版本</button></div>
+      <button v-if="session.can('DEVICE_MODEL', 'EDIT')" class="button primary" type="button" @click="edit()">添加兼容版本</button></div>
     <LoadFeedback :loading="loading" :failure="loadError" :empty="!rows.length" empty-text="暂无兼容版本" @retry="load">
       <table>
         <thead><tr><th class="table-name">软件产品</th><th class="table-name">版本号</th><th>发布日期</th><th>说明</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in rows" :key="row.softwareVersionId">
           <td class="table-name"><RouterLink class="text-button" :to="{ path: productPath('SOFTWARE', row.softwareProductId), query: { tab: 'versions', from: route.fullPath } }">{{ row.softwareProductName }}</RouterLink></td>
           <td class="mono table-name">{{ row.versionNo }}</td><td class="table-date">{{ row.releasedOn ?? '—' }}</td><td class="table-summary">{{ row.description ?? '—' }}</td>
-          <td><div class="actions"><button class="text-button" type="button" @click="edit(row)">编辑说明</button>
-            <button class="text-button" type="button" @click="edit(row, true)">移除</button></div></td>
+          <td><div class="actions"><button v-if="session.can('DEVICE_MODEL', 'EDIT')" class="text-button" type="button" @click="edit(row)">编辑说明</button>
+            <button v-if="session.can('DEVICE_MODEL', 'DELETE')" class="text-button" type="button" @click="edit(row, true)">移除</button></div></td>
         </tr></tbody>
       </table>
     </LoadFeedback>

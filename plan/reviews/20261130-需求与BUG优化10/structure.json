@@ -1,0 +1,14 @@
+{
+  "plan": "/Users/software/PRDManage/plan/plan-20261130-需求与BUG优化10.md",
+  "shape": "document",
+  "repo": "/Users/software/PRDManage",
+  "stats": {
+    "lines": 137,
+    "headings": 14,
+    "stages": 0,
+    "tasks": 6,
+    "acceptance_items": 5
+  },
+  "errors": [],
+  "warnings": []
+}

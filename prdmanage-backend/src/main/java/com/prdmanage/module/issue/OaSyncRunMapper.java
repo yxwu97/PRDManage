@@ -78,6 +78,14 @@ public class OaSyncRunMapper {
                 .params(rows, items, id).update();
     }
 
+    void replaying(long id, int extraItems) {
+        int updated = jdbc.sql("""
+                UPDATE %s SET stage='REPLAYING',total_count=total_count+?
+                WHERE id=? AND finished_at IS NULL
+                """.formatted(runTable)).params(extraItems, id).update();
+        if (updated != 1) throw new IllegalStateException("批次已结束或不存在");
+    }
+
     public void stopping(long id, String reason) {
         jdbc.sql("UPDATE %s SET batch_error=? WHERE id=? AND finished_at IS NULL".formatted(runTable)).params(reason, id).update();
     }

@@ -6,6 +6,8 @@ import com.prdmanage.module.sequence.SequenceKey;
 import com.prdmanage.common.PageResult;
 import com.prdmanage.common.Result;
 import com.prdmanage.module.system.SystemDtos.User;
+import com.prdmanage.module.system.SystemDtos.RoleWrite;
+import com.prdmanage.module.system.SystemDtos.UserAuthorization;
 import com.prdmanage.module.system.SystemDtos.PasswordReset;
 import com.prdmanage.module.system.SystemDtos.UserCreate;
 import com.prdmanage.module.system.SystemDtos.UserOption;
@@ -36,9 +38,10 @@ class UserController {
     Result<PageResult<User>> list(@RequestParam(required = false) @Size(max = 120) String q,
                                   @RequestParam(required = false) String status,
                                   @RequestParam(required = false) @Positive Long departmentId,
+                                  @RequestParam(required = false) @Positive Long roleId,
                                   @RequestParam(defaultValue = "1") int pageNum,
                                   @RequestParam(defaultValue = "10") int pageSize) {
-        return Result.ok(service.list(q, status, departmentId, pageNum, pageSize));
+        return Result.ok(service.list(q, status, departmentId, roleId, pageNum, pageSize));
     }
 
     @GetMapping("/options")
@@ -53,6 +56,17 @@ class UserController {
     @GetMapping("/{id}")
     Result<User> get(@PathVariable @Positive long id) {
         return Result.ok(service.get(id));
+    }
+
+    @GetMapping("/{id}/authorization")
+    Result<UserAuthorization> authorization(@PathVariable @Positive long id) {
+        return Result.ok(service.authorization(id));
+    }
+
+    @PutMapping("/{id}/roles")
+    Result<User> setRoles(@PathVariable @Positive long id, @Valid @RequestBody RoleWrite data,
+                          @AuthenticationPrincipal CurrentUser actor) {
+        return Result.ok(service.setRoles(id, data, actor.id()));
     }
 
     @PostMapping

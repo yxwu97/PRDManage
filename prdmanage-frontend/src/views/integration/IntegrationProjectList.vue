@@ -14,6 +14,9 @@ import { useNotice } from '../../composables/useNotice'
 import { projectSorts, projectStatuses, projectTypes } from './presentation'
 import IntegrationProjectInfo from './IntegrationProjectInfo.vue'
 import IntegrationProjectMergeDialog from './IntegrationProjectMergeDialog.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const { state, query, reset, changeSize, changeSort } = useListState('integration-projects', {
@@ -74,7 +77,7 @@ function mergeCompleted(result: ProjectMergeResult) {
 
 <template>
   <div class="actions page-actions">
-    <RouterLink class="button primary"
+    <RouterLink v-if="session.can('INTEGRATION_PROJECT', 'CREATE')" class="button primary"
     :to="{ path: '/integration-projects/new', query: { from: route.fullPath } }">新建集成项目</RouterLink>
   </div>
   <ListFilters @query="query" @reset="reset">
@@ -92,12 +95,12 @@ function mergeCompleted(result: ProjectMergeResult) {
       <span v-if="checked.size" class="muted" role="status">已选 {{ checked.size }} 条</span>
       <button v-if="checked.size" class="text-button" type="button" @click="checked.clear()">清空选择</button>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="projectSorts" @update:model-value="changeSort" /></label>
-      <button class="button" type="button" @click="prepareMerge">项目合并</button>
-      <button class="button" type="button" @click="exportOpen = true">导出</button>
+      <button v-if="session.can('INTEGRATION_PROJECT', 'EDIT')" class="button" type="button" @click="prepareMerge">项目合并</button>
+      <button v-if="session.can('INTEGRATION_PROJECT', 'EXPORT')" class="button" type="button" @click="exportOpen = true">导出</button>
     </template>
     <table class="integration-projects">
       <thead><tr>
-        <th class="project-check"><input type="checkbox" aria-label="选择本页未归档集成项目"
+        <th v-if="session.can('INTEGRATION_PROJECT', 'EDIT')" class="project-check"><input type="checkbox" aria-label="选择本页未归档集成项目"
           :disabled="!selectable.length" :checked="allChecked" :indeterminate.prop="partlyChecked"
           @change="checkPage(($event.target as HTMLInputElement).checked)" /></th>
         <th class="project-number">项目编号</th><th class="project-name">项目名称</th>
@@ -105,7 +108,7 @@ function mergeCompleted(result: ProjectMergeResult) {
         <th class="project-date">验收日期</th><th class="project-actions">操作</th>
       </tr></thead>
       <tbody><tr v-for="item in rows" :key="item.id">
-        <td class="project-check" :title="item.archived ? '已归档，恢复后可选择' : undefined">
+        <td v-if="session.can('INTEGRATION_PROJECT', 'EDIT')" class="project-check" :title="item.archived ? '已归档，恢复后可选择' : undefined">
           <input type="checkbox" :aria-label="`选择集成项目 ${item.projectNo}${item.archived ? '（已归档）' : ''}`"
             :disabled="item.archived" :checked="!item.archived && checked.has(item.id)"
             @change="checkRow(item.id, ($event.target as HTMLInputElement).checked)" />
@@ -116,7 +119,7 @@ function mergeCompleted(result: ProjectMergeResult) {
         <td>{{ [item.province, item.city].filter(Boolean).join(' · ') || '—' }}</td><td>{{ item.managerName ?? '—' }}</td>
         <td><BusinessStatus :status="item.status" :labels="projectStatuses" :archived="item.archived" /></td><td class="table-date">{{ item.acceptedOn ?? '—' }}</td>
         <td><div class="actions"><RouterLink class="text-button" :to="link(item)">详情</RouterLink>
-          <RouterLink v-if="!item.archived" class="text-button" :to="link(item, true)">编辑</RouterLink></div></td>
+          <RouterLink v-if="!item.archived && session.can('INTEGRATION_PROJECT', 'EDIT')" class="text-button" :to="link(item, true)">编辑</RouterLink></div></td>
       </tr></tbody>
     </table>
   </BusinessResults>

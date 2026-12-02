@@ -49,16 +49,16 @@ class ExportController {
     }
 
     @PostMapping("/api/exports")
-    ResponseEntity<StreamingResponseBody> exportIssues(@AuthenticationPrincipal CurrentUser actor,
-                                                       @Valid @RequestBody IssueExport request) {
-        if (!ExportResource.ISSUES.path().equals(request.resource())) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "导出资源须为 issues");
+    ResponseEntity<StreamingResponseBody> exportResource(@AuthenticationPrincipal CurrentUser actor,
+                                                       @Valid @RequestBody ResourceExport request) {
+        if (ExportResource.fromPath(request.resource()) == null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "未知导出资源");
         }
         return export(actor, request.resource(), new ExportRequest(request.filters(), request.sort(),
                 request.scope(), request.format(), request.pageNum(), request.pageSize()));
     }
 
-    record IssueExport(@NotNull String resource, JsonNode filters, JsonNode sort,
+    record ResourceExport(@NotNull String resource, JsonNode filters, JsonNode sort,
                        @NotNull ExportRequest.Scope scope, @NotNull ExportRequest.Format format,
                        Integer pageNum, Integer pageSize) {}
 }

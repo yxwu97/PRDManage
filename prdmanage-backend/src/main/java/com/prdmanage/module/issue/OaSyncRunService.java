@@ -4,6 +4,8 @@ import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.system.OperationAudit;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.util.HashSet;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -114,11 +116,7 @@ class OaSyncRunService {
             var items = applier.group(rows, task.token);
             task.token.check();
             runs.applying(task.id, rows.size(), items.size());
-            var references = applier.newCache();
-            for (var item : items) {
-                task.token.check();
-                applier.apply(task.id, task.actor, task.settings, item, task.token, references);
-            }
+            applyItems(task, items);
             error = null;
         } catch (CancellationException e) {
             error = "同步已中断";
@@ -135,6 +133,25 @@ class OaSyncRunService {
             synchronized (this) {
                 if (active == task) complete(task, error);
             }
+        }
+    }
+
+    private void applyItems(Active task, List<OaIssueBatch.Item> items) {
+        var references = applier.newCache();
+        var fetchedDanhs = new HashSet<String>();
+        for (var item : items) {
+            task.token.check();
+            if (OaIssueBatch.validDanh(item.danh())) fetchedDanhs.add(item.danh());
+            applier.apply(task.id, task.actor, task.settings, item, task.token, references);
+        }
+        task.token.check();
+        var lagging = applier.laggingDanhs(fetchedDanhs);
+        if (lagging.isEmpty()) return;
+        task.token.check();
+        runs.replaying(task.id, lagging.size());
+        for (String danh : lagging) {
+            task.token.check();
+            applier.applyLagging(task.id, task.actor, task.settings, danh, task.token, references);
         }
     }
 

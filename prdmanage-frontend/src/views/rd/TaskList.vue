@@ -1,122 +1,141 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { allPages, projectApi, taskApi, type Project, type Task, type TaskQuery } from '../../api/rd'
-import { useListState } from '../../composables/useListState'
-import { useBusinessList } from '../../composables/useBusinessList'
-import ListFilters from '../../components/common/ListFilters.vue'
-import BusinessResults from '../../components/common/BusinessResults.vue'
-import BusinessSelect from '../../components/common/BusinessSelect.vue'
-import BusinessStatus from '../../components/common/BusinessStatus.vue'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import { allPages, projectApi, type Project, type Task, type TaskPackage } from '../../api/rd'
 import DetailsDrawer from '../../components/common/DetailsDrawer.vue'
-import ExportDialog from '../../components/common/ExportDialog.vue'
-import PersonSelect from '../../components/common/PersonSelect.vue'
-import OwnerLinks from '../../components/common/OwnerLinks.vue'
-import PersonDetailDrawer from '../../components/common/PersonDetailDrawer.vue'
 import { listDrillBack, useListReturn } from '../../composables/useListReturn'
-import { dateFrom } from '../issue/presentation'
+import { useSessionStore } from '../../stores/session'
+import type { EntityId } from '../../utils/decimalString'
+import TaskTable from './TaskTable.vue'
+import TaskPackageTable from './TaskPackageTable.vue'
+import TaskGanttPanel from './TaskGanttPanel.vue'
 import TaskInfo from './TaskInfo.vue'
-import { idFrom, listSorts, objectBackLabel, taskStatuses } from './presentation'
+import PackageInfo from './PackageInfo.vue'
+import RdProjectDrawer from './RdProjectDrawer.vue'
+import type { GanttMode } from './ganttModel'
+import { idFrom, objectBackLabel } from './presentation'
 
+const views = [
+  { id: 'tasks', label: '研发任务' },
+  { id: 'packages', label: '研发任务包' },
+  { id: 'gantt', label: '甘特图' },
+] as const
+type View = typeof views[number]['id']
+const session = useSessionStore()
 const route = useRoute()
-const returningToList = useListReturn(path => path.startsWith('/tasks/'))
-const drillBack = listDrillBack(route)
-const params = ['mine', 'ownerId', 'ownerName', 'projectId', 'status', 'plannedEndBefore', 'packageId',
-  'overdue', 'superOverdue', 'completedFrom', 'completedTo', 'from']
-const queryText = (name: string) => typeof route.query[name] === 'string' ? route.query[name] as string : ''
-const external = params.map(queryText)
-const hasExternalFilters = external.some(Boolean)
-const cacheKey = hasExternalFilters ? 'rd-tasks-' + JSON.stringify(external) : 'rd-tasks'
-const ownerId = idFrom(route.query.ownerId) ?? ''
-const ownerName = queryText('ownerName')
-const ownerSeed = ownerId && ownerName ? { userId: ownerId, displayName: ownerName, userNo: '', departmentName: '' } : undefined
-const { state, query, reset, changeSize, changeSort } = useListState(cacheKey, {
-  q: '', mine: route.query.mine === 'false' ? 'false' : 'true',
-  projectId: idFrom(route.query.projectId) ?? '', packageId: idFrom(route.query.packageId) ?? '',
-  ownerId,
-  status: typeof route.query.status === 'string' && route.query.status in taskStatuses ? route.query.status : '',
-  plannedEndBefore: dateFrom(queryText('plannedEndBefore')),
-  overdue: queryText('overdue') === 'true' ? 'true' : '',
-  superOverdue: queryText('superOverdue') === 'true' ? 'true' : '',
-  completedFrom: dateFrom(queryText('completedFrom')), completedTo: dateFrom(queryText('completedTo')),
-}, { reset: hasExternalFilters && !returningToList })
-const filters = computed<TaskQuery>(() => ({
-  q: state.filters.q.trim() || undefined, mine: state.filters.mine === 'true',
-  projectId: state.filters.projectId || undefined, packageId: state.filters.packageId || undefined,
-  ownerId: state.filters.ownerId || undefined, status: (state.filters.status || undefined) as TaskQuery['status'],
-  plannedEndBefore: state.filters.plannedEndBefore || undefined,
-  overdue: state.filters.overdue === 'true', superOverdue: state.filters.superOverdue === 'true',
-  completedFrom: state.filters.completedFrom || undefined, completedTo: state.filters.completedTo || undefined,
-}))
-const { rows, total, loading, failure, load } = useBusinessList(state, filters, taskApi.list)
-const projects = ref<Project[]>([])
-const selected = ref<Task>()
-const drawerOpen = ref(false)
-const exportOpen = ref(false)
-const personDrawerOpen = ref(false)
-const selectedPersonId = ref<string | null>(null)
-function showPerson(id: string) {
-  selectedPersonId.value = id
-  personDrawerOpen.value = true
-}
-onMounted(async () => {
-  projects.value = await allPages(params => projectApi.list(params)).catch(() => [])
+const router = useRouter()
+const returningToList = useListReturn(path => path.startsWith('/tasks/') || path.startsWith('/rd-projects/'))
+const drillBack = computed(() => listDrillBack(route))
+const view = computed<View>(() => views.find(item => item.id === route.query.view)?.id ?? 'tasks')
+const mode = computed<GanttMode>(() => route.query.ganttMode === 'PACKAGE' ? 'PACKAGE' : 'PROJECT')
+const projectId = computed(() => idFrom(route.query.projectId))
+const packageId = computed(() => idFrom(route.query.packageId))
+const projects = shallowRef<Project[]>([])
+const selectedTask = shallowRef<Task>()
+const selectedProject = shallowRef<Project>()
+const selectedPackage = shallowRef<TaskPackage>()
+const taskOpen = ref(false)
+const packageOpen = ref(false)
+const projectDrawerOpen = ref(false)
+const drawerProjectId = ref<EntityId | null>(null)
+const refreshKey = ref(0)
+let loadingProjects = false
+const canEditSelected = computed(() => {
+  const task = selectedTask.value
+  return !!task && !task.archived && session.can('RD_TASK', 'EDIT') && selectedProject.value?.status !== 'CLOSED'
 })
-function summary(row: Task) {
-  selected.value = row
-  drawerOpen.value = true
+
+function showView(next: View) {
+  if (next === view.value) return
+  const query: LocationQueryRaw = { ...route.query, view: next === 'tasks' ? undefined : next, ganttMode: undefined }
+  if (next === 'gantt') query.ganttMode = projectId.value && packageId.value ? 'PACKAGE' : 'PROJECT'
+  void router.push({ path: '/tasks', query })
 }
-function detail(row: Task) {
-  return { path: '/tasks/' + row.id, query: { from: route.fullPath } }
+
+function setMode(value: GanttMode) {
+  void router.replace({ path: '/tasks', query: { ...route.query, ganttMode: value, packageId: value === 'PACKAGE' ? packageId.value : undefined } })
 }
+
+function setProject(value: EntityId | null) {
+  void router.replace({ path: '/tasks', query: { ...route.query, projectId: value ?? undefined, packageId: undefined } })
+}
+
+function setPackage(value: EntityId | null) {
+  void router.replace({ path: '/tasks', query: { ...route.query, packageId: value ?? undefined } })
+}
+
+function taskLocation(row: Task, edit = false) {
+  return { path: `/tasks/${row.id}${edit ? '/edit' : ''}`, query: { from: route.fullPath } }
+}
+
+async function showTask(task: Task) {
+  selectedTask.value = task
+  selectedProject.value = projects.value.find(project => project.id === task.projectId)
+  taskOpen.value = true
+  if (selectedProject.value || task.archived || !session.can('RD_TASK', 'EDIT')) return
+  const project = await projectApi.get(task.projectId).catch(() => undefined)
+  if (selectedTask.value === task) selectedProject.value = project
+}
+
+function showPackage(item: TaskPackage) {
+  selectedPackage.value = item
+  packageOpen.value = true
+}
+
+function openProjectDrawer(id: EntityId) {
+  drawerProjectId.value = id
+  projectDrawerOpen.value = true
+}
+
+async function loadProjects() {
+  if (view.value === 'gantt' || loadingProjects || !session.can('RD_PROJECT', 'VIEW')) return
+  loadingProjects = true
+  try {
+    projects.value = await allPages(params => projectApi.list(params))
+  } catch {
+    projects.value = []
+  } finally {
+    loadingProjects = false
+  }
+}
+
+function refreshProjectLists() {
+  refreshKey.value++
+  void loadProjects()
+}
+
+watch(view, loadProjects, { immediate: true })
 </script>
+
 <template>
   <div v-if="drillBack" class="form-context">
     <RouterLink class="text-button" :to="drillBack">← {{ objectBackLabel(drillBack, '返回') }}</RouterLink>
   </div>
-  <div class="actions page-actions">
-    <RouterLink class="button primary" :to="{ path: '/tasks/new', query: { projectId: filters.projectId, from: route.fullPath } }">新建任务</RouterLink>
-  </div>
-  <ListFilters @query="query" @reset="reset">
-    <label class="filter-field">任务名称或编号<input v-model="state.draft.q" placeholder="输入名称或编号" /></label>
-    <label class="filter-field">范围<BusinessSelect v-model="state.draft.mine" :choices="{ true: '我的任务', false: '全部研发任务' }" /></label>
-    <label class="filter-field">研发项目
-      <select v-model="state.draft.projectId" @change="state.draft.packageId = ''">
-        <option value="">全部项目</option><option v-for="project in projects" :key="project.id" :value="project.id">{{ project.name }}</option>
-      </select>
-    </label>
-    <div class="filter-field"><label for="task-owner">责任人</label>
-      <PersonSelect id="task-owner" include-inactive :seed="ownerSeed" :model-value="state.draft.ownerId || null" @update:model-value="state.draft.ownerId = $event || ''" />
-    </div>
-    <label class="filter-field">任务状态<BusinessSelect v-model="state.draft.status" :choices="taskStatuses" placeholder="全部状态" /></label>
-    <label class="filter-field">预计完成早于<input type="date" v-model="state.draft.plannedEndBefore" /></label>
-    <label class="filter-field">完成起始日<input v-model="state.draft.completedFrom" type="date" min="1000-01-01" max="9999-12-31" /></label>
-    <label class="filter-field">完成截止日<input v-model="state.draft.completedTo" type="date" min="1000-01-01" max="9999-12-31" /></label>
-    <label class="form-check"><input v-model="state.draft.overdue" type="checkbox" true-value="true" false-value="" />仅逾期</label>
-    <label class="form-check"><input v-model="state.draft.superOverdue" type="checkbox" true-value="true" false-value="" />仅超级逾期</label>
-  </ListFilters>
-  <BusinessResults :title="state.filters.mine === 'true' ? '我的任务清单' : '研发任务清单'" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
-    :loading="loading" :failure="failure" @retry="load" @page="state.pageNum = $event" @size="changeSize">
-    <template #actions>
-      <label>排序 <BusinessSelect :model-value="state.sort" :choices="listSorts" @update:model-value="changeSort" /></label>
-      <button class="button" type="button" @click="exportOpen = true">{{ filters.mine ? '导出' : '导出我的任务' }}</button>
+  <nav class="actions task-views" aria-label="任务管理视图">
+    <button v-for="option in views" :key="option.id" class="button" :class="{ active: view === option.id }"
+      type="button" :aria-pressed="view === option.id" @click="showView(option.id)">{{ option.label }}</button>
+  </nav>
+  <TaskTable v-if="view === 'tasks'" :projects="projects" :returning="returningToList" :refresh-key="refreshKey"
+    @select="showTask" @select-project="openProjectDrawer" />
+  <TaskPackageTable v-else-if="view === 'packages'" :projects="projects" :refresh-key="refreshKey"
+    @select="showPackage" @select-project="openProjectDrawer" />
+  <TaskGanttPanel v-else :mode="mode" :project-id="projectId" :package-id="packageId"
+    @update:mode="setMode" @update:project-id="setProject" @update:package-id="setPackage"
+    @select-task="showTask" @select-package="showPackage" />
+  <DetailsDrawer v-model="taskOpen" :title="view === 'gantt' ? '研发任务详情' : '研发任务概览'">
+    <TaskInfo v-if="selectedTask" :task="selectedTask" />
+    <template v-if="selectedTask" #footer>
+      <RouterLink v-if="canEditSelected" class="button" :to="taskLocation(selectedTask, true)">编辑</RouterLink>
+      <RouterLink class="button primary" :to="taskLocation(selectedTask)">查看详情</RouterLink>
     </template>
-    <table>
-      <thead><tr><th>任务编号</th><th class="table-name">任务名称</th><th class="table-name">研发项目</th><th class="table-name">任务包</th><th class="table-summary">责任人</th><th>状态</th><th>预计完成</th><th>操作</th></tr></thead>
-      <tbody><tr v-for="row in rows" :key="row.id">
-        <td class="mono">{{ row.taskNo }}</td><td class="table-name"><button class="text-button" type="button" @click="summary(row)">{{ row.name }}</button></td>
-        <td class="table-name">{{ row.projectName }}</td><td class="table-name">{{ row.packageName || '—' }}</td><td class="table-summary"><OwnerLinks :owners="row.owners" @select="showPerson" /></td>
-        <td><BusinessStatus :status="row.status" :labels="taskStatuses" :archived="row.archived" /></td>
-        <td class="table-date" :class="{ required: row.overdue }">{{ row.plannedEndDate || '—' }}</td>
-        <td><RouterLink class="text-button" :to="detail(row)">详情</RouterLink></td>
-      </tr></tbody>
-    </table>
-  </BusinessResults>
-  <DetailsDrawer v-model="drawerOpen" title="研发任务概览">
-    <TaskInfo v-if="selected" :task="selected" />
-    <template v-if="selected" #footer><RouterLink class="button primary" :to="detail(selected)">查看详情</RouterLink></template>
   </DetailsDrawer>
-  <PersonDetailDrawer v-model="personDrawerOpen" :user-id="selectedPersonId" :from="route.fullPath" />
-  <ExportDialog v-model="exportOpen" resource="tasks" :filters="{ ...filters, mine: true }"
-    :sort="state.sort || undefined" :page-num="state.pageNum" :page-size="state.pageSize" />
+  <DetailsDrawer v-model="packageOpen" title="研发任务包详情">
+    <PackageInfo v-if="selectedPackage" :item="selectedPackage" />
+  </DetailsDrawer>
+  <RdProjectDrawer v-model="projectDrawerOpen" :project-id="drawerProjectId" :from="route.fullPath"
+    @changed="refreshProjectLists" @removed="refreshProjectLists" />
 </template>
+
+<style scoped>
+.task-views { margin-bottom: 14px; }
+</style>

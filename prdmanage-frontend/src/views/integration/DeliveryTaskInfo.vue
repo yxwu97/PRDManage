@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeliveryTask } from '../../api/delivery'
 import BusinessStatus from '../../components/common/BusinessStatus.vue'
-import { taskStatuses } from '../rd/presentation'
+import { deliveryTaskStatuses } from './presentation'
 
 defineProps<{ task: DeliveryTask }>()
 </script>
@@ -9,9 +9,9 @@ defineProps<{ task: DeliveryTask }>()
 <template>
   <dl class="record-details delivery-summary">
     <dt>任务编号</dt><dd class="mono">{{ task.taskNo }}</dd>
-    <dt>集成项目</dt><dd>{{ task.projectName }}</dd>
+    <dt>集成项目</dt><dd>{{ task.projectName || '—' }}</dd>
     <dt>责任人</dt><dd>{{ task.ownerName || '—' }}</dd>
-    <dt>状态</dt><dd><BusinessStatus :status="task.status" :labels="taskStatuses" :archived="task.archived" /></dd>
+    <dt>状态</dt><dd><BusinessStatus :status="task.status" :labels="deliveryTaskStatuses" :archived="task.archived" /></dd>
     <dt>计划开始</dt><dd>{{ task.plannedStartDate || '—' }}</dd>
     <dt>预计完成</dt><dd :class="{ required: task.overdue }">{{ task.plannedEndDate || '—' }}</dd>
     <dt>实际开始</dt><dd>{{ task.actualStartDate || '—' }}</dd>

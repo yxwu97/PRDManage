@@ -6,8 +6,7 @@ import com.prdmanage.common.ApiException;
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.access.ObjectAccessService;
-import com.prdmanage.module.access.ObjectKey;
-import com.prdmanage.module.access.TargetType;
+import com.prdmanage.module.system.permission.PermissionService;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -34,10 +33,11 @@ class CockpitService {
     private final PresalesCockpitReader presalesReader;
     private final IssueMonthlyTrend monthlyTrend;
     private final int superOverdueDays;
+    private final PermissionService permissions;
 
     CockpitService(JdbcClient jdbc, ObjectAccessService access, BusinessClock clock, AlertReader alerts,
                    IssueCockpitReader issueReader, PresalesCockpitReader presalesReader, IssueMonthlyTrend monthlyTrend,
-                   @Value("${prdmanage.cockpit.issue-super-overdue-days}") int superOverdueDays) {
+                   PermissionService permissions, @Value("${prdmanage.cockpit.issue-super-overdue-days}") int superOverdueDays) {
         this.jdbc = jdbc;
         this.access = access;
         this.clock = clock;
@@ -45,12 +45,13 @@ class CockpitService {
         this.issueReader = issueReader;
         this.presalesReader = presalesReader;
         this.monthlyTrend = monthlyTrend;
+        this.permissions = permissions;
         if (superOverdueDays < 1) throw new IllegalArgumentException("工单超级预警阈值须为正整数");
         this.superOverdueDays = superOverdueDays;
     }
 
     public Projects projects(CurrentUser user, ProjectsQuery filters) {
-        requireAdmin(user);
+        requireView(user);
         var page = OverviewQuery.page(filters.pageNum(), filters.pageSize());
         var time = clock.now();
         var query = new OverviewQuery(access, user).put("limit", page.size()).put("offset", page.offset());
@@ -74,24 +75,24 @@ class CockpitService {
     }
 
     public Cockpit overview(CurrentUser user, ProjectQuery filters) {
-        requireAdmin(user);
-        validateProject(user, filters.projectType(), filters.projectId());
+        requireView(user);
+        OverviewQuery.requireProject(access, user, filters);
         var now = clock.now();
         var query = query(user, now);
         String work = CockpitSql.work(query, filters);
         String warranty = CockpitSql.warranty(query, work);
         String scope = CockpitSql.alerts(query, warranty, filters);
         String issues = CockpitSql.issueWhere(query, filters);
-        var presales = presalesReader.summary(query, CockpitSql.presalesScope(query, filters));
+        var presales = user.systemAdmin() ? presalesReader.summary(query, CockpitSql.presalesScope(query, filters)) : null;
         var metrics = metrics(query, warranty, scope, issues, presales);
         return new Cockpit(now, day(now), COCKPIT_SOURCES, metrics, alerts.prioritized(query, scope),
                 memberLoad(query, work), bugs(query, issues));
     }
 
     public IssueMetrics issueMetrics(CurrentUser user, IssueMetricsQuery filters) {
-        requireAdmin(user);
+        requireView(user);
         var project = IssueMetricsFilter.project(filters);
-        validateProject(user, project.projectType(), project.projectId());
+        OverviewQuery.requireProject(access, user, project);
         var selection = IssueMetricsFilter.parse(filters);
         var ownerNames = ownerNames(selection);
         var now = clock.now();
@@ -99,9 +100,10 @@ class CockpitService {
         var query = query(user, now).put("ownerIds", selection.ownerIds());
         String scope = CockpitSql.issueScope(query, project);
         String owner = IssueCockpitReader.ownerFilter(selection);
-        var current = issueReader.current(query, scope);
+        var current = issueReader.current(query, scope, businessDate);
         var series = issueSeries(query, scope, selection, ownerNames, businessDate, current.overdue());
         return new IssueMetrics(now, businessDate, superOverdueDays, current.overdue(), current.superOverdue(),
+                current.monthCompleted(), current.unresolvedCount(), current.openCount(),
                 issueReader.byOwner(query, scope, businessDate), issueReader.ownerOptions(query, scope, selection.includeInactive()),
                 issueReader.missingEndDateCount(query, scope, owner), series.getFirst().points(), series,
                 monthlyTrend.load(query, scope, "scoped_issues", owner, businessDate));
@@ -110,7 +112,7 @@ class CockpitService {
     public PresalesMetrics presalesMetrics(CurrentUser user, IssueMetricsQuery filters) {
         requireAdmin(user);
         var project = IssueMetricsFilter.project(filters);
-        validateProject(user, project.projectType(), project.projectId());
+        OverviewQuery.requireProject(access, user, project);
         var selection = IssueMetricsFilter.parse(filters);
         var names = ownerNames(selection);
         var now = clock.now();
@@ -197,8 +199,8 @@ class CockpitService {
     }
 
     public Alerts alerts(CurrentUser user, AlertQuery filters) {
-        requireAdmin(user);
-        validateProject(user, filters.projectType(), filters.projectId());
+        requireView(user);
+        OverviewQuery.requireProject(access, user, new ProjectQuery(filters.projectType(), filters.projectId()));
         if (filters.ownerId() != null && filters.ownerId() < 1) throw OverviewQuery.invalid("负责人无效");
         if (Boolean.TRUE.equals(filters.unassigned()) && (filters.objectType() != ObjectType.ISSUE || filters.ownerId() != null)) {
             throw OverviewQuery.invalid("未分派仅可筛选工单，且与负责人互斥");
@@ -273,12 +275,9 @@ class CockpitService {
                 .put("sunday", day.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)));
     }
 
-    private void validateProject(CurrentUser user, ProjectType type, Long id) {
-        if ((type == null) != (id == null) || id != null && id < 1) {
-            throw OverviewQuery.invalid("项目类型和 ID 须同时提供");
-        }
-        if (id != null && access.requireReadable(user, new ObjectKey(TargetType.valueOf(type.name()), id)).archived()) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "项目不可用");
+    private void requireView(CurrentUser user) {
+        if (!permissions.hasAction(user, "COCKPIT", "VIEW")) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OPERATION_FORBIDDEN", "无驾驶舱查看权限");
         }
     }
 

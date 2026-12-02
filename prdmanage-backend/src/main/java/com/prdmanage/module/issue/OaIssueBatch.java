@@ -87,7 +87,9 @@ final class OaIssueBatch {
     }
 
     record Problem(String title, String html) {}
-    record Engineers(List<String> names, boolean invalid) {}
+    record Engineers(List<String> names, boolean invalid) {
+        boolean empty() { return names.isEmpty() && !invalid; }
+    }
 
     record Item(String danh, List<Integer> numbers, ArrayNode rows) {
         String digest() {
@@ -194,7 +196,12 @@ final class OaIssueBatch {
             var engineers = new TreeSet<String>();
             boolean invalid = false;
             for (var row : rows) {
-                for (String name : ENGINEER_SEPARATOR.split(row.path("WENTCLGCS").asText(""))) {
+                String raw = row.path("WENTCLGCS").asText("");
+                if (!trim(raw).isEmpty() && PLACEHOLDER.matcher(raw).matches()) {
+                    invalid = true;
+                    continue;
+                }
+                for (String name : ENGINEER_SEPARATOR.split(raw)) {
                     String normalized = normalizedName(name);
                     if (normalized.isEmpty()) continue;
                     if (normalized.codePointCount(0, normalized.length()) > 120

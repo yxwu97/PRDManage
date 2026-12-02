@@ -1,0 +1,13 @@
+.performance-drawer-table { table-layout: fixed; min-width: 720px; }
+.performance-drawer-table :is(th, td) { padding-inline: 10px; }
+.performance-drawer-table .table-title { width: auto; max-width: 500px; }
+.performance-drawer-table th.table-status { width: 88px; }
+.performance-drawer-table th.table-date { width: 104px; }
+.performance-drawer-table th.table-days { width: 76px; }
+.performance-drawer-table th.table-deduction { width: 64px; }
+.performance-drawer-table :is(.table-days, .table-deduction) {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.performance-drawer-table .table-title small { display: block; margin-top: 3px; }

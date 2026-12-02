@@ -6,6 +6,7 @@ import ListPager from '../../components/common/ListPager.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { describeError } from '../../composables/useFormFeedback'
 import { PAGE_SIZES } from '../../composables/useListState'
+import { useSessionStore } from '../../stores/session'
 import { isDecimalString } from '../../utils/decimalString'
 import { ApiError } from '../../utils/http'
 import AlertTable from './AlertTable.vue'
@@ -14,9 +15,11 @@ import IssueCockpitPanel from './IssueCockpitPanel.vue'
 import { categoryLabels } from './navigation'
 import PresalesCockpitPanel from './PresalesCockpitPanel.vue'
 import ProjectPicker from './ProjectPicker.vue'
+import RdTaskCockpitPanel from './RdTaskCockpitPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
+const session = useSessionStore()
 const summary = ref<Cockpit>()
 const alerts = ref<Alerts>()
 const selectedProject = ref<ProjectOption | null>(null)
@@ -153,9 +156,11 @@ function changePage(page: number) {
   </nav>
   <CockpitOverview v-if="!isAlerts && !forbidden" :data="summary" :project="project" :from="$route.fullPath" :loading="loading"
     :failure="failure" @alerts="chooseAlerts" @retry="load">
-    <IssueCockpitPanel :project="project" :refresh-key="trendRefresh"
+    <IssueCockpitPanel :project="project" :from="$route.fullPath" :refresh-key="trendRefresh"
       @alerts="showOverdueIssues" @forbidden="exitForbidden" @invalid-project="removeInvalidProject" />
-    <PresalesCockpitPanel :project="project" :from="$route.fullPath" :refresh-key="trendRefresh"
+    <RdTaskCockpitPanel v-if="session.can('RD_TASK', 'VIEW')" :project="project" :from="$route.fullPath" :refresh-key="trendRefresh"
+      @forbidden="exitForbidden" @invalid-project="removeInvalidProject" />
+    <PresalesCockpitPanel v-if="session.user?.systemAdmin" :project="project" :from="$route.fullPath" :refresh-key="trendRefresh"
       @forbidden="exitForbidden" @invalid-project="removeInvalidProject" />
   </CockpitOverview>
   <LoadFeedback v-else-if="!forbidden" :loading="loading" :failure="failure" @retry="load">
@@ -190,7 +195,7 @@ function changePage(page: number) {
             </select>
           </div>
         </header>
-        <AlertTable :rows="alerts.page.items" :from="$route.fullPath" :business-date="alerts.businessDate" />
+        <AlertTable detailed :rows="alerts.page.items" :from="$route.fullPath" :business-date="alerts.businessDate" />
         <ListPager :total="alerts.page.total" :page-num="pageNum" :page-size="pageSize"
           @page="changePage" @size="replaceFilters({ pageSize: String($event) })" />
       </section>

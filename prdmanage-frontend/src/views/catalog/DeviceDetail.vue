@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { catalogApi, productPath, type Device } from '../../api/catalog'
 import CommentPanel from '../../components/comment/CommentPanel.vue'
@@ -13,17 +13,20 @@ import CatalogRelations from './CatalogRelations.vue'
 import DeviceCompatibility from './DeviceCompatibility.vue'
 import DeviceImages from './DeviceImages.vue'
 import { modelStatuses } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const id = route.params.id as string
 const anchor = idFrom(route.query.commentId)
 const from = returnPath(route.query.from, '/device-models')
-const tabs = [
-  { key: 'installed', label: '具体设备清单' }, { key: 'images', label: '型号图片' },
-  { key: 'compatibility', label: '软件版本兼容' }, { key: 'issues', label: '需求与 Bug' },
-  { key: 'documents', label: '文档' }, { key: 'comments', label: '评论' },
-]
-const tab = typeof route.query.tab === 'string' && tabs.some(item => item.key === route.query.tab) ? route.query.tab : 'installed'
+const tabs = computed(() => [
+  { key: 'installed', label: '具体设备清单', module: 'INTEGRATION_PROJECT' }, { key: 'images', label: '型号图片' },
+  { key: 'compatibility', label: '软件版本兼容' }, { key: 'issues', label: '需求与 Bug', module: 'ISSUE' },
+  { key: 'documents', label: '文档', module: 'DOCUMENT' }, { key: 'comments', label: '评论', module: 'COMMENT' },
+].filter(item => !item.module || session.can(item.module, 'VIEW')))
+const tab = computed(() => tabs.value.find(item => item.key === route.query.tab)?.key ?? tabs.value[0]?.key)
 const device = ref<Device>()
 const loading = ref(false)
 const failure = ref('')
@@ -41,12 +44,12 @@ onMounted(load)
   <LoadFeedback :loading="loading" :failure="failure" @retry="load">
     <template v-if="device">
       <RecordHeading :title="device.name" :number="device.modelNo">
-        <template #actions><RouterLink class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑设备型号</RouterLink></template>
+        <template #actions><RouterLink v-if="session.can('DEVICE_MODEL', 'EDIT')" class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑设备型号</RouterLink></template>
       </RecordHeading>
       <section class="surface catalog-summary">
         <dl class="record-details">
           <dt>设备型号</dt><dd class="mono">{{ device.modelNo }}</dd><dt>内部型号</dt><dd>{{ device.internalModelNo ?? '—' }}</dd>
-          <dt>所属产品</dt><dd><RouterLink class="text-button" :to="{ path: productPath('HARDWARE', device.productId), query: { from: route.fullPath } }">{{ device.productName }}</RouterLink></dd>
+          <dt>所属产品</dt><dd><RouterLink v-if="device.productName" class="text-button" :to="{ path: productPath('HARDWARE', device.productId), query: { from: route.fullPath } }">{{ device.productName }}</RouterLink><template v-else>—</template></dd>
           <dt>销售状态</dt><dd><BusinessStatus :status="device.status" :labels="modelStatuses" /></dd>
           <dt>发布日期</dt><dd>{{ device.releasedOn ?? '—' }}</dd><dt>停产日期</dt><dd>{{ device.discontinuedOn ?? '—' }}</dd>
           <dt>维护者</dt><dd>{{ device.maintainerName ?? '—' }}</dd><dt>说明</dt><dd>{{ device.description ?? '—' }}</dd>

@@ -5,6 +5,8 @@ import { departmentApi, userApi } from '../../api/system'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { describeError } from '../../composables/useFormFeedback'
 import RecordDetails from './RecordDetails.vue'
+import DepartmentRoleSection from './DepartmentRoleSection.vue'
+import UserRoleSection from './UserRoleSection.vue'
 import { flattenDepartments } from './departmentOptions'
 import { listPath, profiles, systemResource, type Choice, type Kind, type SystemRecord } from './systemResource'
 
@@ -52,5 +54,7 @@ onMounted(load)
       <h2>基本信息</h2>
       <RecordDetails :kind="kind" :record="record" :departments="departments" :leaders="leaders" />
     </section>
+    <UserRoleSection v-if="record && 'directRoles' in record" :user="record" @updated="record = $event" />
+    <DepartmentRoleSection v-if="record && 'roles' in record" :department="record" @updated="record = $event" />
   </LoadFeedback>
 </template>

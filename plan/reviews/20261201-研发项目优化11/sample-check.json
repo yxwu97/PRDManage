@@ -1,0 +1,141 @@
+{
+  "workbook": "data/研发项目/研发项目.xlsx",
+  "sha256": "289906dee6ce1493f3f9b3f86002c0ba0350c0dce1eed6b26623aa9402ff2adb",
+  "sheet_count": 32,
+  "data_rows": 616,
+  "empty_sheet_count": 11,
+  "sheet_counts": [
+    {
+      "sheet_index": 1,
+      "rows": 16
+    },
+    {
+      "sheet_index": 2,
+      "rows": 30
+    },
+    {
+      "sheet_index": 3,
+      "rows": 0
+    },
+    {
+      "sheet_index": 4,
+      "rows": 39
+    },
+    {
+      "sheet_index": 5,
+      "rows": 23
+    },
+    {
+      "sheet_index": 6,
+      "rows": 23
+    },
+    {
+      "sheet_index": 7,
+      "rows": 58
+    },
+    {
+      "sheet_index": 8,
+      "rows": 7
+    },
+    {
+      "sheet_index": 9,
+      "rows": 1
+    },
+    {
+      "sheet_index": 10,
+      "rows": 19
+    },
+    {
+      "sheet_index": 11,
+      "rows": 0
+    },
+    {
+      "sheet_index": 12,
+      "rows": 6
+    },
+    {
+      "sheet_index": 13,
+      "rows": 260
+    },
+    {
+      "sheet_index": 14,
+      "rows": 0
+    },
+    {
+      "sheet_index": 15,
+      "rows": 0
+    },
+    {
+      "sheet_index": 16,
+      "rows": 24
+    },
+    {
+      "sheet_index": 17,
+      "rows": 0
+    },
+    {
+      "sheet_index": 18,
+      "rows": 2
+    },
+    {
+      "sheet_index": 19,
+      "rows": 14
+    },
+    {
+      "sheet_index": 20,
+      "rows": 20
+    },
+    {
+      "sheet_index": 21,
+      "rows": 10
+    },
+    {
+      "sheet_index": 22,
+      "rows": 0
+    },
+    {
+      "sheet_index": 23,
+      "rows": 0
+    },
+    {
+      "sheet_index": 24,
+      "rows": 1
+    },
+    {
+      "sheet_index": 25,
+      "rows": 11
+    },
+    {
+      "sheet_index": 26,
+      "rows": 12
+    },
+    {
+      "sheet_index": 27,
+      "rows": 23
+    },
+    {
+      "sheet_index": 28,
+      "rows": 17
+    },
+    {
+      "sheet_index": 29,
+      "rows": 0
+    },
+    {
+      "sheet_index": 30,
+      "rows": 0
+    },
+    {
+      "sheet_index": 31,
+      "rows": 0
+    },
+    {
+      "sheet_index": 32,
+      "rows": 0
+    }
+  ],
+  "firmware_extension": ".bin",
+  "firmware_bytes": 262739441,
+  "firmware_sha256": "4f5d378d2fcbcc85415e86d13ca8322ee31156c62ae1a0b54a7c67ae317d2857",
+  "method": "直接读取工作簿 OOXML，按表头定位工作内容列，在首个空工作内容处停止；附件大小取配套目录文件实际字节。"
+}

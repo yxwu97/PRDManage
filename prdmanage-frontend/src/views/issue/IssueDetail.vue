@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { issueApi, type IssueDetail } from '../../api/issue'
 import RecordHeading from '../../components/common/RecordHeading.vue'
@@ -18,12 +18,17 @@ import OaIssueSourcePanel from './OaIssueSourcePanel.vue'
 import IssueInfo from './IssueInfo.vue'
 import { objectBackLabel, returnPath, roleLabels } from '../rd/presentation'
 import { issueStatuses, issueTransitionActions } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const id = route.params.id as string
 const from = returnPath(route.query.from, '/issues')
-const showComments = route.query.tab === 'comments'
-const showDocuments = route.query.tab === 'documents'
+const canComment = computed(() => session.can('COMMENT', 'VIEW'))
+const canReadDocuments = computed(() => session.can('DOCUMENT', 'VIEW'))
+const showComments = computed(() => canComment.value && route.query.tab === 'comments')
+const showDocuments = computed(() => canReadDocuments.value && route.query.tab === 'documents')
 const anchor = isDecimalString(route.query.commentId) ? route.query.commentId : undefined
 const issue = ref<IssueDetail>()
 const loading = ref(false)
@@ -73,16 +78,16 @@ onMounted(load)
           <IssueActions :issue="issue" @changed="issue = $event" />
           <button v-if="issue.hasOaSource" class="button" type="button" aria-haspopup="dialog"
             @click="sourceOpen = true">OA 来源</button>
-          <RouterLink v-if="issue.rdProjectId" class="button" :to="{ path: '/tasks/new', query: { projectId: issue.rdProjectId, sourceIssueId: issue.id, from: route.fullPath } }">创建派生任务</RouterLink>
-          <RouterLink class="button primary"
+          <RouterLink v-if="issue.rdProjectId && session.can('RD_TASK', 'CREATE')" class="button" :to="{ path: '/tasks/new', query: { projectId: issue.rdProjectId, sourceIssueId: issue.id, from: route.fullPath } }">创建派生任务</RouterLink>
+          <RouterLink v-if="session.can('ISSUE', 'EDIT')" class="button primary"
             :to="{ path: route.path + '/edit', query: { from } }">编辑</RouterLink>
         </template>
       </RecordHeading>
       <nav class="actions detail-tabs" aria-label="工单详情页签">
         <RouterLink class="button" :class="{ active: !showComments && !showDocuments }" :to="{ path: route.path, query: { from } }">工单信息</RouterLink>
-        <RouterLink class="button" :class="{ active: showDocuments }"
+        <RouterLink v-if="canReadDocuments" class="button" :class="{ active: showDocuments }"
           :to="{ path: route.path, query: { from, tab: 'documents' } }">文档</RouterLink>
-        <RouterLink class="button" :class="{ active: showComments }"
+        <RouterLink v-if="canComment" class="button" :class="{ active: showComments }"
           :to="{ path: route.path, query: { from, tab: 'comments' } }">评论</RouterLink>
       </nav>
       <CommentPanel v-if="showComments" target="ISSUE" :target-id="id" :anchor-id="anchor" />

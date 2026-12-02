@@ -69,7 +69,8 @@ class WorkbenchService {
                   'RD_PROJECT' project_type,p.id project_id,p.name project_name,
                   MAX(m.role='OWNER') handle,MAX(m.role='REVIEWER') review,0 verify_close,t.status,t.planned_end_date due_date
                 FROM t_rd_task_participant m JOIN t_rd_task t ON t.id=m.task_id JOIN rd_projects p ON p.id=t.project_id
-                WHERE m.user_id=:userId AND m.role IN ('OWNER','REVIEWER') AND t.status IN ('NOT_STARTED','IN_PROGRESS')
+                WHERE m.user_id=:userId AND m.role IN ('OWNER','REVIEWER')
+                  AND t.status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD')
                   AND %s GROUP BY t.id,p.id,p.name
                 """.formatted(query.scope(TargetType.RD_TASK, "t"));
     }

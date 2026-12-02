@@ -261,9 +261,12 @@ class IssueService {
                 && IssueChecks.present(input.actualCompletionDate()) && date != null) {
             throw IssueChecks.field(field, "重新打开工单时请清空实际完成日期");
         }
+        var closedDate = IssueRules.closedDate(input.closedOn(), target);
         boolean ownersChanged = editParticipants(current, input.participants(), target);
         var businessDate = now.atOffset(ZoneOffset.UTC).atZoneSameInstant(BusinessClock.BUSINESS_ZONE).toLocalDate();
-        return IssueLifecycleEdits.change(current, target, date, ownersChanged, actor.id(), businessDate, now);
+        var closure = IssueLifecycleEdits.editClosure(current, target, IssueChecks.present(input.closedOn()),
+                closedDate, actor.id(), businessDate);
+        return IssueLifecycleEdits.change(current, target, date, ownersChanged, actor.id(), businessDate, now, closure);
     }
 
     private boolean editParticipants(Stored current, List<ParticipantWrite> requested, Status target) {
@@ -340,7 +343,7 @@ class IssueService {
         return new Detail(summary.withOwners(owners), extra.problemHtml(), extra.solutionHtml(), extra.reproductionSteps(),
                 extra.description(), extra.assignedBy(), extra.assignerName(), extra.assignedAt(),
                 extra.resolvedBy(), extra.resolverName(), extra.resolvedOn(), extra.resolvedAt(),
-                extra.closedBy(), extra.closerName(), extra.closedOn(), extra.actualCompletionDate(), participants,
+                extra.closedBy(), extra.closerName(), participants,
                 relations.attachments(issueId), relations.transitions(issueId), extra.hasOaSource(),
                 fields.customIntegrationType(), fields.oaTaskType(), fields.codeOrStructureChange(), fields.operationsSelfHandling());
     }

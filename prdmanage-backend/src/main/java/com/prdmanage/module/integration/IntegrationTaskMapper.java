@@ -21,7 +21,8 @@ class IntegrationTaskMapper {
             LEFT JOIN t_user owner ON owner.id=t.owner_id
             """;
     private static final String SELECT = """
-            SELECT t.*,p.name AS project_name,p.project_no,owner.display_name AS owner_name,
+            SELECT t.*,CASE WHEN (%1$s) THEN p.name ELSE '' END AS project_name,
+                   CASE WHEN (%1$s) THEN p.project_no ELSE '' END AS project_no,owner.display_name AS owner_name,
                    p.archived_at IS NOT NULL AS archived,
                    COALESCE(t.status<>'CANCELLED' AND COALESCE(t.actual_end_date,:today)>t.planned_end_date,FALSE) AS overdue
             """;
@@ -34,7 +35,6 @@ class IntegrationTaskMapper {
     IntegrationQuery selection(CurrentUser actor, ObjectAccessService access, TaskFilter filter, boolean activeOnly) {
         var query = new IntegrationQuery();
         query.scope(access.scope(actor, TargetType.INTEGRATION_TASK, "t"), "task_");
-        query.scope(access.scope(actor, TargetType.INTEGRATION_PROJECT, "p"), "project_");
         if (activeOnly) query.where("p.archived_at IS NULL");
         if (filter.projectId() != null) query.where("t.project_id=:project", "project", filter.projectId());
         if (filter.ownerId() != null) query.where("t.owner_id=:owner", "owner", filter.ownerId());
@@ -48,10 +48,14 @@ class IntegrationTaskMapper {
         return query;
     }
 
-    List<Task> list(IntegrationQuery query, String sort, long offset, int limit, LocalDate date) {
+    List<Task> list(IntegrationQuery query, ObjectAccessService access, CurrentUser actor, String sort,
+                    long offset, int limit, LocalDate date) {
         String order = IntegrationQuery.sort(sort, Map.of("name","t.name","taskNo","t.task_no",
                 "plannedEndDate","t.planned_end_date","updateTime","t.update_time","status","t.status"), "t");
-        return query.bind(jdbc, SELECT + FROM + query.where() + " ORDER BY " + order + " LIMIT :limit OFFSET :offset")
+        var project = access.scope(actor, TargetType.INTEGRATION_PROJECT, "p");
+        return query.bind(jdbc, SELECT.formatted(project.predicate()) + FROM + query.where()
+                        + " ORDER BY " + order + " LIMIT :limit OFFSET :offset")
+                .params(project.parameters())
                 .param("today", date).param("limit", limit).param("offset", offset).query(Task.class).list();
     }
 
@@ -59,8 +63,10 @@ class IntegrationTaskMapper {
         return query.bind(jdbc, "SELECT COUNT(*) " + FROM + query.where()).query(Integer.class).single();
     }
 
-    Optional<Task> find(long id, LocalDate date) {
-        return jdbc.sql(SELECT + FROM + " WHERE t.id=:id").param("id", id).param("today", date).query(Task.class).optional();
+    Optional<Task> find(long id, LocalDate date, ObjectAccessService access, CurrentUser actor) {
+        var project = access.scope(actor, TargetType.INTEGRATION_PROJECT, "p");
+        return jdbc.sql(SELECT.formatted(project.predicate()) + FROM + " WHERE t.id=:id").params(project.parameters())
+                .param("id", id).param("today", date).query(Task.class).optional();
     }
 
     Optional<TaskState> state(long id, String lock) {

@@ -51,7 +51,7 @@ class DeviceService {
     @Transactional(readOnly = true)
     public Device detail(CurrentUser actor, long id) {
         readable(actor, id);
-        return record(id);
+        return record(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -59,7 +59,7 @@ class DeviceService {
         validate(actor, data, null);
         long id = mapper.create(data, clock.utcDateTime());
         audit(actor, id, "CREATE");
-        return record(id);
+        return record(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -68,7 +68,7 @@ class DeviceService {
         validate(actor, data, before.maintainerId());
         mapper.update(id, data, clock.utcDateTime());
         audit(actor, id, "UPDATE");
-        return record(id);
+        return record(actor, id);
     }
 
     @Transactional(readOnly = true)
@@ -102,7 +102,7 @@ class DeviceService {
         if (data.imageId() != null) mapper.image(id, data.imageId());
         mapper.thumbnail(id, data.imageId(), clock.utcDateTime());
         audit(actor, id, "THUMBNAIL_UPDATE");
-        return record(id);
+        return record(actor, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -114,7 +114,7 @@ class DeviceService {
         else mapper.touch(id, now);
         files.unbindDeviceImage(id, old.fileId());
         audit(actor, id, "IMAGE_REMOVE");
-        return record(id);
+        return record(actor, id);
     }
 
     @Transactional(readOnly = true)
@@ -153,8 +153,8 @@ class DeviceService {
         }
     }
 
-    private Device record(long id) {
-        return mapper.find(id).orElseThrow(CatalogChecks::missing);
+    private Device record(CurrentUser actor, long id) {
+        return mapper.find(actor, id).orElseThrow(CatalogChecks::missing);
     }
 
     private void readable(CurrentUser actor, long id) {

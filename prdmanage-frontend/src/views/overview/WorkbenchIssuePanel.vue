@@ -12,6 +12,9 @@ import { useListState } from '../../composables/useListState'
 import { useNotice } from '../../composables/useNotice'
 import { issueStatuses, issueTypes } from '../issue/presentation'
 import IssueMonthlyChart from './IssueMonthlyChart.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const props = defineProps<{ refreshKey: number }>()
 const { state, changeSize, changeSort } = useListState('workbench-issues', { period: 'month' })
@@ -210,7 +213,7 @@ onBeforeUnmount(() => { disposed = true; generation++ })
         <div v-if="result.recent.items.length" class="overview-table-scroll">
           <table class="overview-table workbench-recent">
             <thead><tr><th scope="col" class="table-title">工单</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">申请日期</th>
-              <th scope="col">优先级</th><th scope="col">操作</th></tr></thead>
+              <th scope="col">优先级</th><th v-if="session.can('ISSUE', 'EDIT')" scope="col">操作</th></tr></thead>
             <tbody>
               <tr v-for="row in result.recent.items" :key="row.id">
                 <td class="table-title">
@@ -221,7 +224,7 @@ onBeforeUnmount(() => { disposed = true; generation++ })
                 <td><BusinessStatus :status="row.status" :labels="issueStatuses" /></td>
                 <td class="table-date">{{ row.proposedOn }}</td>
                 <td>{{ row.priorityLabel ?? '未设置' }}</td>
-                <td><button class="text-button" type="button" :disabled="loading" @click="editPriority(row)">调整优先级</button></td>
+                <td v-if="session.can('ISSUE', 'EDIT')"><button class="text-button" type="button" :disabled="loading" @click="editPriority(row)">调整优先级</button></td>
               </tr>
             </tbody>
           </table>

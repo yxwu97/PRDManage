@@ -59,12 +59,13 @@ class RdTaskFilterExtensionTest {
                 return switch (type) {
                     case RD_TASK -> new SqlScope(alias + ".id>=:visibleTask", Map.of("visibleTask", 101));
                     case RD_PROJECT -> new SqlScope(alias + ".id>=:visibleProject", Map.of("visibleProject", 201));
+                    case ISSUE -> new SqlScope(alias + ".id>=:visibleIssue", Map.of("visibleIssue", 301));
                     default -> throw new AssertionError("Unexpected scope: " + type);
                 };
             }
         };
         var service = new RdTaskService(mapper, null, null, access, null, null, null, null, clock,
-                new TransactionTemplate(), SUPER_OVERDUE_DAYS);
+                new TransactionTemplate(), null, null, null, SUPER_OVERDUE_DAYS);
         export = new RdTaskExportAdapter(mapper, access, clock, SUPER_OVERDUE_DAYS);
         mvc = MockMvcBuilders.standaloneSetup(new RdTaskController(service))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
@@ -80,29 +81,36 @@ class RdTaskFilterExtensionTest {
     }
 
     @Test
-    void superOverdueFiltersOtherOwnersAndLoadsOwnersInOneQuery() throws Exception {
+    void superOverdueFiltersOtherOwnersAndLoadsAllRolesInOneQuery() throws Exception {
         mvc.perform(get("/api/tasks").param("ownerId", "701").param("mine", "false").param("superOverdue", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.items[0].ownerNames").value("责任人甲、责任人乙"))
                 .andExpect(jsonPath("$.data.items[0].owners[*].displayName").value(contains("责任人甲", "责任人乙")))
+                .andExpect(jsonPath("$.data.items[0].assistants[*].displayName").value(contains("协助人")))
+                .andExpect(jsonPath("$.data.items[0].reviewers[*].displayName").value(contains("检查人")))
+                .andExpect(jsonPath("$.data.items[0].sortOrder").value(1))
+                .andExpect(jsonPath("$.data.items[0].predecessorTaskIds").value("0"))
                 .andExpect(jsonPath("$.data.items[1].owners").isEmpty());
         assertThat(queries).hasSize(3);
         for (var query : List.of(queries.getFirst(), queries.getLast())) {
             assertThat(query.sql()).contains("tree.archived=0", "owner.role='OWNER'", "t.id>=:visibleTask",
-                    "p.id>=:visibleProject", "t.status IN ('NOT_STARTED','IN_PROGRESS') AND t.planned_end_date<:businessDate",
+                    "t.status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD') AND t.planned_end_date<:businessDate",
                     "DATEDIFF(:businessDate, t.planned_end_date)>:superOverdueDays").doesNotContain(":currentUser");
             assertThat(query.params().getValue("owner")).isEqualTo(701L);
             assertThat(query.params().getValue("businessDate")).isEqualTo(TODAY);
             assertThat(query.params().getValue("superOverdueDays")).isEqualTo(SUPER_OVERDUE_DAYS);
         }
+        assertThat(queries.getFirst().sql()).contains("CASE WHEN (p.id>=:projFilter_visibleProject)",
+                "CASE WHEN (issue.id>=:issueFilter_visibleIssue)", "ORDER BY t.update_time DESC, t.id DESC");
+        assertThat(queries.getLast().sql()).doesNotContain(":projFilter_visibleProject", ":issueFilter_visibleIssue");
         var ownerQuery = queries.get(1);
-        assertThat(ownerQuery.sql()).contains("relation.task_id IN (:ids)", "relation.role='OWNER'");
+        assertThat(ownerQuery.sql()).contains("relation.task_id IN (:ids)", "relation.role").doesNotContain("relation.role='OWNER'");
         assertThat(ownerQuery.params().getValue("ids")).isEqualTo(List.of(101L, 102L));
     }
 
     @Test
-    void listAndExportUseTheSameInclusiveCompletionRangeAndMineRemainsTrueForExport() throws Exception {
+    void listAndExportUseTheSameInclusiveCompletionRangeWithoutImplicitMineFilter() throws Exception {
         mvc.perform(get("/api/tasks").param("completedFrom", "2026-11-01").param("completedTo", "2026-11-30"))
                 .andExpect(status().isOk());
         var filters = json.readTree("""
@@ -110,12 +118,23 @@ class RdTaskFilterExtensionTest {
                 """);
         export.fetch(ACTOR, new ExportRequest(filters, null, ExportRequest.Scope.CURRENT_PAGE,
                 ExportRequest.Format.CSV, 1, 10), 0, 10);
-        assertThat(queries).hasSize(4);
-        for (var query : List.of(queries.getFirst(), queries.get(2), queries.getLast())) {
-            assertThat(query.sql()).contains("t.status='COMPLETED'", "t.actual_end_date>=:completedFrom",
-                    "t.actual_end_date<=:completedTo", "participant.user_id=:currentUser");
+        assertThat(queries).hasSize(5);
+        for (var query : List.of(queries.getFirst(), queries.get(2), queries.get(3))) {
+            assertThat(query.sql()).contains("t.status='COMPLETED'", RdTaskSql.COMPLETION_DATE + ">=:completedFrom",
+                    RdTaskSql.COMPLETION_DATE + "<=:completedTo").doesNotContain(":currentUser");
             assertThat(query.params().getValue("completedFrom")).isEqualTo(LocalDate.of(2026, 11, 1));
             assertThat(query.params().getValue("completedTo")).isEqualTo(TODAY);
+        }
+    }
+
+    @Test
+    void explicitMineFilterStillMatchesAllParticipationRolesInListAndExport() throws Exception {
+        mvc.perform(get("/api/tasks").param("mine", "true")).andExpect(status().isOk());
+        var filters = json.readTree("{\"mine\":true}");
+        export.fetch(ACTOR, new ExportRequest(filters, null, ExportRequest.Scope.CURRENT_PAGE,
+                ExportRequest.Format.CSV, 1, 10), 0, 10);
+        for (var query : List.of(queries.getFirst(), queries.get(2), queries.get(3))) {
+            assertThat(query.sql()).contains("participant.user_id=:currentUser").doesNotContain("participant.role=");
             assertThat(query.params().getValue("currentUser")).isEqualTo(ACTOR.id());
         }
     }
@@ -130,11 +149,33 @@ class RdTaskFilterExtensionTest {
             }
         };
         assertThat(overdue.query(ACTOR, visible, TODAY, SUPER_OVERDUE_DAYS).whereSql())
-                .contains("t.status IN ('NOT_STARTED','IN_PROGRESS') AND t.planned_end_date<:businessDate")
+                .contains("t.status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD') AND t.planned_end_date<:businessDate")
                 .doesNotContain("DATEDIFF");
         assertThat(superOverdue.query(ACTOR, visible, TODAY, SUPER_OVERDUE_DAYS).whereSql())
-                .contains("t.status IN ('NOT_STARTED','IN_PROGRESS') AND t.planned_end_date<:businessDate",
+                .contains("t.status IN ('NOT_STARTED','IN_PROGRESS','ON_HOLD') AND t.planned_end_date<:businessDate",
                         "DATEDIFF(:businessDate, t.planned_end_date)>:superOverdueDays");
+    }
+
+    @Test
+    void pausedTaskFilterAndExportShareStateAndOrder() throws Exception {
+        mvc.perform(get("/api/tasks").param("status", "ON_HOLD").param("sort", "sortOrder,ASC"))
+                .andExpect(status().isOk());
+        assertThat(queries.getFirst().params().getValue("statuses")).isEqualTo(List.of("ON_HOLD"));
+        var filters = json.readTree("{\"status\":\"ON_HOLD\"}");
+        var result = export.fetch(ACTOR, new ExportRequest(filters, null, ExportRequest.Scope.CURRENT_PAGE,
+                ExportRequest.Format.CSV, 1, 10), 0, 10);
+        assertThat(result.columns()).contains("顺序号", "前置任务", "协助人", "检查人");
+        assertThat(result.rows().getFirst().get(7)).isEqualTo("已暂停");
+        assertThat(queries.get(3).params().getValue("statuses")).isEqualTo(List.of("ON_HOLD"));
+        assertThat(queries.get(3).sql()).contains("ORDER BY t.update_time DESC, t.id DESC");
+    }
+
+    @Test
+    void invalidMultiStatusReturnsFieldValidationBeforeReadingTasks() throws Exception {
+        mvc.perform(get("/api/tasks").param("status", "NOT_STARTED,UNKNOWN"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.data.fieldErrors.status").exists());
+        assertThat(queries).isEmpty();
     }
 
     @Test
@@ -158,19 +199,24 @@ class RdTaskFilterExtensionTest {
                     queries.add(new Query(sql, (SqlParameterSource) args[1]));
                     if (sql.contains("SELECT COUNT(*)")) return List.of(2);
                     if (sql.contains("relation.task_id IN (:ids)")) {
-                        return List.of(mapper.mapRow(row(Map.of("task_id", 101L, "user_id", 701L,
-                                        "display_name", "责任人甲")), 0),
-                                mapper.mapRow(row(Map.of("task_id", 101L, "user_id", 702L,
-                                        "display_name", "责任人乙")), 1));
+                        return List.of(mapper.mapRow(person(701, "OWNER", "责任人甲"), 0),
+                                mapper.mapRow(person(702, "OWNER", "责任人乙"), 1),
+                                mapper.mapRow(person(703, "ASSISTANT", "协助人"), 2),
+                                mapper.mapRow(person(704, "REVIEWER", "检查人"), 3));
                     }
                     return List.of(mapper.mapRow(task(101, "责任人甲、责任人乙"), 0),
                             mapper.mapRow(task(102, ""), 1));
                 });
     }
 
+    private static ResultSet person(long id, String role, String name) {
+        return row(Map.of("task_id", 101L, "user_id", id, "display_name", name, "role", role));
+    }
+
     private static ResultSet task(long id, String ownerNames) {
         return row(Map.of("id", id, "project_id", 201L, "task_no", "TASK-" + id,
-                "status", "IN_PROGRESS", "owner_names", ownerNames));
+                "status", "ON_HOLD", "owner_names", ownerNames, "sort_order", (int) (id - 100),
+                "predecessor_task_ids", "0"));
     }
 
     private static ResultSet row(Map<String, ?> columns) {

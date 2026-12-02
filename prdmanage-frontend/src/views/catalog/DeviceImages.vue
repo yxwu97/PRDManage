@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { catalogApi, type Device, type ModelImage } from '../../api/catalog'
 import { fileApi, MAX_ATTACHMENT_BYTES } from '../../api/file'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
@@ -7,6 +7,11 @@ import ModalPanel from '../../components/common/ModalPanel.vue'
 import { describeError, useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 import BlobThumbnail from './BlobThumbnail.vue'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
+const canEdit = computed(() => session.can('DEVICE_MODEL', 'EDIT'))
+const canDelete = computed(() => session.can('DEVICE_MODEL', 'DELETE'))
 
 const props = defineProps<{ device: Device }>()
 const emit = defineEmits<{ changed: [Device] }>()
@@ -92,24 +97,26 @@ onMounted(load)
 <template>
   <section class="surface catalog-panel">
     <div class="catalog-panel-heading"><h2>型号图片</h2>
-      <button v-if="device.thumbnailImageId" class="button" type="button" :disabled="pending" @click="thumbnail(null)">清除缩略图</button></div>
-    <form class="actions image-upload" @submit.prevent="add">
+      <button v-if="device.thumbnailImageId && canEdit" class="button" type="button" :disabled="pending" @click="thumbnail(null)">清除缩略图</button></div>
+    <form v-if="session.can('DEVICE_MODEL', 'CREATE')" class="actions image-upload" @submit.prevent="add">
       <input ref="input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择型号图片" :disabled="pending" @change="select" />
       <button class="button primary" type="submit" :disabled="!staged || pending">添加图片</button>
     </form>
     <p v-if="failure && !confirming" class="inline-error" role="alert">{{ failure }}</p>
     <LoadFeedback :loading="loading" :failure="loadError" :empty="!rows.length" empty-text="暂无型号图片" @retry="load">
       <table>
-        <thead><tr><th>图片</th><th class="table-name">文件名称</th><th>像素尺寸</th><th>显示顺序</th><th>操作</th></tr></thead>
+        <thead><tr><th>图片</th><th class="table-name">文件名称</th><th>像素尺寸</th><th>显示顺序</th><th v-if="canEdit || canDelete">操作</th></tr></thead>
         <tbody><tr v-for="row in rows" :key="row.id">
           <td><BlobThumbnail :file-id="row.fileId" :alt="row.originalName" /></td>
           <td class="table-name">{{ row.originalName }} <small v-if="row.id === device.thumbnailImageId">缩略图</small></td>
           <td>{{ row.widthPx }} × {{ row.heightPx }}</td>
-          <td><div class="actions"><input v-model.number="order[row.id]" class="image-order" type="number" :aria-label="'图片顺序 ' + row.originalName" />
-            <button class="text-button" type="button" :disabled="pending || order[row.id] === row.sortOrder" @click="sort(row)">保存顺序</button></div></td>
-          <td><div class="actions">
-            <button v-if="row.id !== device.thumbnailImageId" class="text-button" type="button" :disabled="pending" @click="thumbnail(row.id)">设为缩略图</button>
-            <button class="text-button" type="button" :disabled="pending" @click="askRemove(row)">移除</button>
+          <td><div v-if="canEdit" class="actions">
+            <input v-model.number="order[row.id]" class="image-order" type="number" :aria-label="'图片顺序 ' + row.originalName" />
+            <button class="text-button" type="button" :disabled="pending || order[row.id] === row.sortOrder" @click="sort(row)">保存顺序</button>
+          </div><template v-else>{{ row.sortOrder }}</template></td>
+          <td v-if="canEdit || canDelete"><div class="actions">
+            <button v-if="row.id !== device.thumbnailImageId && canEdit" class="text-button" type="button" :disabled="pending" @click="thumbnail(row.id)">设为缩略图</button>
+            <button v-if="canDelete" class="text-button" type="button" :disabled="pending" @click="askRemove(row)">移除</button>
           </div></td>
         </tr></tbody>
       </table>

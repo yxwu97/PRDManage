@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "state": "present",
+      "sha256": "dd9c4ba9ab68216b6fb86aab7717e96c6e505ae1101703e2bfe7c08bfb99cd10"
+    },
+    {
+      "path": "plan/plan-20261130-需求与BUG优化10.md",
+      "state": "present",
+      "sha256": "d590dffd3afb295b2cf0d29486878646d16f5c30446e6f6783244c48c43915d4"
+    },
+    {
+      "path": "prompt/prompt-20261130-需求与BUG优化10.md",
+      "state": "present",
+      "sha256": "7f6c5083a1606d1077404971255ec410aa453e51d51a88bc92e7d6c4b97b989f"
+    }
+  ],
+  "git": null
+}

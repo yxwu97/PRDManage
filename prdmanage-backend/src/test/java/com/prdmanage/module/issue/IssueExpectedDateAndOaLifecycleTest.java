@@ -30,15 +30,56 @@ class IssueExpectedDateAndOaLifecycleTest {
     void mapsExpectedDateBeforeRequiredDateAndPreservesBaselineOnInvalidOaInput() {
         var fields = WorkOrderFields.EMPTY.withExpectedCompletionDate(REQUIRED);
         var order = new OaIssueMerge.WorkOrder(fields, fields);
-        assertThat(order.merge(item(Map.of("YUJJCRQ", REQUIRED.toString(), "YUJWCRQ", EXPECTED.toString())))).isFalse();
+        assertThat(order.merge(dateItem("工程师", EXPECTED.toString()))).isFalse();
         assertThat(order.current().expectedCompletionDate()).isEqualTo(EXPECTED);
         assertThat(order.applied().expectedCompletionDate()).isEqualTo(EXPECTED);
-        assertThat(order.merge(item(Map.of("YUJJCRQ", REQUIRED.toString(), "YUJWCRQ", "2026-02-30")))).isTrue();
-        assertThat(order.merge(item(Map.of("YUJWCRQ", REQUIRED.toString()), Map.of("YUJWCRQ", EXPECTED.toString()))))
-                .isTrue();
+        assertThat(order.merge(dateItem("工程师", "2026-02-30"))).isTrue();
+        assertThat(order.merge(item(Map.of("WENTCLGCS", "工程师", "YUJWCRQ", REQUIRED.toString()),
+                Map.of("YUJWCRQ", EXPECTED.toString())))).isTrue();
         assertThat(order.current().expectedCompletionDate()).isEqualTo(EXPECTED);
-        assertThat(order.merge(item(Map.of("YUJJCRQ", REQUIRED.toString(), "YUJWCRQ", " ")))).isFalse();
+        assertThat(order.merge(dateItem("工程师", " "))).isFalse();
         assertThat(order.current().expectedCompletionDate()).isEqualTo(REQUIRED);
+    }
+
+    @Test
+    void keepsRequiredDateAndClearsUneditedExpectedDateWhenOaEngineerIsEmpty() {
+        var source = dateItem("　 ", EXPECTED.toString());
+        var old = WorkOrderFields.EMPTY.withExpectedCompletionDate(REQUIRED);
+        for (var baseline : List.of(WorkOrderFields.EMPTY, old)) {
+            var order = new OaIssueMerge.WorkOrder(baseline, baseline);
+            assertThat(order.merge(source)).isFalse();
+            assertThat(order.current().requiredCompletionDate()).isEqualTo(REQUIRED);
+            assertThat(order.current().expectedCompletionDate()).isNull();
+            assertThat(order.applied().expectedCompletionDate()).isNull();
+        }
+    }
+
+    @Test
+    void realignsManuallyClearedBaselineThenAcceptsDateWhenOaAddsEngineer() {
+        var old = WorkOrderFields.EMPTY.withExpectedCompletionDate(REQUIRED);
+        var order = new OaIssueMerge.WorkOrder(WorkOrderFields.EMPTY, old);
+        assertThat(order.merge(dateItem("", EXPECTED.toString()))).isFalse();
+        assertThat(order.current().expectedCompletionDate()).isNull();
+        assertThat(order.applied().expectedCompletionDate()).isNull();
+        assertThat(order.merge(dateItem("工程师", EXPECTED.toString()))).isFalse();
+        assertThat(order.current().expectedCompletionDate()).isEqualTo(EXPECTED);
+        assertThat(order.applied().expectedCompletionDate()).isEqualTo(EXPECTED);
+    }
+
+    @Test
+    void flagsNonemptyManualDateAndKeepsBaselineForInvalidEngineerPlaceholders() {
+        var old = WorkOrderFields.EMPTY.withExpectedCompletionDate(REQUIRED);
+        var manual = WorkOrderFields.EMPTY.withExpectedCompletionDate(EXPECTED);
+        var order = new OaIssueMerge.WorkOrder(manual, old);
+        assertThat(order.merge(dateItem("", REQUIRED.toString()))).isTrue();
+        assertThat(order.current().expectedCompletionDate()).isEqualTo(EXPECTED);
+        assertThat(order.applied().expectedCompletionDate()).isEqualTo(REQUIRED);
+        for (String placeholder : List.of("—", "，、", "长".repeat(121))) {
+            var untouched = new OaIssueMerge.WorkOrder(old, old);
+            assertThat(untouched.merge(dateItem(placeholder, EXPECTED.toString()))).isTrue();
+            assertThat(untouched.current().expectedCompletionDate()).isEqualTo(REQUIRED);
+            assertThat(untouched.applied().expectedCompletionDate()).isEqualTo(REQUIRED);
+        }
     }
 
     @Test
@@ -104,6 +145,10 @@ class IssueExpectedDateAndOaLifecycleTest {
                 null, null, null, null, null, 1L, REQUIRED,
                 null, null, null, resolvedOn, null, null, null, "<p>工单</p>", null, null, null,
                 null, null, null, null, REQUIRED, expected, actual, false, 0L);
+    }
+
+    private OaIssueBatch.Item dateItem(String engineer, String expected) {
+        return item(Map.of("WENTCLGCS", engineer, "YUJJCRQ", REQUIRED.toString(), "YUJWCRQ", expected));
     }
 
     @SafeVarargs

@@ -2,11 +2,13 @@
 import { computed } from 'vue'
 import type { Cockpit, ProjectFilter } from '../../api/overview'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
+import { useSessionStore } from '../../stores/session'
 import AlertTable from './AlertTable.vue'
 import { presalesLink } from './navigation'
 
 const props = defineProps<{ data?: Cockpit; project?: ProjectFilter; from: string; loading: boolean; failure: string }>()
 const emit = defineEmits<{ alerts: [category?: string, objectType?: string, health?: string]; retry: [] }>()
+const session = useSessionStore()
 const hasDelivery = computed(() => props.data?.enabledSources.includes('INTEGRATION_TASK'))
 const hasWarranty = computed(() => props.data?.enabledSources.includes('INTEGRATION_PROJECT'))
 const loadSources = computed(() => hasDelivery.value ? ['rdTask', 'integrationTask'] as const : ['rdTask'] as const)
@@ -44,7 +46,8 @@ function issues(active: boolean, module?: string | null) {
           <span>待分派工单数</span><strong>{{ data.metrics.unassignedIssues.requirement + data.metrics.unassignedIssues.bug }}</strong>
           <small>需求 {{ data.metrics.unassignedIssues.requirement }} · Bug {{ data.metrics.unassignedIssues.bug }}</small>
         </RouterLink>
-        <RouterLink class="surface overview-card metric-link" :to="presalesLink(project, from)">
+        <RouterLink v-if="session.user?.systemAdmin && data.metrics.presalesSupports" class="surface overview-card metric-link"
+          :to="presalesLink(project, from)">
           <span>售前技术支持</span><strong>{{ data.metrics.presalesSupports.total }}</strong>
           <small>未完成 {{ data.metrics.presalesSupports.incomplete }}</small>
         </RouterLink>

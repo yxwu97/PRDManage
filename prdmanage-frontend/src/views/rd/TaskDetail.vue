@@ -13,13 +13,18 @@ import { describeError, useFormFeedback } from '../../composables/useFormFeedbac
 import { useNotice } from '../../composables/useNotice'
 import { isDecimalString } from '../../utils/decimalString'
 import TaskInfo from './TaskInfo.vue'
-import { objectBackLabel, returnPath, roleLabels, taskActions } from './presentation'
+import { objectBackLabel, returnPath, taskActions } from './presentation'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const route = useRoute()
 const id = route.params.id as string
 const from = returnPath(route.query.from, '/tasks')
-const showComments = route.query.tab === 'comments'
-const showDocuments = route.query.tab === 'documents'
+const canComment = computed(() => session.can('COMMENT', 'VIEW'))
+const canReadDocuments = computed(() => session.can('DOCUMENT', 'VIEW'))
+const showComments = computed(() => canComment.value && route.query.tab === 'comments')
+const showDocuments = computed(() => canReadDocuments.value && route.query.tab === 'documents')
 const anchor = isDecimalString(route.query.commentId) ? route.query.commentId : undefined
 const task = ref<TaskDetail>()
 const project = ref<Project>()
@@ -36,7 +41,7 @@ async function load() {
   loadError.value = ''
   try {
     task.value = await taskApi.get(id)
-    project.value = await projectApi.get(task.value.projectId)
+    project.value = task.value.projectName ? await projectApi.get(task.value.projectId) : undefined
   } catch (error) {
     loadError.value = describeError(error)
   } finally {
@@ -66,30 +71,26 @@ onMounted(load)
   <LoadFeedback :loading="loading" :failure="loadError" @retry="load">
     <template v-if="task">
       <RecordHeading :title="task.name" :number="task.taskNo">
-        <template v-if="writable" #actions>
+        <template v-if="writable && session.can('RD_TASK', 'EDIT')" #actions>
           <button v-if="task.status === 'NOT_STARTED'" class="button" type="button" @click="prepare('START')">开始任务</button>
           <button v-if="task.status === 'IN_PROGRESS'" class="button" type="button" @click="prepare('COMPLETE')">完成任务</button>
-          <button v-if="['NOT_STARTED', 'IN_PROGRESS'].includes(task.status)" class="button" type="button" @click="prepare('CANCEL')">取消任务</button>
+          <button v-if="task.status === 'IN_PROGRESS'" class="button" type="button" @click="prepare('HOLD')">{{ taskActions.HOLD }}</button>
+          <button v-if="task.status === 'ON_HOLD'" class="button" type="button" @click="prepare('RESUME')">{{ taskActions.RESUME }}</button>
+          <button v-if="['NOT_STARTED', 'IN_PROGRESS', 'ON_HOLD'].includes(task.status)" class="button" type="button" @click="prepare('CANCEL')">取消任务</button>
           <RouterLink class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑</RouterLink>
         </template>
       </RecordHeading>
       <nav class="actions detail-tabs" aria-label="任务详情页签">
         <RouterLink class="button" :class="{ active: !showComments && !showDocuments }" :to="{ path: route.path, query: { from } }">任务信息</RouterLink>
-        <RouterLink class="button" :class="{ active: showDocuments }"
+        <RouterLink v-if="canReadDocuments" class="button" :class="{ active: showDocuments }"
           :to="{ path: route.path, query: { from, tab: 'documents' } }">文档</RouterLink>
-        <RouterLink class="button" :class="{ active: showComments }"
+        <RouterLink v-if="canComment" class="button" :class="{ active: showComments }"
           :to="{ path: route.path, query: { from, tab: 'comments' } }">评论</RouterLink>
       </nav>
       <CommentPanel v-if="showComments" target="RD_TASK" :target-id="id" :read-only="task.archived" :anchor-id="anchor" />
       <DocumentList v-else-if="showDocuments" target="RD_TASK" :target-id="id" :read-only="task.archived" />
       <template v-else>
         <section class="surface task-summary"><TaskInfo :task="task" /></section>
-        <section class="surface task-summary">
-          <h2>参与人</h2>
-          <dl class="record-details"><template v-for="(label, role) in roleLabels" :key="role">
-            <dt>{{ label }}</dt><dd>{{ task.participants.filter(person => person.role === role).map(person => person.displayName).join('、') || '—' }}</dd>
-          </template></dl>
-        </section>
         <section class="surface task-summary"><h2>附件</h2><PrivateAttachments :model-value="task.attachments" purpose="RD_TASK_ATTACHMENT" readonly />
           <p v-if="!task.attachments.length" class="muted">暂无附件</p>
         </section>

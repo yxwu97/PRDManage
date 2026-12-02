@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 class OaIssueSourceMapper {
-    static final int MAPPING_VERSION = 4;
+    static final int MAPPING_VERSION = 5;
 
     record Mapping(Long proposedBy, LocalDate proposedOn, boolean proposerFallback, boolean dateFallback,
                    Long projectId, String solutionHtml, WorkOrderFields fields, List<Long> ownerIds,
@@ -92,6 +92,16 @@ class OaIssueSourceMapper {
                 }).optional();
     }
 
+    List<String> laggingDanhs() {
+        return jdbc.sql("SELECT danh FROM t_issue_oa_source WHERE mapping_version<? ORDER BY issue_id")
+                .param(MAPPING_VERSION).query(String.class).list();
+    }
+
+    Optional<JsonNode> laggingRawRows(String danh) {
+        return jdbc.sql("SELECT raw_rows FROM t_issue_oa_source WHERE danh=? AND mapping_version<?")
+                .params(danh, MAPPING_VERSION).query(String.class).optional().map(this::rows);
+    }
+
     Long customer(String normalized) {
         return jdbc.sql("SELECT id FROM t_customer WHERE normalized_name=?")
                 .param(normalized).query(Long.class).optional().orElse(null);
@@ -129,19 +139,22 @@ class OaIssueSourceMapper {
                 .param(productId).query(Boolean.class).single();
     }
 
-    void save(boolean insert, long issueId, OaIssueBatch.Item item, String hash, Applied applied, Mapping mapping, Flags flags) {
+    void save(boolean insert, long issueId, OaIssueBatch.Item item, String hash, Applied applied, Mapping mapping,
+              Flags flags, boolean replay) {
         String sql = insert ? """
                 INSERT INTO t_issue_oa_source(issue_id,danh,raw_rows,synced_at,content_hash,applied_values,
                     pending_customer,pending_product,pending_type,pending_conflict,mapping_version,mapping_values)
                 VALUES(:id,:danh,:rows,:now,:hash,:applied,:customer,:product,:type,:conflict,:mappingVersion,:mapping)
                 """ : """
                 UPDATE t_issue_oa_source SET reviewed_hash=IF(content_hash=:hash,reviewed_hash,NULL),
-                    raw_rows=:rows,synced_at=:now,content_hash=:hash,applied_values=:applied,
+                    raw_rows=:rows,synced_at=IF(:replay,synced_at,:now),content_hash=:hash,applied_values=:applied,
                     pending_customer=:customer,pending_product=:product,pending_type=:type,
                     pending_conflict=:conflict,mapping_version=:mappingVersion,mapping_values=:mapping
                 WHERE issue_id=:id AND danh=:danh
                 """;
-        jdbc.sql(sql).param("id", issueId).param("danh", item.danh()).param("rows", item.rows().toString())
+        var statement = jdbc.sql(sql);
+        if (!insert) statement.param("replay", replay);
+        statement.param("id", issueId).param("danh", item.danh()).param("rows", item.rows().toString())
                 .param("now", clock.utcDateTime()).param("hash", hash).param("applied", json.valueToTree(applied).toString())
                 .param("customer", flags.customer).param("product", flags.product).param("type", flags.type)
                 .param("conflict", flags.conflict).param("mappingVersion", MAPPING_VERSION)
