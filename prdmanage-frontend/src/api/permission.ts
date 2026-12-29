@@ -50,5 +50,5 @@ export const permissionApi = {
   matrix: (params: PermissionQuery) => request<Page<PermissionRow>>({ url: '/permissions/matrix', params }),
   get: (roleId: EntityId, moduleCode: string) => request<PermissionRow>({ url: path(roleId, moduleCode) }),
   save: (roleId: EntityId, moduleCode: string, data: ModuleWrite) =>
-    request<PermissionRow>({ method: 'put', url: path(roleId, moduleCode), data }),
+    request<PermissionRow>({ method: 'post', url: path(roleId, moduleCode), data }),
 }

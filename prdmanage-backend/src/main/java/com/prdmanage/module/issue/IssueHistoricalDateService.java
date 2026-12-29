@@ -8,6 +8,7 @@ import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.common.PageResult;
 import com.prdmanage.module.access.TargetType;
+import com.prdmanage.module.access.OaSourcePolicy;
 import com.prdmanage.module.issue.IssueHistoricalDateMapper.DateRow;
 import com.prdmanage.module.system.OperationAudit;
 import java.time.LocalDate;
@@ -30,15 +31,13 @@ class IssueHistoricalDateService {
     private static final String EXPECTED = "预计完成日期";
     private final IssueHistoricalDateMapper dates;
     private final IssueMapper issues;
-    private final OaIssueSourceMapper sources;
     private final OperationAudit audit;
     private final BusinessClock clock;
 
-    IssueHistoricalDateService(IssueHistoricalDateMapper dates, IssueMapper issues, OaIssueSourceMapper sources,
+    IssueHistoricalDateService(IssueHistoricalDateMapper dates, IssueMapper issues,
                                OperationAudit audit, BusinessClock clock) {
         this.dates = dates;
         this.issues = issues;
-        this.sources = sources;
         this.audit = audit;
         this.clock = clock;
     }
@@ -80,6 +79,7 @@ class IssueHistoricalDateService {
         }
         var rows = dates.lockSelected(versions.keySet());
         if (rows.size() != versions.size()) throw IssueChecks.notFound();
+        rows.forEach(row -> OaSourcePolicy.requireManual(row.hasOaSource()));
         rows.forEach(row -> IssueChecks.requireVersion(versions.get(row.id()), row.version()));
         rejectConflicts(rows.stream().filter(row -> row.proposedOn().isAfter(cutoff)).map(DateRow::issueNo).toList(),
                 "cutoffDate", "存在申请日期晚于截止日期的工单");
@@ -142,7 +142,6 @@ class IssueHistoricalDateService {
     private void apply(CurrentUser actor, PendingUpdate update, LocalDate cutoff, LocalDateTime now) {
         var change = update.candidate();
         dates.update(change, update.description(), now);
-        sources.markHistoricalDatesFilled(change.id());
         var summary = JsonNodeFactory.instance.objectNode().put("cutoffDate", cutoff.toString())
                 .put("actualCompletionDateBefore", Objects.toString(change.actualCompletionDate(), null))
                 .put("actualCompletionDateAfter", change.targetActualCompletionDate().toString())

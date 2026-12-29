@@ -16,11 +16,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class OaSyncRunService {
+    private final com.prdmanage.module.performance.review.ReviewCoverageReconciler reviewCoverage;
     record Started(long runId, boolean reused) {}
 
     private static final Logger LOG = LoggerFactory.getLogger(OaSyncRunService.class);
@@ -35,7 +37,9 @@ class OaSyncRunService {
 
     OaSyncRunService(OaSyncRunMapper runs, OaSyncSettingsService settings, OaWorkflowClient client,
                      OaIssueSyncApplier applier, @Qualifier("oaSyncExecutor") ExecutorService executor,
-                     OperationAudit audit, TransactionTemplate tx) {
+                     OperationAudit audit, TransactionTemplate tx,
+                     com.prdmanage.module.performance.review.ReviewCoverageReconciler reviewCoverage) {
+        this.reviewCoverage = reviewCoverage;
         this.runs = runs;
         this.settings = settings;
         this.client = client;
@@ -57,12 +61,20 @@ class OaSyncRunService {
 
     synchronized Started start(CurrentUser actor, String overrideStartDate) {
         OaSyncSettingsService.validateOverrideStartDate(overrideStartDate);
-        flushFinished();
+        return launch(actor,overrideStartDate,null,null);
+    }
+
+    synchronized Started startScheduled(CurrentUser actor,long round,OaSyncSettingsService.Settings snapshot) {
+        return launch(actor,null,round,snapshot);
+    }
+
+    private Started launch(CurrentUser actor,String overrideStartDate,Long round,OaSyncSettingsService.Settings snapshot) {
         if (active != null) return new Started(active.id, true);
         Active task = tx.execute(status -> {
-            var config = settings.validatedForRun(overrideStartDate);
+            var config = round==null ? settings.validatedForRun(overrideStartDate) : snapshot;
             long id = runs.create(actor.id(), config);
-            audit.record(actor.id(), "OA_SYNC_RUN", id, "START");
+            if (round!=null) runs.bind(round,"BSCM04",id,actor.id());
+            audit.record(actor.id(), "OA_SYNC_RUN", id, round==null?"START":"SCHEDULED");
             return new Active(id, actor, config);
         });
         active = task;
@@ -75,14 +87,13 @@ class OaSyncRunService {
     }
 
     synchronized OaSyncRunMapper.Snapshot cancel(long id, CurrentUser actor) {
-        flushFinished();
         Active task = active;
-        if (task == null || task.id != id || task.stopping) return runs.get(id);
+        if (task == null || task.id != id || task.stopping || task.finished) return runs.get(id);
         String reason = "管理员 " + actor.displayName() + " 已手动停止同步";
         tx.executeWithoutResult(status -> {
             audit.record(actor.id(), "OA_SYNC_RUN", id, "CANCEL");
             if (task.claimed) runs.stopping(id, reason);
-            else runs.finish(id, reason);
+            else if (runs.finish(id, reason)) reviewCoverage.finished("BSCM04", id);
         });
         task.stopping = true;
         task.token.cancel();
@@ -93,13 +104,11 @@ class OaSyncRunService {
         return runs.get(id);
     }
 
-    synchronized OaSyncRunMapper.Snapshot get(long id) {
-        flushFinished();
+    OaSyncRunMapper.Snapshot get(long id) {
         return runs.get(id);
     }
 
-    synchronized OaSyncRunMapper.Snapshot latest() {
-        flushFinished();
+    OaSyncRunMapper.Snapshot latest() {
         return runs.latest();
     }
 
@@ -155,17 +164,23 @@ class OaSyncRunService {
         }
     }
 
-    // Keep the slot if terminal persistence fails. The next query/start retries the same terminal write.
+    // Keep ownership until the terminal state and review coverage commit together. GETs only read snapshots.
     private void complete(Active task, String error) {
         task.finished = true;
         task.finishError = error;
-        flushFinished();
+        retryCompletion();
     }
 
-    private void flushFinished() {
-        if (active != null && active.finished) {
-            runs.finish(active.id, active.finishError);
+    @Scheduled(fixedDelay = 5000)
+    synchronized void retryCompletion() {
+        if (active == null || !active.finished) return;
+        try {
+            tx.executeWithoutResult(status -> {
+                if (runs.finish(active.id, active.finishError)) reviewCoverage.finished("BSCM04", active.id);
+            });
             active = null;
+        } catch (RuntimeException failure) {
+            LOG.warn("OA sync {} terminal write will retry ({})", active.id, failure.getClass().getSimpleName());
         }
     }
 

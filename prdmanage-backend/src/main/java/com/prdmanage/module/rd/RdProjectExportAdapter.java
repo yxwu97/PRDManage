@@ -34,7 +34,7 @@ class RdProjectExportAdapter implements ExportAdapter {
         var query = RdProjectFilter.fromExport(request.filters()).query(actor, access);
         String sort = RdProjectFilter.order(RdQueries.exportSort(request.sort()));
         List<List<?>> rows = projects.list(query, sort, offset, limit, access.scope(actor, RD_TASK, "t"),
-                        clock.businessDate()).stream()
+                        clock.businessDate(), false).stream()
                 .<List<?>>map(row -> Arrays.asList(row.projectNo(), row.name(), row.projectType().name(),
                         row.developmentType().name(), row.managerName(), row.projectSize().name(), row.taskCount(),
                         row.completedCount(), row.uncompletedCount(), row.overdueCount(), row.status().name(),

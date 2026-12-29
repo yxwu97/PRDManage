@@ -16,16 +16,21 @@ public class OaSyncRunMapper {
     public record Snapshot(long runId, String status, String stage, String startDate, Integer rawRowCount, Integer totalCount,
                     int processedCount, int createdCount, int updatedCount, int unchangedCount, int failedCount,
                     int pendingCount, String batchError, boolean failureExportable, boolean stopping,
-                    LocalDateTime startedAt, LocalDateTime finishedAt) {}
+                    LocalDateTime startedAt, LocalDateTime finishedAt, String workflowType, String mode, Long roundId) {
+        @com.fasterxml.jackson.annotation.JsonProperty("trigger")
+        public String trigger() { return roundId==null?"MANUAL":"SCHEDULED"; }
+    }
     record Failure(long id, String danh, String rowNumbers, String archiveDate, String stage, String errorCode,
                    String reason) {}
     private static final String SELECT = """
-            SELECT id AS run_id, status, stage, config_snapshot->>'$.startDate' AS start_date,
+            SELECT id AS run_id, status, stage, NULLIF(config_snapshot->>'$.startDate','null') AS start_date,
+              config_snapshot->>'$.workflowType' AS workflow_type, COALESCE(config_snapshot->>'$.mode','DEFAULT') AS mode,
               raw_row_count, total_count, created_count+updated_count+unchanged_count+failed_count AS processed_count,
               created_count, updated_count, unchanged_count, failed_count, pending_count, batch_error,
               finished_at IS NOT NULL AND (failed_count>0 OR batch_error IS NOT NULL) AS failure_exportable,
-              finished_at IS NULL AND batch_error IS NOT NULL AS stopping, started_at, finished_at
-            FROM %s
+              finished_at IS NULL AND batch_error IS NOT NULL AS stopping, started_at, finished_at,
+              (SELECT round_id FROM t_oa_schedule_item WHERE %s=r.id) AS round_id
+            FROM %s r
             """;
     private final JdbcClient jdbc;
     private final BusinessClock clock;
@@ -50,16 +55,52 @@ public class OaSyncRunMapper {
         return new OaSyncRunMapper(jdbc, clock, json, "t_presales_oa_sync_run", "t_presales_oa_sync_failure");
     }
 
+    public void bind(long round,String flow,long run,long actor) {
+        OaScheduleCompletion.bind(jdbc,round,flow,run,actor,clock.utcDateTime());
+    }
+
+    private String select() {
+        return SELECT.formatted(runTable.equals("t_oa_sync_run")?"issue_run_id":"support_run_id",runTable);
+    }
+
     public Snapshot get(long id) {
-        return jdbc.sql(SELECT.formatted(runTable) + " WHERE id=?").param(id).query(Snapshot.class).optional()
+        return jdbc.sql(select() + " WHERE id=?").param(id).query(Snapshot.class).optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "OA_RUN_NOT_FOUND", "OA 同步批次不存在"));
     }
 
     public Snapshot latest() {
-        return jdbc.sql(SELECT.formatted(runTable) + " ORDER BY id DESC LIMIT 1").query(Snapshot.class).optional().orElse(null);
+        return jdbc.sql(select() + " ORDER BY id DESC LIMIT 1").query(Snapshot.class).optional().orElse(null);
+    }
+
+    public Snapshot latestSupport(String workflow) {
+        return jdbc.sql(select() + " WHERE workflow_type=? ORDER BY id DESC LIMIT 1")
+                .param(workflow).query(Snapshot.class).optional().orElse(null);
+    }
+
+    public Long activeSupportId(String workflow) {
+        return jdbc.sql("SELECT id FROM t_presales_oa_sync_run WHERE workflow_type=? AND finished_at IS NULL FOR UPDATE")
+                .param(workflow).query(Long.class).optional().orElse(null);
+    }
+
+    public Snapshot supportRun(long id, String workflow) {
+        return jdbc.sql(select() + " WHERE id=? AND workflow_type=?")
+                .params(id, workflow).query(Snapshot.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "OA_RUN_NOT_FOUND", "OA 同步批次不存在"));
+    }
+
+    public long createSupport(long actor, OaWorkflowClient.Settings settings) {
+        com.prdmanage.module.performance.review.ReviewSourceLock.lock(jdbc);
+        var key = new GeneratedKeyHolder();
+        jdbc.sql("""
+                INSERT INTO t_presales_oa_sync_run (workflow_type, started_by, config_snapshot, status, stage, started_at)
+                VALUES (?, ?, ?, 'QUEUED', 'QUEUED', ?)
+                """).params(settings.workflowType(), actor, json.valueToTree(settings).toString(), clock.utcDateTime())
+                .update(key, "id");
+        return key.getKey().longValue();
     }
 
     public long create(long actor, OaWorkflowClient.Settings settings) {
+        com.prdmanage.module.performance.review.ReviewSourceLock.lock(jdbc);
         var key = new GeneratedKeyHolder();
         jdbc.sql("""
                 INSERT INTO %s (started_by, config_snapshot, status, stage, started_at)
@@ -90,8 +131,9 @@ public class OaSyncRunMapper {
         jdbc.sql("UPDATE %s SET batch_error=? WHERE id=? AND finished_at IS NULL".formatted(runTable)).params(reason, id).update();
     }
 
-    public void finish(long id, String error) {
-        jdbc.sql("""
+    public boolean finish(long id, String error) {
+        com.prdmanage.module.performance.review.ReviewSourceLock.lock(jdbc);
+        int changed = jdbc.sql("""
                 UPDATE %s SET
                   status=CASE WHEN batch_error IS NOT NULL OR :error IS NOT NULL OR total_count IS NULL
                                 OR total_count<>created_count+updated_count+unchanged_count+failed_count THEN 'FAILED'
@@ -108,6 +150,9 @@ public class OaSyncRunMapper {
                   stage='DONE', finished_at=:now
                 WHERE id=:id AND finished_at IS NULL
                 """.formatted(runTable)).param("error", error).param("now", clock.utcDateTime()).param("id", id).update();
+        if (changed == 0) return false;
+        OaScheduleCompletion.finished(jdbc,runTable,id,clock.utcDateTime());
+        return true;
     }
 
     public void recover() {

@@ -29,6 +29,7 @@ export const useSessionStore = defineStore('session', () => {
   let verifying: Promise<void> | undefined
 
   function establish(session: Session) {
+    verifying = undefined
     pageReturn.clear()
     generation.value++
     saved.value = { accessToken: session.accessToken, expiresAt: session.expiresAt }
@@ -38,6 +39,7 @@ export const useSessionStore = defineStore('session', () => {
 
   function clear(token?: string) {
     if (token && saved.value?.accessToken !== token) return
+    verifying = undefined
     pageReturn.clear()
     generation.value++
     saved.value = null
@@ -45,17 +47,29 @@ export const useSessionStore = defineStore('session', () => {
     sessionStorage.removeItem(tokenKey)
   }
 
-  async function verify(refresh = false) {
+  async function verify(refresh = false, supersede = false) {
     if ((!refresh && user.value) || !saved.value) return
-    if (verifying) return verifying
+    if (verifying && !supersede) return verifying
+    const sessionId = generation.value
     const token = saved.value.accessToken
-    verifying = authApi.me().then(account => {
-      if (saved.value?.accessToken === token) user.value = account
+    // A fresh access stamp invalidates even a /me read already in flight for this token.
+    const check = authApi.me().then(account => {
+      if (verifying === check && generation.value === sessionId && saved.value?.accessToken === token) user.value = account
     }).catch(error => {
+      if (generation.value !== sessionId || verifying !== check) return
       if (error instanceof ApiError && error.status === 401) clear(token)
       else throw error
-    }).finally(() => { verifying = undefined })
-    return verifying
+    }).finally(() => { if (verifying === check) verifying = undefined })
+    verifying = check
+    return check
+  }
+
+  function canReadAdjustments() {
+    return !!user.value?.monthlyAdjustmentEntry || can('PERFORMANCE_ADJUSTMENT', 'VIEW')
+  }
+
+  function canEnterAdjustments() {
+    return !!user.value?.monthlyAdjustmentEntry || (canSeeMenu('PERFORMANCE_ADJUSTMENT') && canReadAdjustments())
   }
 
   function canSeeMenu(moduleCode: string) {
@@ -69,5 +83,5 @@ export const useSessionStore = defineStore('session', () => {
       || !!account.permissions?.[moduleCode]?.includes(action))
   }
 
-  return { saved, user, generation, establish, clear, verify, canSeeMenu, can }
+  return { saved, user, generation, establish, clear, verify, canReadAdjustments, canEnterAdjustments, canSeeMenu, can }
 })

@@ -22,7 +22,7 @@ class RbacObjectScopePolicy implements ObjectScopePolicy {
 
     @Override
     public boolean mayRead(CurrentUser actor, ObjectKey target) {
-        if (actor != null && actor.systemAdmin()) return true;
+        if (actor != null && actor.systemAdmin() && target.targetType()!=TargetType.PERFORMANCE_ADJUSTMENT) return true;
         var scope = scope(actor, target.targetType(), "object_row");
         if (scope.equals(DENY)) return false;
         String sql = "SELECT EXISTS(SELECT 1 FROM " + table(target.targetType())
@@ -32,6 +32,21 @@ class RbacObjectScopePolicy implements ObjectScopePolicy {
 
     @Override
     public SqlScope scope(CurrentUser actor, TargetType type, String alias) {
+        var current = liveScope(actor,type,alias);
+        if (type!=TargetType.PERFORMANCE_ADJUSTMENT || current.equals(DENY)) return current;
+        // Comments, attachment downloads and collaborative lists share the same historical boundary.
+        if (!alias.matches("[a-zA-Z][a-zA-Z0-9_]*")) throw new IllegalArgumentException("无效的 SQL 表别名");
+        String key = alias+"LegacyViewer";
+        var params = new java.util.HashMap<String,Object>(current.parameters());
+        params.put(key,actor.id());
+        return new SqlScope("(" + current.predicate() + ") AND NOT EXISTS ("
+                + "SELECT 1 FROM t_review_cutover cut WHERE cut.state='ACTIVE' AND NOT EXISTS ("
+                + "SELECT 1 FROM t_review_legacy_fact f WHERE f.archive_batch=cut.archive_batch "
+                + "AND f.dimension='ACCESS' AND f.user_id=:" + key
+                + " AND f.source_key=CONCAT('PERFORMANCE_ADJUSTMENT:'," + alias + ".user_id)))",params);
+    }
+
+    private SqlScope liveScope(CurrentUser actor, TargetType type, String alias) {
         if (actor == null) return DENY;
         if (actor.systemAdmin()) return ALLOW;
         if (!alias.matches("[a-zA-Z][a-zA-Z0-9_]*")) throw new IllegalArgumentException("无效的 SQL 表别名");
@@ -71,7 +86,9 @@ class RbacObjectScopePolicy implements ObjectScopePolicy {
 
     private static String ticket(TargetType type, String a, String user, boolean participated) {
         var owner = participant(table(type), type == TargetType.ISSUE ? "issue_id" : "support_id", a, user, !participated);
-        String actors = a + ".proposed_by";
+        String actors = type == TargetType.PRESALES_SUPPORT
+                ? "CASE WHEN " + a + ".proposer_missing THEN NULL ELSE " + a + ".proposed_by END"
+                : a + ".proposed_by";
         if (participated) actors += "," + a + ".assigned_by," + a + ".resolved_by," + a + ".closed_by";
         return either("EXISTS (SELECT 1 FROM t_user u WHERE u.id IN (" + actors + ") AND " + user + ")", owner);
     }

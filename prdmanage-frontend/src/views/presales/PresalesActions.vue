@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { presalesApi, type PresalesAction, type PresalesDetail, type PresalesTransitionWrite } from '../../api/presales'
+import { supportApi, type PresalesAction, type PresalesDetail, type PresalesTransitionWrite } from '../../api/presales'
 import type { ParticipantWrite } from '../../api/rd'
 import FormField from '../../components/common/FormField.vue'
 import ModalPanel from '../../components/common/ModalPanel.vue'
@@ -29,7 +29,7 @@ const { notify } = useNotice()
 const blocked = computed(() => pending.value || solutionBusy.value || reportBusy.value)
 const formId = useId()
 const actions = computed<PresalesAction[]>(() => {
-  if (!session.can('PRESALES_SUPPORT', 'EDIT')) return []
+  if (props.support.hasOaSource !== false || !session.can('PRESALES_SUPPORT', 'EDIT')) return []
   switch (props.support.status) {
     case 'UNASSIGNED': return ['ASSIGN']
     case 'IN_PROGRESS': return ['RESOLVE']
@@ -66,19 +66,19 @@ function actionFields(): PresalesTransitionWrite {
 }
 
 function save() {
-  if (blocked.value) return
+  if (blocked.value || !actions.value.includes(action.value)) return
   return submit(async () => {
-    const updated = await presalesApi.transition(props.support.id, actionFields())
+    const updated = await supportApi(props.support.workflowType).transition(props.support.id, actionFields())
     emit('changed', updated)
     open.value = false
-    notify('售前技术支持状态已更新')
+    notify('技术支持状态已更新')
   })
 }
 </script>
 
 <template>
   <button v-for="item in actions" :key="item" class="button" type="button" @click="prepare(item)">{{ presalesActions[item] }}</button>
-  <ModalPanel v-model="open" :title="presalesActions[action]" :dismissible="!blocked">
+  <ModalPanel v-if="actions.includes(action)" v-model="open" :title="presalesActions[action]" :dismissible="!blocked">
     <form v-if="open" :id="formId" class="form-grid" @submit.prevent="save">
       <FormField v-if="action === 'ASSIGN'" label="处理人员" wide required :error="fields.participants">
         <ParticipantFields v-model="participants" :seed="support.participants" owner-required />

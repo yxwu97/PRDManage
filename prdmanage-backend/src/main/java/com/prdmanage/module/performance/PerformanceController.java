@@ -90,6 +90,13 @@ class PerformanceController {
         return Result.ok(service.monthlyAdjustments(actor, userId, month, AdjustmentDimension.parse(dimension)));
     }
 
+    @GetMapping("/users/{userId}/tasks")
+    Result<PageResult<PerformanceTaskMapper.ArchivedTask>> archivedTasks(@AuthenticationPrincipal CurrentUser actor,
+            @PathVariable @Positive long userId, @RequestParam String month, @RequestParam String metric,
+            @RequestParam(defaultValue="1") int pageNum, @RequestParam(defaultValue="10") int pageSize) {
+        return Result.ok(service.archivedTasks(actor,userId,month,metric,pageNum,pageSize));
+    }
+
     @GetMapping("/users/{userId}/issues")
     Result<PageResult<Issue>> issues(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long userId,
                                     @RequestParam(required = false) String month, @RequestParam String metric,

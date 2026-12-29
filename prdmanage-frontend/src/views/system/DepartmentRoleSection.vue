@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { roleNames } from '../../api/monthlyReview'
 import { roleApi, SYSTEM_ADMIN_ROLE, type RoleOption } from '../../api/role'
 import { departmentApi, userApi, type Department, type User } from '../../api/system'
 import BusinessResults from '../../components/common/BusinessResults.vue'
@@ -37,7 +38,7 @@ async function loadOptions() {
   roleLoading.value = true
   roleFailure.value = ''
   try {
-    available.value = await roleApi.options()
+    available.value = (await roleApi.options()).filter(role => !Object.hasOwn(roleNames, role.roleCode))
   } catch (error) {
     roleFailure.value = describeError(error)
   } finally {

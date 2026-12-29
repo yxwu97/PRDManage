@@ -1,5 +1,7 @@
 package com.prdmanage.module.performance.adjustment;
 
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.*;
 import static com.prdmanage.module.performance.adjustment.PerformanceAdjustmentTypes.*;
 
@@ -45,7 +47,7 @@ class PerformanceAdjustmentMapper {
             JOIN t_user u ON u.id=a.user_id
             JOIN t_user adjuster ON adjuster.id=a.adjusted_by
             LEFT JOIN t_issue i ON a.module_type='ISSUE' AND i.id=a.business_id
-            LEFT JOIN t_presales_support s ON a.module_type='PRESALES_SUPPORT' AND s.id=a.business_id
+            LEFT JOIN t_presales_support s ON a.module_type='PRESALES_SUPPORT' AND s.id=a.business_id AND s.workflow_type='SER01'
             LEFT JOIN t_rd_project r ON a.module_type='RD_PROJECT' AND r.id=a.business_id
             """;
     private static final String LIST_FILTER = """
@@ -70,8 +72,42 @@ class PerformanceAdjustmentMapper {
 
     private final JdbcClient jdbc;
 
-    PerformanceAdjustmentMapper(JdbcClient jdbc) {
+    private final LegacyReviewReader history;
+
+    PerformanceAdjustmentMapper(JdbcClient jdbc, LegacyReviewReader history) {
+        this.history=history;
         this.jdbc = jdbc;
+    }
+
+    List<String> legacyVisibility(String month, SqlScope people, BusinessScopes business) {
+        var params=business.parameters();
+        params.putAll(people.parameters());
+        // The same archived joins and current ACL intersections as the list, independent of paging/search.
+        return history.sql("SELECT CONCAT(a.id,':',a.user_id,':',IF(("+business.predicate()+"),1,0)) "
+                + JOINS + " WHERE ("+people.predicate()+") AND a.assessment_month=:month ORDER BY a.id")
+                .params(params).param("month",month).query(String.class).list();
+    }
+
+    PageResult<ArchivePerson> people(String month, SqlScope people, Long userId, String q, SystemChecks.Page page) {
+        var params = new HashMap<String, Object>(people.parameters());
+        params.put("month", month);
+        String from = JOINS + " WHERE (" + people.predicate() + ") AND a.assessment_month=:month";
+        if (userId != null) {
+            from += " AND u.id=:selectedId";
+            params.put("selectedId", userId);
+        }
+        if (SystemChecks.text(q) != null) {
+            from += " AND (u.display_name LIKE :term ESCAPE '!' OR u.user_no LIKE :term ESCAPE '!')";
+            params.put("term", SystemChecks.pattern(q));
+        }
+        int total = history.sql("SELECT COUNT(DISTINCT u.id) " + from).params(params).query(Integer.class).single();
+        var rows = page.offset() < total
+                ? history.sql("SELECT DISTINCT u.id,u.display_name,u.user_no " + from
+                        + " ORDER BY u.display_name,u.id LIMIT :size OFFSET :offset")
+                        .params(params).param("size", page.size()).param("offset", page.offset())
+                        .query((rs, index) -> new ArchivePerson(rs.getLong(1), rs.getString(2), rs.getString(3))).list()
+                : List.<ArchivePerson>of();
+        return new PageResult<>(rows, total, page.number(), page.size());
     }
 
     PageResult<AdjustmentRow> list(AdjustmentQuery input, String month, SqlScope people, BusinessScopes business,
@@ -86,7 +122,7 @@ class PerformanceAdjustmentMapper {
             from += SEARCH.formatted(business.predicate(), BUSINESS_NAME, BUSINESS_NO);
             params.put("q", SystemChecks.pattern(input.q()));
         }
-        int total = jdbc.sql("SELECT COUNT(*) " + from).params(params).query(Integer.class).single();
+        int total = history.sql("SELECT COUNT(*) " + from).params(params).query(Integer.class).single();
         var rows = page.offset() < total
                 ? read(from + ROW_ORDER + " LIMIT :size OFFSET :offset", business, today)
                         .params(params).param("size", page.size()).param("offset", page.offset())
@@ -153,7 +189,7 @@ class PerformanceAdjustmentMapper {
     }
 
     Optional<Boolean> personInScope(long id, SqlScope scope) {
-        return jdbc.sql("SELECT u.status='ACTIVE' FROM t_user u WHERE u.id=:id AND (" + scope.predicate() + ")")
+        return history.sql("SELECT u.status='ACTIVE' FROM t_user u WHERE u.id=:id AND (" + scope.predicate() + ")")
                 .param("id", id).params(scope.parameters()).query(Boolean.class).optional();
     }
 
@@ -183,10 +219,11 @@ class PerformanceAdjustmentMapper {
     }
 
     PageResult<BusinessOption> options(ModuleType module, SqlScope scope, String q, Long id, SystemChecks.Page page) {
-        final String from = """
+        String from = """
                 FROM %s target WHERE (%s) AND (:id IS NULL OR target.id=:id)
                   AND (target.%s LIKE :q ESCAPE '!' OR UPPER(target.%s) LIKE UPPER(:q) ESCAPE '!')
                 """.formatted(module.table, scope.predicate(), module.nameColumn, module.numberColumn);
+        if (module == ModuleType.PRESALES_SUPPORT) from += " AND target.workflow_type='SER01'";
         int total = optionQuery("SELECT COUNT(*) " + from, scope, q, id).query(Integer.class).single();
         if (page.offset() >= total) return new PageResult<>(List.of(), total, page.number(), page.size());
         String manager = module == ModuleType.RD_PROJECT ? "target.manager_id" : "NULL";
@@ -232,7 +269,7 @@ class PerformanceAdjustmentMapper {
     }
 
     private JdbcClient.StatementSpec read(String from, BusinessScopes business, LocalDate today) {
-        return jdbc.sql(FIELDS.formatted(BUSINESS_NO, BUSINESS_NAME, business.predicate(), OVERDUE) + from)
+        return history.sql(FIELDS.formatted(BUSINESS_NO, BUSINESS_NAME, business.predicate(), OVERDUE) + from)
                 .params(business.parameters()).param("today", today);
     }
 

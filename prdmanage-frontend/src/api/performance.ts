@@ -168,7 +168,19 @@ interface PerformanceQuery extends PageQuery, PerformancePeopleFilter {
   q?: string
 }
 
+export interface ArchivedTask {
+  taskId: EntityId
+  taskCode: string
+  title: string
+  status: TaskStatus
+  plannedOn: string | null
+  completedOn: string | null
+  overdueDays: number
+}
+
 export const performanceApi = {
+  archivedTasks: (id: EntityId, params: PageQuery & { month: string; metric: PerformanceTaskMetric }) =>
+    request<Page<ArchivedTask>>({ url: `/performance/users/${id}/tasks`, params }),
   list: (params: PerformanceQuery) => request<Page<PerformanceRow> & { month: string }>({
     url: '/performance', params,
   }),
@@ -181,14 +193,14 @@ export const performanceApi = {
   analysis: (params: PerformanceAnalysisQuery) => request<PerformanceAnalysis>({
     url: '/performance/analysis', params, paramsSerializer: { indexes: null },
   }),
-  scoreDetail: (userId: EntityId, month: string) => request<ScoreDetail>({
-    url: `/performance/users/${userId}/score-detail`, params: { month },
+  scoreDetail: (userId: EntityId, month: string, signal?: AbortSignal) => request<ScoreDetail>({
+    url: `/performance/users/${userId}/score-detail`, params: { month }, signal,
   }),
-  taskScoreDetail: (userId: EntityId, month: string) => request<TaskScoreDetail>({
-    url: `/performance/users/${userId}/task-score-detail`, params: { month },
+  taskScoreDetail: (userId: EntityId, month: string, signal?: AbortSignal) => request<TaskScoreDetail>({
+    url: `/performance/users/${userId}/task-score-detail`, params: { month }, signal,
   }),
-  monthlyAdjustments: (userId: EntityId, month: string, dimension: AdjustmentDimension) => request<MonthlyAdjustments>({
-    url: `/performance/users/${userId}/adjustments`, params: { month, dimension },
+  monthlyAdjustments: (userId: EntityId, month: string, dimension: AdjustmentDimension, signal?: AbortSignal) => request<MonthlyAdjustments>({
+    url: `/performance/users/${userId}/adjustments`, params: { month, dimension }, signal,
   }),
   issues: (userId: EntityId, params: PageQuery & { month: string; metric: PerformanceMetric }) =>
     request<Page<PerformanceIssue>>({ url: `/performance/users/${userId}/issues`, params }),

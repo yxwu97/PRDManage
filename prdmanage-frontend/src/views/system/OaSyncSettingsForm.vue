@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId } from 'vue'
-import { oaSyncApi, presalesOaSyncApi, type OaSettings, type PresalesOaSettings } from '../../api/oaSync'
+import { oaSyncApi, supportSyncFor, type OaSettings, type PresalesOaSettings } from '../../api/oaSync'
 import { dictionaryApi, type DictionaryItem } from '../../api/system'
 import FormField from '../../components/common/FormField.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { describeError, useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 
-const props = defineProps<{ mode: 'issue' | 'presales'; title: string }>()
+import type { SupportWorkflow } from '../../api/supportTypes'
+const props = defineProps<{ mode: 'issue' | 'presales'; title: string; workflowType?: SupportWorkflow }>()
+const presalesOaSyncApi = supportSyncFor(props.workflowType ?? 'SER01')
 const issueMode = props.mode === 'issue'
 const headingId = useId()
 const draft = ref<OaSettings | PresalesOaSettings>()
@@ -43,7 +45,7 @@ function save() {
     if (!draft.value) return
     const { workflowType, ...data } = draft.value
     draft.value = 'priorityItemId' in data ? await oaSyncApi.save(data) : await presalesOaSyncApi.save(data)
-    notify(issueMode ? '工单 OA 同步配置已保存' : '售前技术支持 OA 同步配置已保存')
+    notify(issueMode ? '工单 OA 同步配置已保存' : '技术支持 OA 同步配置已保存')
   })
 }
 
@@ -61,7 +63,7 @@ onMounted(load)
             <input :id="id" v-model.trim="draft.endpointUrl" required type="url" maxlength="2048" />
           </FormField>
           <FormField label="流程类型" v-slot="{ id }"><input :id="id" :value="draft.workflowType" readonly /></FormField>
-          <FormField label="归档查询起始日期" required :error="fields.startDate" v-slot="{ id }">
+          <FormField :label="workflowType === 'BSAL05' ? '申请查询起始日期' : '归档查询起始日期'" required :error="fields.startDate" v-slot="{ id }">
             <input :id="id" v-model="draft.startDate" required type="date" min="1000-01-01" max="9999-12-31" />
           </FormField>
           <FormField label="请求超时（秒）" required :error="fields.timeoutSeconds" v-slot="{ id }">

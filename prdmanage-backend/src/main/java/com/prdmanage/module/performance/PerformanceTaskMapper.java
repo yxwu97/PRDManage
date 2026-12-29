@@ -1,5 +1,7 @@
 package com.prdmanage.module.performance;
 
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.*;
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.TaskMetric.*;
 
@@ -66,9 +68,9 @@ class PerformanceTaskMapper {
             ORDER BY e.overdue_days DESC,t.task_no,t.id
             """;
 
-    private final JdbcClient jdbc;
+    private final LegacyReviewReader jdbc;
 
-    PerformanceTaskMapper(JdbcClient jdbc) {
+    PerformanceTaskMapper(LegacyReviewReader jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -93,6 +95,25 @@ class PerformanceTaskMapper {
         parameters.put("taskOwner", personId);
         return jdbc.sql(RdQueries.PROJECT_TREE + PENALTIES.formatted(evaluated(PERSON, taskScope), TASK_OVERDUE))
                 .params(parameters).query(TaskPenaltyRow.class).list();
+    }
+
+    record ArchivedTask(String taskId, String taskCode, String title, String status,
+                        LocalDate plannedOn, LocalDate completedOn, int overdueDays) {}
+
+    com.prdmanage.common.PageResult<ArchivedTask> archived(long personId, AssessmentPeriod period,
+            SqlScope scope, TaskMetric metric, com.prdmanage.module.system.SystemChecks.Page page) {
+        var args = parameters(period,scope);
+        args.put("taskOwner",personId);
+        String source = " FROM (" + evaluated(PERSON,scope) + ") e JOIN t_rd_task t ON t.id=e.task_id WHERE "
+                + metric.predicate;
+        int total = jdbc.sql("SELECT COUNT(*)" + source).params(args).query(Integer.class).single();
+        var rows = jdbc.sql("""
+                SELECT CAST(t.id AS CHAR) task_id,t.task_no task_code,t.name title,t.status,
+                       e.planned_end_date planned_on,e.effective_actual_date completed_on,e.overdue_days
+                """ + source + " ORDER BY t.task_no,t.id LIMIT :maxRows OFFSET :startRow")
+                .params(args).param("maxRows",page.size()).param("startRow",page.offset())
+                .query(ArchivedTask.class).list();
+        return new com.prdmanage.common.PageResult<>(rows,total,page.number(),page.size());
     }
 
     private static String evaluated(String people, SqlScope taskScope) {

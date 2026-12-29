@@ -14,11 +14,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-record PresalesFilter(String q, List<Status> status, String oaPending, Long importanceItemId, Long urgencyItemId,
+record PresalesFilter(PresalesTypes.Workflow workflow, String q, List<Status> status, String oaPending, Long importanceItemId, Long urgencyItemId,
                       Long rdProjectId, Long integrationProjectId, Long productId, Long deviceModelId,
                       Long softwareProductId, Long proposedBy, LocalDate proposedFrom, LocalDate proposedTo,
                       Long ownerId, boolean unassignedOwner, boolean overdue, boolean unlinked,
-                      boolean superOverdue, LocalDate completedFrom, LocalDate completedTo) {
+                      boolean superOverdue, LocalDate completedFrom, LocalDate completedTo,
+                      LocalDate expectedFrom, LocalDate expectedTo) {
     private static final Map<String, String> SORT = Map.of("updateTime", "s.update_time",
             "supportNo", "s.support_no", "title", "s.title", "proposedOn", "s.proposed_on", "status", "s.status");
 
@@ -28,6 +29,9 @@ record PresalesFilter(String q, List<Status> status, String oaPending, Long impo
         }
         if (proposedFrom != null && proposedTo != null && proposedFrom.isAfter(proposedTo)) {
             throw IssueChecks.field("proposedTo", "提出截止日期不能早于起始日期");
+        }
+        if (expectedFrom != null && expectedTo != null && expectedFrom.isAfter(expectedTo)) {
+            throw IssueChecks.field("expectedTo", "预计完成截止日期不能早于起始日期");
         }
         if (completedFrom != null && completedTo != null && completedFrom.isAfter(completedTo)) {
             throw IssueChecks.field("completedTo", "完成截止日期不能早于起始日期");
@@ -39,6 +43,8 @@ record PresalesFilter(String q, List<Status> status, String oaPending, Long impo
         var terms = new ArrayList<String>();
         Map<String, Object> params = new LinkedHashMap<>(scope.parameters());
         terms.add("(" + scope.predicate() + ")");
+        terms.add("s.workflow_type=:workflowType");
+        params.put("workflowType", workflow.name());
         if (q != null && !q.isBlank()) {
             if (q.length() > 200) throw IssueChecks.field("q", "关键字不能超过 200 字");
             params.put("q", "%" + q.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
@@ -54,7 +60,7 @@ record PresalesFilter(String q, List<Status> status, String oaPending, Long impo
         add(terms, params, productId, "product", "product.id=:product");
         add(terms, params, deviceModelId, "model", "model.id=:model");
         add(terms, params, softwareProductId, "software", "software.id=:software");
-        add(terms, params, proposedBy, "proposer", "s.proposed_by=:proposer");
+        add(terms, params, proposedBy, "proposer", "NOT s.proposer_missing AND s.proposed_by=:proposer");
         add(terms, params, proposedFrom, "proposedFrom", "s.proposed_on>=:proposedFrom");
         add(terms, params, proposedTo, "proposedTo", "s.proposed_on<=:proposedTo");
         addOwnerFilters(terms, params);
@@ -65,6 +71,12 @@ record PresalesFilter(String q, List<Status> status, String oaPending, Long impo
     }
 
     private void addDateFilters(List<String> terms, Map<String, Object> params, LocalDate businessDate, int superOverdueDays) {
+        if ((workflow == PresalesTypes.Workflow.SER01 || workflow == PresalesTypes.Workflow.SER02)
+                && (expectedFrom != null || expectedTo != null || overdue || superOverdue)) {
+            terms.add("EXISTS (SELECT 1 FROM t_presales_oa_source os WHERE os.support_id=s.id)");
+        }
+        add(terms, params, expectedFrom, "expectedFrom", "s.expected_completion_date>=:expectedFrom");
+        add(terms, params, expectedTo, "expectedTo", "s.expected_completion_date<=:expectedTo");
         if (overdue || superOverdue) add(terms, params, businessDate, "businessDate",
                 "s.status<>'CLOSED' AND s.expected_completion_date<:businessDate");
         if (superOverdue) add(terms, params, superOverdueDays, "superOverdueDays",
@@ -95,14 +107,17 @@ record PresalesFilter(String q, List<Status> status, String oaPending, Long impo
     static PresalesFilter fromExport(JsonNode input) {
         if (input == null || input.isNull()) input = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         if (!input.isObject()) throw IssueChecks.field("filters", "请提供筛选对象");
-        return new PresalesFilter(text(input, "q"), statuses(input.get("status")), text(input, "oaPending"),
+        var type = input.has("workflowType") ? input.get("workflowType").asText("") : null;
+        return new PresalesFilter(PresalesTypes.Workflow.parse(type), text(input, "q"), statuses(input.get("status")), text(input, "oaPending"),
                 id(input, "importanceItemId"), id(input, "urgencyItemId"), id(input, "rdProjectId"),
                 id(input, "integrationProjectId"), id(input, "productId"), id(input, "deviceModelId"),
                 id(input, "softwareProductId"), id(input, "proposedBy"), PresalesRules.date(input.get("proposedFrom"), null, "proposedFrom"),
                 PresalesRules.date(input.get("proposedTo"), null, "proposedTo"), id(input, "ownerId"),
                 flag(input, "unassignedOwner"), flag(input, "overdue"), flag(input, "unlinked"),
                 flag(input, "superOverdue"), PresalesRules.date(input.get("completedFrom"), null, "completedFrom"),
-                PresalesRules.date(input.get("completedTo"), null, "completedTo"));
+                PresalesRules.date(input.get("completedTo"), null, "completedTo"),
+                PresalesRules.date(input.get("expectedFrom"), null, "expectedFrom"),
+                PresalesRules.date(input.get("expectedTo"), null, "expectedTo"));
     }
 
     private static List<Status> statuses(JsonNode node) {

@@ -157,7 +157,7 @@ function resource<T, W, C = W>(url: string) {
     list: (params: ListParams) => request<Page<T>>({ method: 'get', url, params }),
     get: (id: EntityId) => request<T>({ method: 'get', url: `${url}/${id}` }),
     create: (data: C) => request<T>({ method: 'post', url, data }),
-    update: (id: EntityId, data: W) => request<T>({ method: 'put', url: `${url}/${id}`, data }),
+    update: (id: EntityId, data: W) => request<T>({ method: 'post', url: `${url}/${id}`, data }),
   }
 }
 
@@ -165,9 +165,9 @@ export const departmentApi = {
   ...resource<Department, DepartmentWrite>('/departments'),
   tree: () => request<DepartmentNode[]>({ method: 'get', url: '/departments/tree' }),
   move: (id: EntityId, parentId: EntityId | null, version: EntityVersion) =>
-    request<Department>({ method: 'put', url: `/departments/${id}/parent`, data: { parentId, version } }),
+    request<Department>({ method: 'post', url: `/departments/${id}/parent`, data: { parentId, version } }),
   updateRoles: (id: EntityId, version: EntityVersion, roleIds: EntityId[]) =>
-    request<Department>({ method: 'put', url: `/departments/${id}/roles`, data: { version, roleIds } }),
+    request<Department>({ method: 'post', url: `/departments/${id}/roles`, data: { version, roleIds } }),
   users: (id: EntityId, params: ListParams) => request<Page<User>>({ url: `/departments/${id}/users`, params }),
 }
 
@@ -181,7 +181,7 @@ export const userApi = {
   profile: (id: EntityId) => request<PersonProfile>({ url: `/users/${id}/profile` }),
   authorization: (id: EntityId) => request<UserAuthorization>({ url: `/users/${id}/authorization` }),
   updateRoles: (id: EntityId, version: EntityVersion, roleIds: EntityId[]) =>
-    request<User>({ method: 'put', url: `/users/${id}/roles`, data: { version, roleIds } }),
+    request<User>({ method: 'post', url: `/users/${id}/roles`, data: { version, roleIds } }),
   disable: (id: EntityId, version: EntityVersion) =>
     request<User>({ method: 'post', url: `/users/${id}/disable`, data: { version } }),
   enable: (id: EntityId, version: EntityVersion) =>

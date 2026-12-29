@@ -50,12 +50,12 @@ export const roleApi = {
   options: () => request<RoleOption[]>({ url: '/roles/options' }),
   get: (id: EntityId) => request<Role>({ url: `/roles/${id}` }),
   create: (data: RoleWrite) => request<Role>({ method: 'post', url: '/roles', data }),
-  update: (id: EntityId, data: RoleWrite) => request<Role>({ method: 'put', url: `/roles/${id}`, data }),
+  update: (id: EntityId, data: RoleWrite) => request<Role>({ method: 'post', url: `/roles/${id}`, data }),
   setEnabled: (id: EntityId, version: EntityVersion, enabled: boolean) =>
     request<Role>({ method: 'post', url: `/roles/${id}/${enabled ? 'enable' : 'disable'}`, data: { version } }),
   remove: (id: EntityId, version: EntityVersion) =>
     request<null>({ method: 'delete', url: `/roles/${id}`, params: { version } }),
   members: (id: EntityId) => request<RoleMembers>({ url: `/roles/${id}/members` }),
   saveMembers: (id: EntityId, data: RoleMembers) =>
-    request<RoleMembers>({ method: 'put', url: `/roles/${id}/members`, data }),
+    request<RoleMembers>({ method: 'post', url: `/roles/${id}/members`, data }),
 }

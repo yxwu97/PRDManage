@@ -117,6 +117,18 @@ public class RdProjectLocks {
             }
         }
 
+        void requireReopenable(Map<Long, ProjectState> locked) {
+            requireUnarchived();
+            if (status != RdTypes.ProjectStatus.CLOSED) {
+                throw RdChecks.conflict("只有已完成项目可以恢复开发");
+            }
+            for (Long parent = parentId; parent != null; parent = locked.get(parent).parentId()) {
+                if (locked.get(parent).status() == RdTypes.ProjectStatus.CLOSED) {
+                    throw RdChecks.dependency("请先恢复已完成的上级项目");
+                }
+            }
+        }
+
         void requireUnarchived() {
             if (archived) {
                 throw new com.prdmanage.common.ApiException(org.springframework.http.HttpStatus.CONFLICT,

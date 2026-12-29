@@ -16,6 +16,7 @@ import { formatAdjustmentScore } from '../performanceAdjustment/presentation'
 import MonthlyAdjustmentDrawer from './MonthlyAdjustmentDrawer.vue'
 import PerformanceAnalysisPanel from './PerformanceAnalysisPanel.vue'
 import PerformancePersonCell from './PerformancePersonCell.vue'
+import ArchivedTaskDrawer from './ArchivedTaskDrawer.vue'
 import PerformanceTaskTable from './PerformanceTaskTable.vue'
 import PerformanceIssueDrawer from './PerformanceIssueDrawer.vue'
 import ScoreDetailDrawer from './ScoreDetailDrawer.vue'
@@ -24,7 +25,8 @@ import TaskScoreDetailDrawer from './TaskScoreDetailDrawer.vue'
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
-const currentMonth = new Intl.DateTimeFormat('sv-SE', {
+const legacy = session.user?.legacyLastMonth
+const currentMonth = legacy || new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', timeZone: 'Asia/Shanghai',
 }).format()
 const isMonth = (value: unknown): value is string =>
@@ -36,7 +38,7 @@ const sections = [
   { headingId: 'performance-analysis-heading', label: '绩效分析' },
 ]
 const applied = {
-  month: isMonth(route.query.month) ? route.query.month : currentMonth,
+  month: isMonth(route.query.month) && (!legacy || route.query.month <= legacy) ? route.query.month : currentMonth,
   q: typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 120) : '',
   includeInactive: route.query.includeInactive === 'true' ? 'true' : '',
   includeDeparted: route.query.includeDeparted === 'true' ? 'true' : '',
@@ -106,7 +108,7 @@ usePageReturn('performance-detail', 'performance', () => {
 }, drawer => {
   const [month, metric] = drawer.context ?? []
   const taskScore = metric === 'TASK'
-  if (!isMonth(month) || (metric && !taskScore && !Object.hasOwn(performanceMetrics, metric))) return
+  if (!isMonth(month) || (legacy && month > legacy) || (metric && !taskScore && !Object.hasOwn(performanceMetrics, metric))) return
   const people = taskScore ? tasks.rows.value : rows.value
   selectedPerson.value = people.find(row => row.userId === drawer.id) ?? { userId: drawer.id, displayName: '' }
   selectedMonth.value = month
@@ -116,7 +118,7 @@ usePageReturn('performance-detail', 'performance', () => {
 
 function location(values: typeof defaults) {
   return { path: route.path, query: {
-    month: isMonth(values.month) ? values.month : currentMonth,
+    month: isMonth(values.month) && (!legacy || values.month <= legacy) ? values.month : currentMonth,
     q: values.q.trim() || undefined,
     includeInactive: values.includeInactive || undefined,
     includeDeparted: values.includeDeparted || undefined,
@@ -155,6 +157,15 @@ function showAdjustment(person: PerformancePerson, dimension: AdjustmentDimensio
   adjustmentOpen.value = true
 }
 
+function refreshArchiveRows() {
+  rows.value = []
+  tasks.rows.value = []
+  total.value = tasks.total.value = 0
+  void load()
+  void tasks.load()
+  void session.verify(true).catch(() => {})
+}
+
 function restoreAdjustmentFocus() {
   const trigger = adjustmentTrigger
   adjustmentTrigger = undefined
@@ -163,8 +174,10 @@ function restoreAdjustmentFocus() {
   })
 }
 
+const archive = ref<{ person: PerformanceTaskRow; metric: PerformanceTaskMetric }>()
 function showTasks(person: PerformanceTaskRow, metric: PerformanceTaskMetric) {
   if (!canViewTasks.value) return
+  if (legacy) { archive.value = { person, metric }; return }
   void router.push({ name: 'tasks', query: {
     ownerId: person.userId, ownerName: person.displayName,
     assessmentMonth: state.filters.month, assessmentMetric: metric, from: route.fullPath,
@@ -182,11 +195,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <p id="performance-top" tabindex="-1" class="muted">按当前需求与 BUG、研发任务的责任归属及统计截止日实时回算。</p>
+  <p id="performance-top" tabindex="-1" class="muted">{{ legacy ? '历史只读 · 截至 ' + legacy + '，查询归档成绩与依据。' : '按当前需求与 BUG、研发任务的责任归属及统计截止日实时回算。' }}</p>
   <PageSectionNav top-id="performance-top" label="绩效考核快速定位" :sections="sections" />
   <ListFilters @query="apply()" @reset="apply(defaults)">
     <label class="filter-field">考核月份
-      <input v-model="state.draft.month" type="month" min="1000-01" max="9999-12" required @change="apply()" />
+      <input v-model="state.draft.month" type="month" min="1000-01" :max="legacy || '9999-12'" required @change="apply()" />
     </label>
     <label class="filter-field">姓名或账号
       <input v-model="state.draft.q" maxlength="120" placeholder="输入姓名或账号" />
@@ -258,17 +271,19 @@ onMounted(() => {
   <PersonDetailDrawer v-model="personOpen" :user-id="personId" :from="route.fullPath" restoration-key="performance-person" />
   <ExportDialog v-if="canExport" v-model="exportOpen" resource="performance" :filters="filters"
     :page-num="state.pageNum" :page-size="state.pageSize" />
+  <ArchivedTaskDrawer v-if="archive" :person="archive.person" :metric="archive.metric" :month="filters.month" @close="archive=undefined" />
   <PerformanceIssueDrawer v-if="issueOpen && selectedPerson && selectedMetric" v-model="issueOpen" class="performance-drawer"
     :person="selectedPerson" :metric="selectedMetric" :month="selectedMonth" :from="route.fullPath" />
-  <ScoreDetailDrawer v-if="scoreOpen && selectedPerson" v-model="scoreOpen" class="performance-drawer"
+  <ScoreDetailDrawer v-if="scoreOpen && selectedPerson" :key="selectedPerson.userId + ':' + selectedMonth"
+    @scope-change="refreshArchiveRows" v-model="scoreOpen" class="performance-drawer"
     :person="selectedPerson" :month="selectedMonth" :from="route.fullPath" />
   <TaskScoreDetailDrawer v-if="taskScoreOpen && selectedPerson" :key="`${selectedPerson.userId}:${selectedMonth}:TASK`"
-    v-model="taskScoreOpen" class="performance-drawer" :user-id="selectedPerson.userId" :month="selectedMonth"
+    v-model="taskScoreOpen" @scope-change="refreshArchiveRows" class="performance-drawer" :user-id="selectedPerson.userId" :month="selectedMonth"
     :from="route.fullPath" />
   <MonthlyAdjustmentDrawer v-if="adjustmentOpen && selectedPerson"
     :key="`adjustment:${selectedPerson.userId}:${selectedMonth}:${adjustmentDimension}`"
     v-model="adjustmentOpen" class="performance-drawer" :user-id="selectedPerson.userId" :month="selectedMonth"
-    :dimension="adjustmentDimension" />
+    :dimension="adjustmentDimension" @scope-change="refreshArchiveRows" />
 </template>
 
 <style scoped>

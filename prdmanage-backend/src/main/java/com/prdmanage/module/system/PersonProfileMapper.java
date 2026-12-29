@@ -42,16 +42,21 @@ class PersonProfileMapper {
     }
 
     private WorkStats tickets(long id, Dates dates, SqlScope scope, String table, String alias, String foreignKey) {
+        boolean support = table.equals("t_presales_support");
+        String due = support ? "IF(ps_oa.support_id IS NULL,NULL,s.expected_completion_date)" : "i.expected_completion_date";
         String sql = COUNTS + """
-                SELECT %1$s.status,%1$s.expected_completion_date AS due_date,
-                       (%1$s.status<>'CLOSED' AND %1$s.expected_completion_date<:businessDate) AS overdue,
+                SELECT %1$s.status,%5$s AS due_date,
+                       (%1$s.status<>'CLOSED' AND %5$s<:businessDate) AS overdue,
                        CASE WHEN %1$s.status IN ('RESOLVED','CLOSED')
                             THEN COALESCE(%1$s.actual_completion_date,%1$s.resolved_on,%1$s.closed_on) END AS completed_on
                 FROM %2$s %1$s JOIN %2$s_participant owner
                     ON owner.%3$s=%1$s.id AND owner.role='OWNER' AND owner.user_id=:personId
+                %6$s
                 WHERE (%4$s)
                 ) person_work
-                """.formatted(alias, table, foreignKey, scope.predicate());
+                """.formatted(alias, table, foreignKey, "(" + scope.predicate() + ")" +
+                        (support ? " AND " + alias + ".workflow_type='SER01'" : ""),
+                        due, support ? "LEFT JOIN t_presales_oa_source ps_oa ON ps_oa.support_id=s.id" : "");
         return bind(sql, id, dates).params(scope.parameters()).query(WorkStats.class).single();
     }
 

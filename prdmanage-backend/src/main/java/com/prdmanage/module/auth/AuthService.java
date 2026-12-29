@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 public class AuthService {
     private static final Logger LOG = LoggerFactory.getLogger(AuthService.class);
 
+    private final com.prdmanage.module.performance.review.ReviewPeriodMapper periods;
+    private final com.prdmanage.module.performance.review.ReviewAccessPolicy reviewPolicy;
     private final AccountMapper accounts;
     private final JwtSessions sessions;
     private final PasswordPolicy passwords;
@@ -25,7 +27,11 @@ public class AuthService {
     private final SecurityAuditEvents audit;
 
     AuthService(AccountMapper accounts, JwtSessions sessions, PasswordPolicy passwords, AuthRateLimiter limiter,
-                AccountCredentialsService credentials, PermissionService permissions, SecurityAuditEvents audit) {
+                AccountCredentialsService credentials, PermissionService permissions, SecurityAuditEvents audit,
+                com.prdmanage.module.performance.review.ReviewPeriodMapper periods,
+                com.prdmanage.module.performance.review.ReviewAccessPolicy reviewPolicy) {
+        this.periods = periods;
+        this.reviewPolicy = reviewPolicy;
         this.accounts = accounts;
         this.sessions = sessions;
         this.passwords = passwords;
@@ -70,8 +76,11 @@ public class AuthService {
 
     AuthDtos.AuthenticatedUser authenticatedUser(CurrentUser user) {
         var grants = permissions.effectiveSnapshot(user.id(), user.systemAdmin());
+        var cut = periods.cutover();
         return new AuthDtos.AuthenticatedUser(user.id(), user.userNo(), user.displayName(), user.systemAdmin(),
-                grants.roleCodes(), grants.menus(), grants.permissions());
+                grants.roleCodes(), grants.menus(), grants.permissions(), reviewPolicy.enabled(user, cut),
+                reviewPolicy.monthlyAdjustmentEntry(user),
+                cut.active() ? java.time.YearMonth.from(cut.activationMonth()).minusMonths(1).toString() : null);
     }
 
     void changePassword(long userId, long epoch, AuthDtos.ChangePassword request) {

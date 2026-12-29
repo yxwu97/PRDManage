@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, watch } from 'vue'
-import { presalesApi, type PresalesDetail } from '../../api/presales'
+import { lookupWorkflow, supportApi, type PresalesDetail } from '../../api/presales'
 import DetailsDrawer from '../../components/common/DetailsDrawer.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { describeError } from '../../composables/useFormFeedback'
@@ -25,12 +25,14 @@ async function load() {
   loading.value = open.value && id !== null
   if (!open.value || !id) return
   try {
-    const result = await presalesApi.get(id)
+    const workflow = await lookupWorkflow(id)
+    if (request !== generation) return
+    const result = await supportApi(workflow).get(id)
     if (request === generation) support.value = result
   } catch (error) {
     if (request !== generation) return
     failure.value = error instanceof ApiError && (error.status === 403 || error.status === 404)
-      ? '售前技术支持不存在或无权访问' : describeError(error)
+      ? '技术支持不存在或无权访问' : describeError(error)
   } finally {
     if (request === generation) loading.value = false
   }
@@ -41,13 +43,13 @@ onScopeDispose(() => { generation++ })
 </script>
 
 <template>
-  <DetailsDrawer v-model="open" title="售前技术支持概览">
+  <DetailsDrawer v-model="open" title="技术支持概览">
     <LoadFeedback :loading="loading" :failure="failure" @retry="load">
       <PresalesInfo v-if="support" :support="support" />
     </LoadFeedback>
     <template v-if="support" #footer>
       <RouterLink class="button primary"
-        :to="{ name: 'presales-support-detail', params: { id: support.id }, query: from ? { from } : undefined }">查看详情</RouterLink>
+        :to="{ name: 'presales-support-detail', params: { id: support.id }, query: { workflowType: support.workflowType, from } }">查看详情</RouterLink>
     </template>
   </DetailsDrawer>
 </template>

@@ -63,7 +63,8 @@ class UserController {
         return Result.ok(service.authorization(id));
     }
 
-    @PutMapping("/{id}/roles")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/roles")
     Result<User> setRoles(@PathVariable @Positive long id, @Valid @RequestBody RoleWrite data,
                           @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.setRoles(id, data, actor.id()));
@@ -77,7 +78,8 @@ class UserController {
         return sensitive(service.create(data, actor.id(), adminNumber, employment));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}")
     Result<User> update(@PathVariable @Positive long id, @Valid @RequestBody UserWrite data,
                         @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.update(id, data, actor.id()));

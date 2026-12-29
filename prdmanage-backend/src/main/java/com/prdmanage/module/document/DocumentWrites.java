@@ -51,6 +51,7 @@ class DocumentWrites {
         if (replay.isPresent()) return replay.get();
 
         access.lockWritable(actor, target);
+        documents.requireWritableLink(target);
         if (!documents.categoryAvailable(input.categoryItemId())) {
             throw DocumentErrors.invalid("categoryItemId", "请选择启用的文档分类");
         }
@@ -68,6 +69,7 @@ class DocumentWrites {
         if (replay.isPresent()) return replay.get();
 
         access.lockWritable(actor, original.target());
+        documents.requireWritableLink(original.target());
         var current = documents.find(id, true).orElseThrow(DocumentErrors::missing);
         if (current.version() != input.version()) throw DocumentErrors.versionConflict();
         if (documents.hasVersionNo(id, input.versionNo())) throw DocumentErrors.duplicateVersion();

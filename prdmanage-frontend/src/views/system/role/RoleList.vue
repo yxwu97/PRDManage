@@ -15,8 +15,12 @@ import { useFormFeedback } from '../../../composables/useFormFeedback'
 import { useListState } from '../../../composables/useListState'
 import { useNotice } from '../../../composables/useNotice'
 import { permissionsPath, rolesPath } from '../accessNavigation'
+import ReviewRoles from './ReviewRoles.vue'
+import { useSessionStore } from '../../../stores/session'
 import RoleRecord from './RoleRecord.vue'
 
+const session = useSessionStore()
+const review = ref(false)
 const route = useRoute()
 const { state, query, reset, changeSize } = useListState(rolesPath, { q: '', roleSource: '', status: '' })
 const filters = computed(() => ({
@@ -60,6 +64,12 @@ function apply() {
 }
 </script>
 <template>
+  <nav v-if="session.user?.monthlyReviewEnabled" class="actions" aria-label="角色分类">
+    <button type="button" class="button" :class="{primary: !review}" :aria-pressed="!review" @click="review=false">权限角色</button>
+    <button type="button" class="button" :class="{primary: review}" :aria-pressed="review" @click="review=true">绩效角色</button>
+  </nav>
+  <ReviewRoles v-if="review && session.user?.monthlyReviewEnabled" />
+  <template v-else>
   <div class="actions page-actions">
     <RouterLink class="button primary" :to="rolesPath + '/new'">新建角色</RouterLink>
   </div>
@@ -129,6 +139,7 @@ function apply() {
       <button class="button primary" type="button" :disabled="pending" @click="apply">确认</button>
     </template>
   </ModalPanel>
+  </template>
 </template>
 <style scoped>
 .role-list .table-name { width: 170px; min-width: 125px; max-width: 170px; }

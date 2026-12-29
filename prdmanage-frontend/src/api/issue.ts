@@ -72,6 +72,7 @@ export interface IssueUpdate extends Partial<IssueWrite> {
   closedOn?: string | null
 }
 export interface Issue extends IssueAssociationIds<EntityId | null> {
+  hasOaSource: boolean
   id: EntityId
   issueNo: string
   title: string
@@ -119,7 +120,6 @@ export interface IssueTransition {
 export interface IssueDetail extends Issue, Omit<IssueWorkOrderFields, 'requiredCompletionDate' | 'expectedCompletionDate'> {
   problemHtml: string
   solutionHtml: string | null
-  hasOaSource: boolean
   reproductionSteps: string | null
   description: string | null
   assignerName: string | null
@@ -218,23 +218,28 @@ export function historicalStatusApi(base: string) {
   }
 }
 
-const base = '/issues'
-export const issueApi = {
-  ...historicalStatusApi(base),
-  historicalDateCandidates: (params: HistoricalCandidateQuery) =>
-    request<HistoricalDateCandidatePage>({ url: `${base}/historical-dates/candidates`, params }),
-  historicalDates: (data: HistoricalStatusWrite) =>
-    request<HistoricalStatusResult>({ method: 'post', url: `${base}/historical-dates`, data }),
-  list: (params: IssueQuery) => request<Page<Issue>>({ url: base, params }),
-  get: (id: EntityId) => request<IssueDetail>({ url: `${base}/${id}` }),
-  create: (data: IssueCreate) =>
-    request<IssueDetail>({ method: 'post', url: base, data }),
-  update: (id: EntityId, data: IssueUpdate) =>
-    request<IssueDetail>({ method: 'put', url: `${base}/${id}`, data }),
-  updatePriority: (id: EntityId, version: EntityVersion, priorityItemId: EntityId | null) =>
-    request<Issue>({ method: 'patch', url: `${base}/${id}/priority`, data: { priorityItemId, version } }),
-  batchStatus: (data: IssueBatchStatusWrite) =>
-    request<IssueBatchStatusResult>({ method: 'post', url: `${base}/batch-status`, data }),
-  transition: (id: EntityId, data: TransitionWrite) =>
-    request<IssueDetail>({ method: 'post', url: `${base}/${id}/transitions`, data }),
+export const operationsBase = '/technical-support/operations'
+export function issueApiFor(operations: boolean) {
+  const base = operations ? operationsBase : '/issues'
+  return {
+    ...historicalStatusApi(base),
+    historicalDateCandidates: (params: HistoricalCandidateQuery) =>
+      request<HistoricalDateCandidatePage>({ url: `${base}/historical-dates/candidates`, params }),
+    historicalDates: (data: HistoricalStatusWrite) =>
+      request<HistoricalStatusResult>({ method: 'post', url: `${base}/historical-dates`, data }),
+    list: (params: IssueQuery) => request<Page<Issue>>({ url: base, params }),
+    get: (id: EntityId) => request<IssueDetail>({ url: `${base}/${id}` }),
+    create: (data: IssueCreate) =>
+      request<IssueDetail>({ method: 'post', url: base, data }),
+    update: (id: EntityId, data: IssueUpdate) =>
+      request<IssueDetail>({ method: 'post', url: `${base}/${id}`, data }),
+    updatePriority: (id: EntityId, version: EntityVersion, priorityItemId: EntityId | null) =>
+      request<Issue>({ method: 'patch', url: `${base}/${id}/priority`, data: { priorityItemId, version } }),
+    batchStatus: (data: IssueBatchStatusWrite) =>
+      request<IssueBatchStatusResult>({ method: 'post', url: `${base}/batch-status`, data }),
+    transition: (id: EntityId, data: TransitionWrite) =>
+      request<IssueDetail>({ method: 'post', url: `${base}/${id}/transitions`, data }),
+  }
 }
+
+export const issueApi = issueApiFor(false)

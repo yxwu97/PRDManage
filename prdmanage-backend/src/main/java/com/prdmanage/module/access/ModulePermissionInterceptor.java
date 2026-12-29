@@ -3,6 +3,7 @@ package com.prdmanage.module.access;
 import com.prdmanage.common.ApiException;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.system.permission.PermissionService;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
@@ -14,6 +15,8 @@ import org.springframework.web.servlet.HandlerMapping;
 
 @Component
 public class ModulePermissionInterceptor implements HandlerInterceptor {
+    private static final String OPERATIONS_EXPORT = "/api/technical-support/operations/exports";
+    private static final String EXPORT_AUTHORIZED = ModulePermissionInterceptor.class.getName() + ".exportAuthorized";
     private static final String GANTT_OUTPUT = "/api/rd-projects/{projectId}/gantt/output-audit";
     private static final Map<String, String> MODULES = Map.ofEntries(
             Map.entry("issues", "ISSUE"), Map.entry("presales-supports", "PRESALES_SUPPORT"),
@@ -37,14 +40,46 @@ public class ModulePermissionInterceptor implements HandlerInterceptor {
         Object value = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         if (value == null) return true;
         String route = value.toString();
-        String module = module(route);
+        // Review endpoints authorize individual fields and personnel in ReviewAccessPolicy.
+        if (route.equals("/api/performance/review-roles") || route.equals("/api/performance/review-roles/members")
+                || route.equals("/api/performance/review-roles/changes")) {
+            response.setHeader("Cache-Control","private, no-store");
+            var identity = SecurityContextHolder.getContext().getAuthentication();
+            if (identity != null && identity.getPrincipal() instanceof CurrentUser admin && admin.systemAdmin()) return true;
+            throw new ApiException(HttpStatus.FORBIDDEN, "OPERATION_FORBIDDEN", "无角色管理权限");
+        }
+        // Only these exact mapped operations delegate to the monthly duty policy.
+        if (usesAdjustmentPolicy(route,request.getMethod())) return true;
+        boolean operations = route.equals("/api/technical-support/operations")
+                || route.startsWith("/api/technical-support/operations/");
+        String module = operations ? "ISSUE" : module(route);
         if (module == null) return true;
-        String action = action(route, request.getMethod());
+        // StreamingResponseBody resumes the same request after the authentication filter has exited.
+        boolean export = OPERATIONS_EXPORT.equals(route);
+        if (export && request.getDispatcherType() == DispatcherType.ASYNC
+                && Boolean.TRUE.equals(request.getAttribute(EXPORT_AUTHORIZED))) return true;
+        boolean update = handler instanceof org.springframework.web.method.HandlerMethod endpoint
+                && endpoint.hasMethodAnnotation(UpdateAction.class);
+        String action = export ? "EXPORT" : action(route, request.getMethod(), update);
         if (action == null) return true;
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof CurrentUser actor
-                && permissions.hasAction(actor, module, action)) return true;
+                && (!operations || (permissions.hasAction(actor, "PRESALES_SUPPORT", "VIEW")
+                    && permissions.hasAction(actor, "ISSUE", "VIEW")))
+                && permissions.hasAction(actor, module, action)) {
+            if (export) request.setAttribute(EXPORT_AUTHORIZED, Boolean.TRUE);
+            return true;
+        }
         throw new ApiException(HttpStatus.FORBIDDEN, "OPERATION_FORBIDDEN", "无操作权限");
+    }
+
+    private static boolean usesAdjustmentPolicy(String route,String method) {
+        String base="/api/performance/reviews/{month}";
+        String list=base+"/adjustments";
+        if ("POST".equals(method)) return route.equals(list+"/changes");
+        return "GET".equals(method) && java.util.Set.of("/api/performance-adjustments/context",
+                base+"/refresh-status",list,list+"/people",list+"/detail",list+"/history",
+                list+"/editor-context").contains(route);
     }
 
     private static String module(String route) {
@@ -57,14 +92,15 @@ public class ModulePermissionInterceptor implements HandlerInterceptor {
         return MODULES.get(route.substring(5).split("/", 2)[0]);
     }
 
-    private static String action(String route, String method) {
+    private static String action(String route, String method, boolean update) {
+        if (route.equals("/api/performance/reviews") || route.startsWith("/api/performance/reviews/")) return "VIEW";
         if ("POST".equals(method) && "/api/tasks/batch-delete".equals(route)) return "DELETE";
         if ("POST".equals(method) && GANTT_OUTPUT.equals(route)) return "VIEW";
         return switch (method) {
             case "GET", "HEAD" -> "VIEW";
             case "DELETE" -> "DELETE";
-            case "PUT", "PATCH" -> "EDIT";
-            case "POST" -> isUpdate(route) ? "EDIT" : "CREATE";
+            case "PATCH" -> "EDIT";
+            case "POST" -> update || isUpdate(route) ? "EDIT" : "CREATE";
             default -> null;
         };
     }

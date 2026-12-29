@@ -8,7 +8,8 @@
     "产品与设备台账",
     "集成项目交付",
     "协作与文件",
-    "数据库迁移"
+    "数据库迁移",
+    "月度绩效"
   ],
   "commonColumns": {
     "id": "记录主键",
@@ -19,6 +20,7 @@
     "archived_by": "执行归档的用户 ID"
   },
   "maskedColumns": [
+    "t_presales_support.legacy_expected_completion_date",
     "t_user.password_hash",
     "t_user_activation.token_digest"
   ],
@@ -460,7 +462,9 @@
       "module": "售前技术支持",
       "description": "售前技术支持单",
       "columns": {
-        "support_no": "售前技术支持编号",
+        "workflow_type": "技术支持流程类型",
+        "proposer_missing": "来源未提供提出人",
+        "support_no": "技术支持编号",
         "title": "售前技术支持标题",
         "status": "售前支持流转状态",
         "importance_item_id": "重要程度字典项 ID",
@@ -481,7 +485,8 @@
         "assigned_on": "售前技术支持分派的业务日期",
         "assigned_at": "分派操作时间（UTC）",
         "required_completion_date": "要求完成的业务日期",
-        "expected_completion_date": "预计完成的业务日期，用于售前技术支持逾期判断",
+        "expected_completion_date": "预计完成业务日，售前和售后仅采信 OA 来源单日期",
+        "legacy_expected_completion_date": "切换前历史预计完成日期，仅供受控追溯，查看器屏蔽",
         "actual_completion_date": "实际完成的业务日期",
         "resolved_by": "登记解决的用户 ID",
         "resolved_on": "问题解决的业务日期",
@@ -524,7 +529,8 @@
       "module": "售前技术支持",
       "description": "售前 OA 同步配置",
       "columns": {
-        "id": "售前 OA 同步单例配置标识，固定为 1",
+        "workflow_type": "技术支持流程类型",
+        "id": "技术支持 OA 同步配置标识，按流程独立",
         "enabled": "是否允许执行该 OA 同步流程",
         "endpoint_url": "OA 工作流接口地址",
         "start_date": "售前 OA 同步起始日期",
@@ -535,6 +541,7 @@
       "module": "售前技术支持",
       "description": "售前 OA 同步批次",
       "columns": {
+        "workflow_type": "技术支持流程类型",
         "started_by": "发起该同步批次的用户 ID",
         "config_snapshot": "批次启动时采用的同步配置快照（JSON）",
         "status": "售前 OA 同步批次执行状态",
@@ -569,6 +576,7 @@
       "module": "售前技术支持",
       "description": "售前技术支持 OA 来源及映射快照",
       "columns": {
+        "workflow_type": "技术支持流程类型",
         "support_id": "关联售前技术支持记录 ID",
         "danh": "OA 来源单号（DANH）",
         "raw_rows": "对应单号的 OA 原始数据行（JSON）",
@@ -856,6 +864,554 @@
         "installed_on": "迁移执行时间",
         "execution_time": "迁移执行耗时（毫秒）",
         "success": "迁移执行是否成功"
+      }
+    },
+    "t_review_period": {
+      "module": "月度绩效",
+      "description": "月度考核期间",
+      "columns": {
+        "month": "考核月首日",
+        "state": "业务状态",
+        "cutoff_date": "统计截止日期",
+        "rule_version": "计分规则版本",
+        "source_watermarks": "来源批次及核对状态",
+        "revision": "已发布核算版本",
+        "create_by": "创建人",
+        "update_by": "更新人"
+      }
+    },
+    "t_review_cutover": {
+      "module": "月度绩效",
+      "description": "旧方案切换配置",
+      "columns": {
+        "activation_month": "新制度起始月",
+        "expected_from_month": "使用 OA 预计完成日期核算的起始月",
+        "archive_batch": "旧成绩归档批次",
+        "state": "业务状态",
+        "rule_version": "计分规则版本",
+        "check_summary": "切换验证摘要",
+        "create_by": "创建人",
+        "update_by": "更新人"
+      }
+    },
+    "t_review_write_request": {
+      "module": "月度绩效",
+      "description": "月表写入幂等记录",
+      "columns": {
+        "actor_id": "操作人员",
+        "action": "写操作类别",
+        "target_key": "目标业务键",
+        "request_id": "客户端幂等请求号",
+        "payload_digest": "规范化请求摘要",
+        "state": "业务状态",
+        "result_ref": "成功结果版本引用",
+        "created_at": "登记时间（UTC）"
+      }
+    },
+    "t_review_role": {
+      "module": "月度绩效",
+      "description": "受保护绩效角色",
+      "columns": {
+        "code": "角色编码",
+        "name": "名称",
+        "department_id": "所属部门编号",
+        "template_code": "岗位模板编码"
+      }
+    },
+    "t_review_assignment": {
+      "module": "月度绩效",
+      "description": "人员生效月角色",
+      "columns": {
+        "user_id": "人员主键",
+        "effective_month": "角色生效月首日",
+        "role_id": "绩效角色主键，空值表示无角色",
+        "changed_by": "维护人",
+        "changed_at": "维护时间（UTC）"
+      }
+    },
+    "t_review_member": {
+      "module": "月度绩效",
+      "description": "月初成员快照",
+      "columns": {
+        "month": "考核月首日",
+        "user_id": "人员主键",
+        "role_id": "绩效角色主键，空值表示无角色",
+        "department_id": "月初部门，缺乏可信依据时为空",
+        "display_name": "姓名快照",
+        "scope_kind": "个人或整组",
+        "assignment_id": "月初角色分配记录",
+        "roster_verified": "月初人员归属是否有可信依据",
+        "in_roster": "是否在册"
+      }
+    },
+    "t_review_oa_fact": {
+      "module": "月度绩效",
+      "description": "OA 任务证据",
+      "columns": {
+        "expected_state": "售前及售后预计完成日期采信状态",
+        "workflow_type": "OA 流程类型",
+        "danh": "OA 原始单号",
+        "source_id": "原业务记录主键",
+        "run_id": "所属同步批次",
+        "observed_at": "证据记录时间（UTC）",
+        "node_name": "当前节点原文",
+        "applied_on": "申请日",
+        "plan_on": "原计划日",
+        "completed_at": "完成时间（UTC）",
+        "completion_field": "取值的完成字段",
+        "digest": "考核字段摘要",
+        "quality": "来源状态或缺损原因",
+        "owner_ids": "核实的责任人编号数组",
+        "source_title": "本次 OA 原始证据中的标题，可为空"
+      }
+    },
+    "t_review_coverage": {
+      "module": "月度绩效",
+      "description": "批次覆盖证明",
+      "columns": {
+        "workflow_type": "OA 流程类型",
+        "run_id": "所属同步批次",
+        "cutoff_date": "统计截止日期",
+        "state": "业务状态",
+        "baseline_ref": "上游独立清单引用",
+        "difference_ref": "来源差异记录",
+        "checked_at": "核对时刻（UTC）"
+      }
+    },
+    "t_review_observation": {
+      "module": "月度绩效",
+      "description": "批次单据观察",
+      "columns": {
+        "workflow_type": "OA 流程类型",
+        "run_id": "所属同步批次",
+        "danh": "OA 原始单号",
+        "fact_id": "OA 证据版本"
+      }
+    },
+    "t_review_input": {
+      "module": "月度绩效",
+      "description": "核算输入",
+      "columns": {
+        "month": "考核月首日",
+        "revision": "已发布核算版本",
+        "source_type": "来源类型",
+        "source_key": "业务来源键",
+        "fact_id": "OA 证据版本",
+        "source_version": "业务来源版本",
+        "state": "业务状态",
+        "planned_on": "绩效计划完成日",
+        "completed_on": "绩效实际完成日",
+        "overdue_days": "该月计扣天数",
+        "reason": "纳入或排除原因",
+        "label": "任务标题或单号",
+        "business_no": "输入版本保存的业务编号，独立于来源主键"
+      }
+    },
+    "t_review_owner": {
+      "module": "月度绩效",
+      "description": "任务责任关系",
+      "columns": {
+        "input_id": "核算输入编号",
+        "user_id": "人员主键"
+      }
+    },
+    "t_review_sheet": {
+      "module": "月度绩效",
+      "description": "个人月表",
+      "columns": {
+        "month": "考核月首日",
+        "user_id": "人员主键",
+        "role_id": "绩效角色主键，空值表示无角色",
+        "revision": "已发布核算版本",
+        "state": "业务状态",
+        "total": "合计分数，待核为空",
+        "rating": "评定内容",
+        "feedback": "反馈内容",
+        "self_confirmation": "本人确认内容",
+        "approval": "批准记录",
+        "rule_version": "规则版本"
+      }
+    },
+    "t_review_task": {
+      "module": "月度绩效",
+      "description": "月表任务范围",
+      "columns": {
+        "sheet_id": "月表主键",
+        "indicator": "指标编码",
+        "input_id": "核算输入编号",
+        "scope_reason": "本人或成员任务",
+        "adjustment_change_id": "调整记录编号",
+        "effective_deduction": "实际扣分"
+      }
+    },
+    "t_review_event": {
+      "module": "月度绩效",
+      "description": "人工认定事件",
+      "columns": {
+        "sheet_id": "月表主键",
+        "event_key": "认定事件唯一键",
+        "indicator": "指标编码",
+        "kind": "事件分类",
+        "quantity": "事件次数",
+        "recognized_points": "核定分值",
+        "provider": "数据提供部门",
+        "evidence_ref": "认定依据引用",
+        "status": "核对状态",
+        "adjustment_change_id": "调整记录编号",
+        "description": "事项说明"
+      }
+    },
+    "t_review_line": {
+      "module": "月度绩效",
+      "description": "计分分项",
+      "columns": {
+        "sheet_id": "月表主键",
+        "indicator": "指标编码",
+        "ordinal": "指标展示顺序",
+        "category": "指标分类",
+        "title": "指标名称",
+        "target": "目标要求",
+        "actual": "实际情况",
+        "method": "核算口径",
+        "weight": "岗位权重百分比",
+        "rule_text": "计分细则",
+        "provider": "数据提供部门",
+        "base": "基础分",
+        "bonus": "加分",
+        "deduction": "扣分",
+        "score": "单项得分",
+        "status": "核对状态"
+      }
+    },
+    "t_review_difference": {
+      "module": "月度绩效",
+      "description": "冻结后迟到差异",
+      "columns": {
+        "month": "考核月首日",
+        "fact_id": "OA 证据版本",
+        "observed_at": "证据记录时间（UTC）"
+      }
+    },
+    "t_review_legacy_fact": {
+      "module": "月度绩效",
+      "description": "旧考核事实档案",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "month": "考核月首日",
+        "dimension": "旧考核维度",
+        "user_id": "人员主键",
+        "source_key": "业务来源键",
+        "facts": "旧事实内容",
+        "ownership": "任务归属",
+        "scope_basis": "历史可见范围",
+        "adjustments": "历史调整",
+        "attachment_refs": "附件引用",
+        "display_fields": "历史展示字段"
+      }
+    },
+    "t_review_legacy_result": {
+      "module": "月度绩效",
+      "description": "旧考核结果档案",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "month": "考核月首日",
+        "dimension": "旧考核维度",
+        "user_id": "人员主键",
+        "scope_key": "历史权限标识",
+        "base_score": "原始分数",
+        "adjustment_score": "原调整分",
+        "final_score": "原最终分",
+        "detail_checksum": "归档明细校验值"
+      }
+    },
+    "t_review_snapshot_user": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 人员资料与登录账号",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "user_no": "登录账号名称",
+        "display_name": "人员显示姓名",
+        "department_id": "所属部门 ID",
+        "status": "人员账号启用状态",
+        "employment_status": "人员在职状态（在职或离职），独立于账号启停"
+      }
+    },
+    "t_review_snapshot_department": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 部门及组织层级",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "name": "部门名称"
+      }
+    },
+    "t_review_snapshot_role": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 角色定义与启用状态",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "role_code": "角色唯一业务编码",
+        "status": "角色启用状态"
+      }
+    },
+    "t_review_snapshot_department_role": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 部门及其直接成员继承的角色分配",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "department_id": "获授角色的部门 ID",
+        "role_id": "分配到部门的角色 ID"
+      }
+    },
+    "t_review_snapshot_user_role": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 个人直接角色分配",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "user_id": "直接获授角色的用户 ID",
+        "role_id": "直接分配的角色 ID"
+      }
+    },
+    "t_review_snapshot_issue": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 需求与 Bug 工单",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "issue_no": "工单业务编号",
+        "title": "需求或 Bug 工单标题",
+        "status": "工单流转状态",
+        "proposed_on": "事项提出日期",
+        "expected_completion_date": "预计完成日期，用于工单逾期判断",
+        "actual_completion_date": "实际完成的业务日期"
+      }
+    },
+    "t_review_snapshot_issue_participant": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 工单参与人",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "issue_id": "关联工单 ID",
+        "user_id": "关联用户 ID",
+        "role": "参与人的业务职责编码"
+      }
+    },
+    "t_review_snapshot_rd_task": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 研发任务",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "task_no": "任务业务编号",
+        "name": "研发任务名称",
+        "status": "研发任务执行状态",
+        "project_id": "所属研发项目 ID",
+        "planned_end_date": "计划完成日期",
+        "actual_end_date": "实际完成日期"
+      }
+    },
+    "t_review_snapshot_rd_task_participant": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 研发任务参与人",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "task_id": "关联研发任务 ID",
+        "user_id": "关联用户 ID",
+        "role": "参与人的业务职责编码"
+      }
+    },
+    "t_review_snapshot_rd_project": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 研发项目",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "project_no": "项目业务编号",
+        "name": "研发项目名称",
+        "parent_id": "上级研发项目 ID，根项目为空"
+      }
+    },
+    "t_review_snapshot_performance_adjustment": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 月度绩效调整记录",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "user_id": "被调整责任人的人员 ID",
+        "assessment_month": "考核月份（yyyyMM）",
+        "module_type": "考核模块，区分需求与 Bug、售前技术支持、研发项目与其他",
+        "business_id": "关联业务记录 ID，其他类为空",
+        "business_key": "关联业务唯一键，其他类固定为 0",
+        "adjustment_score": "调整分值，正数加分、负数扣分",
+        "description": "调整说明",
+        "adjusted_by": "登记或最近修改的操作人 ID",
+        "adjusted_on": "登记或最近修改的业务日期（北京时间）"
+      }
+    },
+    "t_review_snapshot_presales_support": {
+      "module": "月度绩效",
+      "description": "旧绩效归档投影 · 售前技术支持单",
+      "columns": {
+        "archive_batch": "旧成绩归档批次",
+        "support_no": "技术支持编号",
+        "title": "售前技术支持标题",
+        "workflow_type": "技术支持流程类型"
+      }
+    },
+    "t_review_source_guard": {
+      "module": "月度绩效",
+      "description": "绩效来源提交协调锁",
+      "columns": {
+        "id": "唯一锁行"
+      }
+    },
+    "t_review_rd_difference": {
+      "module": "月度绩效",
+      "description": "冻结后的研发任务差异",
+      "columns": {
+        "month": "冻结月份",
+        "task_id": "研发任务标识",
+        "observed_at": "首次发现时间（UTC）"
+      }
+    },
+    "t_review_roster_history": {
+      "module": "月度绩效",
+      "description": "月初人员归属证据",
+      "columns": {
+        "user_id": "用户标识",
+        "effective_month": "生效月份",
+        "department_id": "观测部门",
+        "display_name": "人员姓名",
+        "employment_status": "任职状态",
+        "hire_date": "入职日期",
+        "departure_date": "离职日期",
+        "is_system_admin": "是否系统管理员",
+        "verified": "月初归属是否可信",
+        "observed_at": "观测时间（UTC）"
+      }
+    },
+    "t_oa_schedule": {
+      "module": "OA 工单同步",
+      "description": "定时同步配置",
+      "columns": {
+        "enabled": "启用标志",
+        "daily_time": "每日执行时间",
+        "next_due_at": "下次到期时刻",
+        "authorized_by": "授权账号",
+        "updated_at": "更新时间"
+      }
+    },
+    "t_oa_schedule_item": {
+      "module": "OA 工单同步",
+      "description": "定时同步明细",
+      "columns": {
+        "round_id": "轮次编号",
+        "workflow_type": "流程类型",
+        "config_version": "配置版本",
+        "enabled_snapshot": "启用状态快照",
+        "start_date": "同步起始日期",
+        "date_kind": "日期类型",
+        "dispatch_snapshot": "调度快照",
+        "state": "状态",
+        "reason_code": "原因代码",
+        "started_at": "开始时间",
+        "finished_at": "结束时间",
+        "issue_run_id": "工单批次",
+        "support_run_id": "支持批次",
+        "created_count": "新增数",
+        "updated_count": "更新数",
+        "unchanged_count": "未变数",
+        "failed_count": "失败数"
+      }
+    },
+    "t_oa_schedule_round": {
+      "module": "OA 工单同步",
+      "description": "定时同步轮次",
+      "columns": {
+        "business_date": "业务日期",
+        "planned_at": "计划时刻",
+        "schedule_version": "调度版本",
+        "authorized_by": "授权账号",
+        "state": "状态",
+        "started_at": "开始时间",
+        "finished_at": "结束时间",
+        "reason_code": "原因代码"
+      }
+    },
+    "t_review_adjustment_change": {
+      "module": "月度绩效",
+      "description": "绩效调整变更",
+      "columns": {
+        "month": "考核月份",
+        "user_id": "被考核人",
+        "indicator": "指标",
+        "source_type": "来源类型",
+        "source_key": "来源键",
+        "event_key": "事项键",
+        "operation": "操作类型",
+        "origin": "调整来源",
+        "actor_id": "操作人",
+        "changed_at": "变更时间",
+        "request_id": "请求编号",
+        "from_revision": "变更前版次",
+        "to_revision": "变更后版次",
+        "cutoff_date": "截止日期",
+        "rule_version": "规则版本",
+        "fixed_deduction": "核定扣分",
+        "description": "调整说明",
+        "before_value": "原值",
+        "after_value": "新值"
+      }
+    },
+    "t_review_refresh": {
+      "module": "月度绩效",
+      "description": "月考自动刷新",
+      "columns": {
+        "month": "考核月份",
+        "attempt_seq": "尝试序号",
+        "state": "状态",
+        "started_at": "开始时间",
+        "checked_at": "检查时间",
+        "published_at": "发布时间",
+        "published_revision": "已发布版次",
+        "last_success_at": "最近成功时刻",
+        "reason_code": "原因代码",
+        "retry_at": "重试时刻",
+        "attempt_cutoff": "本次截止日期",
+        "attempt_rule": "本次规则",
+        "attempt_old_revision": "本次原版次",
+        "role_seq": "角色变更序号",
+        "applied_role_seq": "已应用角色序号"
+      }
+    },
+    "t_review_refresh_log": {
+      "module": "月度绩效",
+      "description": "月考刷新日志",
+      "columns": {
+        "month": "考核月份",
+        "attempt_seq": "尝试序号",
+        "trigger_kind": "触发方式",
+        "old_revision": "原版次",
+        "new_revision": "新版次",
+        "cutoff_date": "截止日期",
+        "rule_version": "规则版本",
+        "started_at": "开始时间",
+        "finished_at": "结束时间",
+        "outcome": "执行结果",
+        "reason_code": "原因代码",
+        "failure_count": "失败次数",
+        "last_failed_at": "最近失败时间"
+      }
+    },
+    "t_review_role_change": {
+      "module": "月度绩效",
+      "description": "绩效角色变更",
+      "columns": {
+        "user_id": "用户编号",
+        "effective_month": "生效月",
+        "before_role_id": "原角色",
+        "after_role_id": "新角色",
+        "assignment_id": "分配记录",
+        "assignment_version": "分配版本",
+        "actor_id": "操作人",
+        "request_id": "请求编号",
+        "changed_at": "变更时间",
+        "is_preset": "预设标记"
       }
     }
   }

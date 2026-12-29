@@ -4,6 +4,7 @@ import static com.prdmanage.module.issue.OaSyncRunMapper.Result.*;
 
 import com.prdmanage.common.ApiException;
 import com.prdmanage.common.CurrentUser;
+import com.prdmanage.common.OaExpectedDate;
 import com.prdmanage.module.issue.OaIssueReferences;
 import com.prdmanage.module.issue.OaIssueReferences.Cache;
 import com.prdmanage.module.issue.OaSyncRunMapper;
@@ -31,6 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class OaPresalesSyncApplier {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.prdmanage.module.performance.review.ReviewOaFactMapper reviewFacts;
     private static final Logger LOG = LoggerFactory.getLogger(OaPresalesSyncApplier.class);
     private static final int ATTEMPTS = 3;
     private final PresalesMapper supports;
@@ -61,32 +64,59 @@ class OaPresalesSyncApplier {
         return references.newCache();
     }
 
-    void apply(OaSyncRunMapper runs, long run, CurrentUser actor, Item item, Token token, Cache cache) {
+    // Only the terminal transaction may expose a new date. Unfinished batches lose these candidates.
+    record PendingDate(long id, long priorVersion, String hash, OaExpectedDate before, OaExpectedDate after) {}
+
+    void publishDates(long run, CurrentUser actor, List<PendingDate> dates) {
+        for (var date : dates) {
+            sources.publishDate(date);
+            audit.record(actor.id(), "PRESALES_SUPPORT", date.id(), "OA_EXPECTED_DATE",
+                    SecurityAuditEvents.oaSummary(run, Set.of(OaChange.SOURCE))
+                            .put("expectedState", date.after().state()));
+        }
+    }
+
+    PendingDate apply(OaSyncRunMapper runs, long run, CurrentUser actor, Item item, Token token, Cache cache) {
         token.check();
         var input = new Input(runs, run, actor, item, token, cache, item.digest());
         if (!OaPresalesBatch.validDanh(item.danh())) {
             fail(input, "GROUP", "INVALID_DANH", "OA 单号为空或超过 64 个字符");
-            return;
+            return null;
         }
         try {
-            retry(input);
+            return retry(input);
         } catch (CancellationException cancelled) {
             throw cancelled;
         } catch (RuntimeException failure) {
             var error = describe(failure);
             fail(input, "APPLY", error.code(), error.reason());
+            return null;
         }
     }
 
-    private void retry(Input input) {
+    private PendingDate retry(Input input) {
         for (int attempt = 1; ; attempt++) {
             input.token().check();
             try {
-                var seen = peek(input.item().danh());
+                var seen = peek(input.item());
+                if (!input.item().legacy() && seen.support() == null && input.item().date("SHENQRQ").value() == null) {
+                    fail(input, "GROUP", "INVALID_PROPOSED_DATE", "申请日期无效或存在冲突");
+                    return null;
+                }
                 var reserved = unchanged(input, seen) || seen.historicalClosure() ? null : merge.reserve(input.cache(), input.item(),
                         seen.support(), seen.source(), input.token());
-                writes.executeWithoutResult(tx -> write(input, seen, reserved));
-                return;
+                return writes.execute(tx -> {
+                    var item = input.item();
+                    var previous = seen.previousDate();
+                    var expected = item.serviceDate() ? OaExpectedDate.resolve(item.rows(), previous.date()) : null;
+                    write(input, seen, reserved, item.serviceDate() ? previous : null);
+                    long id = seen.source()==null ? sources.find(item.workflow(),item.danh(),false).orElseThrow().supportId()
+                            : seen.source().supportId();
+                    reviewFacts.observe(item.workflow().name(),item.danh(),id,input.run(),item.rows(),expected);
+                    if (expected == null || expected.equals(previous)) return null;
+                    return new PendingDate(id, seen.support() == null ? -1 : seen.support().version(),
+                            input.hash(), previous, expected);
+                });
             } catch (RuntimeException failure) {
                 if (attempt >= ATTEMPTS || !retryable(failure)) throw failure;
                 input.cache().invalidate();
@@ -94,13 +124,13 @@ class OaPresalesSyncApplier {
         }
     }
 
-    private Seen peek(String danh) {
-        var source = sources.find(danh, false).orElse(null);
+    private Seen peek(Item item) {
+        var source = sources.find(item.workflow(), item.danh(), false).orElse(null);
         var support = source == null ? null : supports.read(source.supportId(), false).orElseThrow(PresalesRules::notFound);
         return new Seen(source, support);
     }
 
-    private void write(Input input, Seen seen, OaPresalesMerge.Prepared prepared) {
+    private void write(Input input, Seen seen, OaPresalesMerge.Prepared prepared, OaExpectedDate expected) {
         input.token().check();
         if (unchanged(input, seen)) {
             verify(input.item(), seen);
@@ -112,9 +142,9 @@ class OaPresalesSyncApplier {
         verify(input.item(), seen);
         String number = number(input.item(), seen.support());
         var currentOwners = seen.support() == null ? List.<Long>of() : relations.owners(seen.support().id());
-        var change = frozen ? merge.frozen(input.item(), seen.support(), seen.source(), currentOwners, number)
+        var change = frozen ? merge.frozen(input.item(), seen.support(), seen.source(), currentOwners, number, expected)
                 : merge.merge(input.actor(), input.cache(), input.item(), seen.support(), seen.source(),
-                        project, currentOwners, prepared, number);
+                        project, currentOwners, prepared, number, expected);
         input.token().check();
         save(input, seen, change, frozen);
     }
@@ -122,10 +152,11 @@ class OaPresalesSyncApplier {
     private void save(Input input, Seen seen, OaPresalesMerge.Change change, boolean frozen) {
         var support = seen.support();
         boolean insert = support == null;
-        long id = insert ? service.createFromOa(input.actor(), change.write(), input.run()) : support.id();
+        long id = insert ? service.createFromOa(input.item().workflow(), input.actor(), change.write(), input.run()) : support.id();
         boolean businessAudit = insert || (frozen
                 ? service.updateFrozenFromOa(input.actor(), support, change.write(), input.run())
                 : service.updateFromOa(input.actor(), support, change.write(), input.run()));
+        sources.applyExtras(id, support, change, seen.source(), businessAudit);
         sources.save(insert, id, input.item(), input.hash(), change.applied(), change.mapping(),
                 change.pendingCustomer(), change.pendingConflict());
         if (!businessAudit) auditSourceChange(input, seen.source(), change);
@@ -134,7 +165,7 @@ class OaPresalesSyncApplier {
 
     private void auditSourceChange(Input input, Source before, OaPresalesMerge.Change change) {
         var kinds = EnumSet.noneOf(OaChange.class);
-        if (!before.hash().equals(input.hash()) || !before.applied().equals(change.applied())
+        if (input.item().serviceDate() || !before.hash().equals(input.hash()) || !before.applied().equals(change.applied())
                 || !before.mapping().equals(change.mapping())) kinds.add(OaChange.SOURCE);
         if (before.pendingCustomer() != change.pendingCustomer() || before.pendingConflict() != change.pendingConflict()
                 || before.reviewedHash() != null) kinds.add(OaChange.REVIEW_FLAGS);
@@ -144,6 +175,7 @@ class OaPresalesSyncApplier {
     private void countUnchanged(Input input, Seen seen) {
         var source = seen.source();
         var support = seen.support();
+        if (input.item().legacy()) sources.refreshSupplemental(support.id(), input.item());
         var owners = relations.owners(support.id());
         boolean unreviewed = !input.hash().equals(source.reviewedHash()) && sources.hasManualDivergence(support, owners, source);
         if (unreviewed && sources.flagManualDivergence(support.id())) {
@@ -159,7 +191,7 @@ class OaPresalesSyncApplier {
 
     private void verify(Item item, Seen seen) {
         var support = seen.support() == null ? null : supports.read(seen.support().id(), true).orElse(null);
-        var source = sources.find(item.danh(), true).orElse(null);
+        var source = sources.find(item.workflow(), item.danh(), true).orElse(null);
         if (!Objects.equals(support, seen.support()) || !Objects.equals(source, seen.source())) {
             throw PresalesRules.versionConflict();
         }
@@ -167,7 +199,7 @@ class OaPresalesSyncApplier {
 
     private String number(Item item, Stored support) {
         if (support != null && item.danh().equals(support.supportNo())) return support.supportNo();
-        Long occupied = supports.idByNumber(item.danh());
+        Long occupied = supports.idByNumber(item.danh(), item.workflow());
         if (occupied == null) return item.danh();
         if (support != null) return support.supportNo();
         throw numberConflict();
@@ -175,6 +207,8 @@ class OaPresalesSyncApplier {
 
     private static boolean unchanged(Input input, Seen seen) {
         return seen.source() != null && input.hash().equals(seen.source().hash())
+                && (!input.item().serviceDate() || seen.previousDate().equals(
+                        OaExpectedDate.resolve(input.item().rows(), seen.previousDate().date())))
                 && input.item().danh().equals(seen.support().supportNo());
     }
 
@@ -206,7 +240,8 @@ class OaPresalesSyncApplier {
         try {
             writes.executeWithoutResult(tx -> {
                 input.token().check();
-                input.runs().fail(input.run(), item.danh(), item.numbers(), String.join("、", item.values("GUIDRQ")),
+                input.runs().fail(input.run(), item.danh(), item.numbers(), String.join("、",
+                                item.values(item.workflow() == PresalesTypes.Workflow.BSAL05 ? "SHENQRQ" : "GUIDRQ")),
                         stage, code, reason, item.rows().toString());
             });
             LOG.warn("OA presales sync {} item failed stage={} errorCode={}", input.run(), stage, code);
@@ -218,6 +253,11 @@ class OaPresalesSyncApplier {
     }
 
     private record Seen(Source source, Stored support) {
+        OaExpectedDate previousDate() {
+            var mapping = source == null ? OaPresalesSourceMapper.Mapping.EMPTY : source.mapping();
+            return new OaExpectedDate(mapping.expectedState(), mapping.trustedDate());
+        }
+
         boolean historicalClosure() {
             return OaPresalesLifecycle.historicallyClosed(support, source);
         }

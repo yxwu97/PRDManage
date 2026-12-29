@@ -19,6 +19,7 @@ import com.prdmanage.module.rd.RdTypes.ProjectTransition;
 import com.prdmanage.module.rd.RdTypes.ProjectWrite;
 import com.prdmanage.module.system.OperationAudit;
 import com.prdmanage.module.system.SystemLookups;
+import com.prdmanage.module.system.permission.PermissionService;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Locale;
@@ -39,9 +40,11 @@ class RdProjectService {
     private final OperationAudit audit;
     private final BusinessClock clock;
     private final RdCascadeDeleteService cascade;
+    private final PermissionService permissions;
 
     RdProjectService(RdProjectMapper projects, RdProjectLocks locks, ObjectAccessService access,
-                     SystemLookups lookups, OperationAudit audit, BusinessClock clock, RdCascadeDeleteService cascade) {
+                     SystemLookups lookups, OperationAudit audit, BusinessClock clock, RdCascadeDeleteService cascade,
+                     PermissionService permissions) {
         this.projects = projects;
         this.locks = locks;
         this.access = access;
@@ -49,6 +52,7 @@ class RdProjectService {
         this.audit = audit;
         this.clock = clock;
         this.cascade = cascade;
+        this.permissions = permissions;
     }
 
     @Transactional(readOnly = true)
@@ -56,7 +60,7 @@ class RdProjectService {
         long offset = RdQueries.offset(pageNum, pageSize);
         var query = filter.query(actor, access);
         return new PageResult<>(projects.list(query, RdProjectFilter.order(sort), offset, pageSize,
-                access.scope(actor, RD_TASK, "t"), clock.businessDate()),
+                access.scope(actor, RD_TASK, "t"), clock.businessDate(), mayEdit(actor)),
                 projects.count(query), pageNum, pageSize);
     }
 
@@ -95,8 +99,22 @@ class RdProjectService {
             throw RdChecks.field("parentId", "请使用项目移动操作");
         }
         projects.update(id, input, manager(input, state.managerId()), clock.utcDateTime());
-        record(actor, id, "UPDATE");
-        return progressRow(actor, id);
+        Project updated = progressRow(actor, id);
+        var summary = projectChange(state, updated)
+                .put("nameBefore", existing.name()).put("nameAfter", updated.name())
+                .put("managerIdBefore", Objects.toString(existing.managerId(), null))
+                .put("managerIdAfter", Objects.toString(updated.managerId(), null))
+                .put("projectTypeBefore", Objects.toString(existing.projectType(), null))
+                .put("projectTypeAfter", Objects.toString(updated.projectType(), null))
+                .put("developmentTypeBefore", Objects.toString(existing.developmentType(), null))
+                .put("developmentTypeAfter", Objects.toString(updated.developmentType(), null))
+                .put("projectSizeBefore", Objects.toString(existing.projectSize(), null))
+                .put("projectSizeAfter", Objects.toString(updated.projectSize(), null))
+                .put("plannedEndDateBefore", Objects.toString(existing.plannedEndDate(), null))
+                .put("plannedEndDateAfter", Objects.toString(updated.plannedEndDate(), null))
+                .put("descriptionChanged", !Objects.equals(existing.description(), updated.description()));
+        audit.record(actor.id(), RD_PROJECT.name(), id, "UPDATE", summary);
+        return updated;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -133,6 +151,7 @@ class RdProjectService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Project transition(CurrentUser actor, long id, ProjectTransition input) {
+        requireEdit(actor);
         var states = locks.acquire(Set.of(id), Set.of(id), false);
         var state = states.get(id);
         readable(actor, id);
@@ -140,10 +159,15 @@ class RdProjectService {
         switch (input.action()) {
             case ARCHIVE -> archive(actor, state);
             case RESTORE -> restore(state, states);
+            case REOPEN -> {
+                state.requireReopenable(states);
+                projects.status(id, state.version(), IN_PROGRESS, state.startDate(), null, clock.utcDateTime());
+            }
             default -> changeStatus(state, input);
         }
-        record(actor, id, input.action().name());
-        return progressRow(actor, id);
+        var updated = progressRow(actor, id);
+        audit.record(actor.id(), RD_PROJECT.name(), id, input.action().name(), projectChange(state, updated));
+        return updated;
     }
 
     private void archive(CurrentUser actor, ProjectState state) {
@@ -196,6 +220,9 @@ class RdProjectService {
         if (projects.hasChildProjects(id)) {
             throw RdChecks.dependency("请先删除或移出子级研发项目");
         }
+        if (projects.lockOaDependencies(id)) {
+            throw RdChecks.dependency("项目关联 OA 同步数据，不能删除");
+        }
         var project = row(id);
         var now = clock.utcDateTime();
         int unlinkedIssues = projects.unlinkIssues(id, now);
@@ -210,11 +237,32 @@ class RdProjectService {
     }
 
     private ProjectState editable(CurrentUser actor, long id, Long version) {
+        requireEdit(actor);
         var state = locks.acquire(Set.of(id), Set.of(id), false).get(id);
         readable(actor, id);
         RdChecks.version(version, state.version());
-        state.requireUsable();
+        state.requireUnarchived();
         return state;
+    }
+
+    private boolean mayEdit(CurrentUser actor) {
+        return permissions.hasAction(actor, RD_PROJECT.name(), "EDIT");
+    }
+
+    private void requireEdit(CurrentUser actor) {
+        if (!mayEdit(actor)) throw new ApiException(HttpStatus.FORBIDDEN, "OPERATION_FORBIDDEN", "无研发项目编辑权限");
+    }
+
+    private static com.fasterxml.jackson.databind.node.ObjectNode projectChange(ProjectState before, Project after) {
+        return JsonNodeFactory.instance.objectNode()
+                .put("statusBefore", before.status().name())
+                .put("statusAfter", Objects.toString(after.status(), null))
+                .put("startDateBefore", Objects.toString(before.startDate(), null))
+                .put("startDateAfter", Objects.toString(after.startDate(), null))
+                .put("actualEndDateBefore", Objects.toString(before.actualEndDate(), null))
+                .put("actualEndDateAfter", Objects.toString(after.actualEndDate(), null))
+                .put("versionBefore", Long.toString(before.version()))
+                .put("versionAfter", Long.toString(after.version()));
     }
 
     private Long manager(ProjectWrite input, Long current) {
@@ -234,7 +282,7 @@ class RdProjectService {
     }
 
     private Project progressRow(CurrentUser actor, long id) {
-        return projects.find(id, access.scope(actor, RD_TASK, "t"), clock.businessDate())
+        return projects.find(id, access.scope(actor, RD_TASK, "t"), clock.businessDate(), mayEdit(actor))
                 .orElseThrow(RdChecks::notFound);
     }
 

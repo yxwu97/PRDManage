@@ -24,8 +24,7 @@ class IssueMapper {
     private static final Pattern ISSUE_NUMBER_KEY = Pattern.compile("for key '(?:[^']+\\.)?uq_issue_no'$");
     private static final String WORK_ORDER = """
             i.custom_integration_type,i.oa_task_type,i.code_or_structure_change,i.operations_self_handling,
-            i.required_completion_date,i.expected_completion_date,
-            EXISTS(SELECT 1 FROM t_issue_oa_source s WHERE s.issue_id=i.id) AS has_oa_source
+            i.required_completion_date,i.expected_completion_date
             """;
     private static final String UPDATE_FIELDS = """
             UPDATE t_issue SET title=:title,type=:type,priority_item_id=:priority,importance_item_id=:importance,
@@ -58,7 +57,8 @@ class IssueMapper {
                 (SELECT GROUP_CONCAT(u.display_name ORDER BY p.user_id SEPARATOR '、')
                    FROM t_issue_participant p JOIN t_user u ON u.id=p.user_id
                   WHERE p.issue_id=i.id AND p.role='OWNER') AS owner_names,
-                i.update_time,i.version,NULL AS owners
+                i.update_time,i.version,NULL AS owners,
+                EXISTS(SELECT 1 FROM t_issue_oa_source src WHERE src.issue_id=i.id) AS has_oa_source
             FROM t_issue i
             LEFT JOIN t_dictionary_item priority ON priority.id=i.priority_item_id
             LEFT JOIN t_dictionary_item importance ON importance.id=i.importance_item_id
@@ -66,8 +66,10 @@ class IssueMapper {
             LEFT JOIN t_dictionary_item module ON module.id=i.module_item_id
             JOIN t_user proposer ON proposer.id=i.proposed_by
             """;
+    static final String HAS_OA_SOURCE = "EXISTS(SELECT 1 FROM t_issue_oa_source src WHERE src.issue_id=t_issue.id)";
     private static final String HISTORICAL_ELIGIBILITY =
-            "proposed_on <= :cutoffDate AND status IN ('UNASSIGNED','IN_PROGRESS','RESOLVED')";
+            "proposed_on <= :cutoffDate AND status IN ('UNASSIGNED','IN_PROGRESS','RESOLVED')"
+            + " AND NOT " + HAS_OA_SOURCE;
     private static final String HISTORICAL_FIELDS = """
             id, issue_no, title, status, proposed_on, actual_completion_date,
             expected_completion_date, required_completion_date, version,
@@ -81,6 +83,14 @@ class IssueMapper {
     IssueMapper(JdbcClient jdbc, ObjectAccessService access) {
         this.jdbc = jdbc;
         this.access = access;
+    }
+
+    void requireOperationsSource(long id) {
+        // Only BSCM04 is imported into t_issue_oa_source, including already reviewed records.
+        if (!jdbc.sql("SELECT EXISTS(SELECT 1 FROM t_issue_oa_source WHERE issue_id=?)")
+                .param(id).query(Boolean.class).single()) {
+            throw IssueChecks.notFound();
+        }
     }
 
     List<Summary> list(CurrentUser actor, IssueFilter.Query query, String sort, long offset, int size) {
@@ -109,7 +119,8 @@ class IssueMapper {
                     rd_project_id,integration_project_id,product_id,device_model_id,software_product_id,
                     proposed_by,proposed_on,assigned_by,assigned_at,resolved_by,resolved_on,resolved_at,closed_by,closed_on,
                     problem_html,solution_html,reproduction_steps,description,version,actual_completion_date,
-                """ + WORK_ORDER + " FROM t_issue i WHERE i.id=:id" + (lock ? " FOR UPDATE" : ""))
+                """ + WORK_ORDER + ",EXISTS(SELECT 1 FROM t_issue_oa_source src WHERE src.issue_id=i.id) AS has_oa_source"
+                + " FROM t_issue i WHERE i.id=:id" + (lock ? " FOR UPDATE" : ""))
                 .param("id", id).query(Stored.class).optional();
     }
 
@@ -161,7 +172,8 @@ class IssueMapper {
     }
 
     private JdbcClient.StatementSpec historicalLock(String predicate) {
-        return jdbc.sql("SELECT " + HISTORICAL_FIELDS + ", description FROM t_issue FORCE INDEX (PRIMARY) WHERE "
+        return jdbc.sql("SELECT " + HISTORICAL_FIELDS + ", description, " + HAS_OA_SOURCE
+                + " AS has_oa_source FROM t_issue FORCE INDEX (PRIMARY) WHERE "
                 + predicate + " ORDER BY id FOR UPDATE");
     }
 
@@ -183,7 +195,7 @@ class IssueMapper {
     }
 
     record HistoricalRow(long id, String issueNo, Status status, LocalDate proposedOn, LocalDate actualCompletionDate,
-                         LocalDate targetActualCompletionDate, String description, long version) {
+                         LocalDate targetActualCompletionDate, String description, long version, boolean hasOaSource) {
     }
 
     long insert(OaIdentity identity, Values values, Long customer, OaIssueLifecycle lifecycle, LocalDateTime now) {
@@ -322,7 +334,7 @@ class IssueMapper {
                  Long closedBy, String closerName,
                  String customIntegrationType, String oaTaskType,
                  String codeOrStructureChange, String operationsSelfHandling, LocalDate requiredCompletionDate,
-                 LocalDate expectedCompletionDate, boolean hasOaSource) {
+                 LocalDate expectedCompletionDate) {
         WorkOrderFields workOrderFields() {
             return new WorkOrderFields(customIntegrationType, oaTaskType, codeOrStructureChange, operationsSelfHandling,
                     requiredCompletionDate, expectedCompletionDate);

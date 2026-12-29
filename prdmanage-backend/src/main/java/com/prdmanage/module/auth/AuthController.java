@@ -40,7 +40,8 @@ class AuthController {
         return Result.ok(null);
     }
 
-    @PutMapping("/password")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/password")
     ResponseEntity<Result<Void>> password(@AuthenticationPrincipal CurrentUser user, Authentication authentication,
                                           @Valid @RequestBody AuthDtos.ChangePassword request) {
         auth.changePassword(user.id(), (Long) authentication.getDetails(), request);

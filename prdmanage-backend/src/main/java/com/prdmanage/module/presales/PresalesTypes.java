@@ -15,6 +15,19 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 final class PresalesTypes {
+    enum Workflow {
+        SER01, COM04, BSAL05, SER02;
+
+        static Workflow parse(String raw) {
+            if (raw == null) return SER01;
+            try {
+                return valueOf(raw);
+            } catch (IllegalArgumentException ex) {
+                throw com.prdmanage.module.issue.IssueChecks.field("workflowType", "不支持的技术支持类型");
+            }
+        }
+    }
+
     enum Status { UNASSIGNED, IN_PROGRESS, RESOLVED, CLOSED }
     enum Action { ASSIGN, RESOLVE, RETURN, CLOSE }
     enum TransitionAction { ASSIGN, RESOLVE, RETURN, CLOSE, EDIT_STATUS, BATCH_STATUS, OA_UPDATE }
@@ -70,23 +83,23 @@ final class PresalesTypes {
     record ParticipantWrite(@NotNull Role role, @NotNull @Positive Long userId) {}
     record OwnerRef(long userId, String displayName) {}
 
-    record Summary(long id, String supportNo, String title, Status status,
+    record Summary(long id, String workflowType, String supportNo, String title, Status status,
                    Long importanceItemId, String importanceLabel, Long urgencyItemId, String urgencyLabel,
                    Long rdProjectId, String rdProjectNo, String rdProjectName,
                    Long integrationProjectId, String integrationProjectName, Long productId, String productName,
                    Long deviceModelId, String deviceModelName, Long softwareProductId, String softwareProductName,
-                   long proposedBy, String proposerName, LocalDate proposedOn, LocalDate requiredCompletionDate,
+                   Long proposedBy, String proposerName, LocalDate proposedOn, LocalDate requiredCompletionDate,
                    LocalDate expectedCompletionDate, LocalDate actualCompletionDate, String ownerNames,
-                   LocalDateTime updateTime, long version, List<OwnerRef> owners) {
+                   LocalDateTime updateTime, long version, boolean hasOaSource, List<OwnerRef> owners) {
         Summary {
             owners = owners == null ? List.of() : List.copyOf(owners);
         }
 
         Summary withOwners(List<OwnerRef> people) {
-            return new Summary(id, supportNo, title, status, importanceItemId, importanceLabel, urgencyItemId, urgencyLabel,
+            return new Summary(id, workflowType, supportNo, title, status, importanceItemId, importanceLabel, urgencyItemId, urgencyLabel,
                     rdProjectId, rdProjectNo, rdProjectName, integrationProjectId, integrationProjectName, productId, productName,
                     deviceModelId, deviceModelName, softwareProductId, softwareProductName, proposedBy, proposerName, proposedOn,
-                    requiredCompletionDate, expectedCompletionDate, actualCompletionDate, ownerNames, updateTime, version, people);
+                    requiredCompletionDate, expectedCompletionDate, actualCompletionDate, ownerNames, updateTime, version, hasOaSource, people);
         }
     }
 
@@ -94,8 +107,10 @@ final class PresalesTypes {
                   String description, Long customerId, Long assignedBy, String assignerName, LocalDate assignedOn,
                   LocalDateTime assignedAt, Long resolvedBy, String resolverName, LocalDate resolvedOn,
                   LocalDateTime resolvedAt, Long closedBy, String closerName, LocalDate closedOn,
-                  List<Participant> participants, List<Attachment> attachments, List<Transition> transitions,
-                  boolean hasOaSource) {}
+                  List<Participant> participants, List<Attachment> attachments, List<Transition> transitions) {
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        boolean hasOaSource() { return summary.hasOaSource(); }
+    }
 
     record Participant(Role role, long userId, String displayName, String userNo, String departmentName, String status) {}
 
@@ -107,5 +122,5 @@ final class PresalesTypes {
 
     record OaWrite(String supportNo, String title, Status status, Long integrationProjectId, Long customerId,
                    long proposedBy, LocalDate proposedOn, String requirementHtml, String solutionHtml,
-                   String reportHtml, LocalDate actualCompletionDate, List<Long> owners) {}
+                   String reportHtml, LocalDate actualCompletionDate, List<Long> owners, LocalDate expectedCompletionDate) {}
 }

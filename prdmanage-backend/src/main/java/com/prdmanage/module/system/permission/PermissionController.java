@@ -40,7 +40,8 @@ class PermissionController {
         return Result.ok(service.get(roleId, moduleCode));
     }
 
-    @PutMapping("/roles/{roleId}/modules/{moduleCode}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/roles/{roleId}/modules/{moduleCode}")
     Result<MatrixRow> save(@PathVariable @Positive long roleId, @PathVariable String moduleCode,
                            @Valid @RequestBody ModuleWrite input, @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.save(roleId, moduleCode, input, actor.id()));

@@ -33,15 +33,13 @@ class PresalesHistoricalStatusService {
     private static final int DESCRIPTION_LIMIT = 10_000;
     private final PresalesMapper supports;
     private final PresalesRelations relations;
-    private final OaPresalesSourceMapper sources;
     private final OperationAudit audit;
     private final BusinessClock clock;
 
-    PresalesHistoricalStatusService(PresalesMapper supports, PresalesRelations relations, OaPresalesSourceMapper sources,
+    PresalesHistoricalStatusService(PresalesMapper supports, PresalesRelations relations,
                                    OperationAudit audit, BusinessClock clock) {
         this.supports = supports;
         this.relations = relations;
-        this.sources = sources;
         this.audit = audit;
         this.clock = clock;
     }
@@ -61,8 +59,13 @@ class PresalesHistoricalStatusService {
     public HistoricalStatusResult execute(CurrentUser actor, HistoricalStatusRequest request) {
         requireAdministrator(actor);
         LocalDate cutoff = cutoffDate(request.cutoffDate());
-        List<HistoricalRow> rows = request.scope() == HistoricalScope.SELECTED
-                ? selected(request.items(), cutoff) : supports.lockHistoricalCandidates(cutoff);
+        List<HistoricalRow> rows;
+        if (request.scope() == HistoricalScope.SELECTED) {
+            rows = selected(request.items(), cutoff);
+        } else {
+            rows = supports.lockHistoricalCandidates(cutoff);
+            supports.requireManualRows(rows);
+        }
         var stamp = clock.now();
         var moment = new PresalesService.Moment(LocalDate.ofInstant(stamp, BusinessClock.BUSINESS_ZONE),
                 LocalDateTime.ofInstant(stamp, ZoneOffset.UTC));
@@ -82,11 +85,13 @@ class PresalesHistoricalStatusService {
         }
         var rows = new ArrayList<HistoricalRow>();
         var outside = new ArrayList<String>();
-        for (var entry : versions.entrySet()) {
-            var row = supports.lockHistoricalCandidate(entry.getKey()).orElseThrow(PresalesRules::notFound);
-            if (row.version() != entry.getValue()) throw PresalesRules.versionConflict();
+        for (long id : versions.keySet()) {
+            rows.add(supports.lockHistoricalCandidate(id).orElseThrow(PresalesRules::notFound));
+        }
+        supports.requireManualRows(rows);
+        for (var row : rows) {
+            if (row.version() != versions.get(row.id())) throw PresalesRules.versionConflict();
             if (row.proposedOn().isAfter(cutoff)) outside.add(row.supportNo());
-            rows.add(row);
         }
         if (!outside.isEmpty()) throw conflicts("cutoffDate", "所选记录的提出日期晚于截止日期", outside);
         return rows;
@@ -115,7 +120,6 @@ class PresalesHistoricalStatusService {
         var row = change.row();
         supports.updateHistoricalClose(row, change.date(), change.description(), actor, moment.date(), moment.utc());
         relations.log(row.id(), row.status(), CLOSED, TransitionAction.BATCH_STATUS, actor, REASON, moment.utc());
-        sources.markHistoricalClosed(row.id());
         var summary = JsonNodeFactory.instance.objectNode().put("cutoffDate", cutoff.toString())
                 .put("statusBefore", row.status().name()).put("statusAfter", CLOSED.name())
                 .put("actualCompletionDateBefore", Objects.toString(row.actualCompletionDate(), null))

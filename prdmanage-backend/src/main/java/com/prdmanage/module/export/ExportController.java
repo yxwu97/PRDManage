@@ -45,7 +45,12 @@ class ExportController {
         var result = service.collect(actor, key, request);
         audit.tableExport(actor.id(), key, request, result.rows().size());
         boolean spreadsheet = request.format() == ExportRequest.Format.XLSX;
-        String filename = key.path() + "." + request.format().name().toLowerCase(Locale.ROOT);
+        String prefix = key.path();
+        if (key == ExportResource.PRESALES_SUPPORTS && request.filters() != null) {
+            String workflow = request.filters().path("workflowType").asText("SER01");
+            if (!"SER01".equals(workflow)) prefix += "-" + workflow;
+        }
+        String filename = prefix + "." + request.format().name().toLowerCase(Locale.ROOT);
         return ResponseEntity.ok().contentType(spreadsheet ? XLSX : CSV).cacheControl(CacheControl.noStore().cachePrivate())
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
                 .header("X-Content-Type-Options", "nosniff")

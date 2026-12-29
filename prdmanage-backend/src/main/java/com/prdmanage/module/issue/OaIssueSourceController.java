@@ -32,7 +32,8 @@ class OaIssueSourceController {
         return Result.ok(sources.acknowledge(actor, id, review.contentHash()));
     }
 
-    @PutMapping("/api/oa-sync/issues/{id}/customer")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/api/oa-sync/issues/{id}/customer")
     Result<OaIssueSourceMapper.View> customer(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                                                @Valid @RequestBody Customer input) {
         return Result.ok(sources.customer(actor, id, input.version(), input.customerName()));

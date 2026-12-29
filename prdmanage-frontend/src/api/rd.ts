@@ -8,7 +8,7 @@ export type ProjectType = 'HARDWARE' | 'SOFTWARE'
 export type DevelopmentType = 'PROJECT_BASED' | 'ITERATION' | 'NEW_PRODUCT'
 export type ProjectSize = 'MICRO' | 'SMALL' | 'MEDIUM' | 'LARGE'
 export type ProjectStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED'
-export type ProjectAction = 'START' | 'HOLD' | 'RESUME' | 'CLOSE' | 'ARCHIVE' | 'RESTORE'
+export type ProjectAction = 'START' | 'HOLD' | 'RESUME' | 'CLOSE' | 'REOPEN' | 'ARCHIVE' | 'RESTORE'
 export type TaskStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED'
 export type TaskAction = 'START' | 'HOLD' | 'RESUME' | 'COMPLETE' | 'CANCEL'
 export type Role = 'OWNER' | 'REVIEWER' | 'ASSISTANT'
@@ -71,6 +71,7 @@ export interface Project extends Omit<ProjectWrite, 'version'> {
   archivedAt: string | null
   archived: boolean
   canRestore: boolean
+  canReopen: boolean
   hasChildren: boolean
   startedLate: boolean
   taskCount: number
@@ -239,9 +240,9 @@ export const projectApi = {
   list: (params: ProjectQuery) => request<Page<Project>>({ url: '/rd-projects', params }),
   get: (id: EntityId, signal?: AbortSignal) => request<Project>({ url: projectUrl(id), signal }),
   create: (data: ProjectWrite) => request<Project>({ method: 'post', url: '/rd-projects', data }),
-  update: (id: EntityId, data: ProjectWrite) => request<Project>({ method: 'put', url: projectUrl(id), data }),
+  update: (id: EntityId, data: ProjectWrite) => request<Project>({ method: 'post', url: projectUrl(id), data }),
   move: (id: EntityId, parentId: EntityId | null, version: EntityVersion) =>
-    request<Project>({ method: 'put', url: `${projectUrl(id)}/parent`, data: { parentId, version } }),
+    request<Project>({ method: 'post', url: `${projectUrl(id)}/parent`, data: { parentId, version } }),
   transition: (id: EntityId, action: ProjectAction, version: EntityVersion) =>
     request<Project>({ method: 'post', url: `${projectUrl(id)}/transitions`, data: { action, version } }),
   remove: (id: EntityId, version: EntityVersion) =>
@@ -258,7 +259,7 @@ export const memberApi = {
   list: (projectId: EntityId, params: PageQuery) =>
     request<Page<Member>>({ url: `${projectUrl(projectId)}/members`, params }),
   save: (projectId: EntityId, data: MemberWrite, edit: boolean) =>
-    request<Member>({ method: edit ? 'put' : 'post', url: `${projectUrl(projectId)}/members${edit ? '/' + data.userId : ''}`, data }),
+    request<Member>({ method: 'post', url: `${projectUrl(projectId)}/members${edit ? '/' + data.userId : ''}`, data }),
   remove: (projectId: EntityId, userId: EntityId) =>
     request<null>({ method: 'delete', url: `${projectUrl(projectId)}/members/${userId}` }),
 }
@@ -271,7 +272,7 @@ export const packageApi = {
   listAll: (params: TaskPackageQuery, signal?: AbortSignal) =>
     request<Page<TaskPackage>>({ url: '/task-packages', params, signal }),
   save: (projectId: EntityId, data: PackageWrite, id?: EntityId) =>
-    request<TaskPackage>({ method: id ? 'put' : 'post', url: `${packagesUrl(projectId)}${id ? '/' + id : ''}`, data }),
+    request<TaskPackage>({ method: 'post', url: `${packagesUrl(projectId)}${id ? '/' + id : ''}`, data }),
   remove: (projectId: EntityId, id: EntityId, version: EntityVersion) =>
     request<null>({ method: 'delete', url: `${packagesUrl(projectId)}/${id}`, params: { version } }),
 }
@@ -290,7 +291,7 @@ export const taskApi = {
   create: (projectId: EntityId, data: TaskWrite) =>
     request<TaskDetail>({ method: 'post', url: `${projectUrl(projectId)}/tasks`, data }),
   update: (id: EntityId, data: TaskWrite) =>
-    request<TaskDetail>({ method: 'put', url: taskUrl(id), data }),
+    request<TaskDetail>({ method: 'post', url: taskUrl(id), data }),
   transition: (id: EntityId, action: TaskAction, version: EntityVersion, deliverable?: string) =>
     request<TaskDetail>({ method: 'post', url: `${taskUrl(id)}/transitions`, data: { action, version, deliverable } }),
   updateSortOrder: (id: EntityId, sortOrder: number, version: EntityVersion) =>

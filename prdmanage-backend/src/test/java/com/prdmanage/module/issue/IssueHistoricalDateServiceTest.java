@@ -41,7 +41,6 @@ class IssueHistoricalDateServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-29T16:10:00Z");
     private final IssueHistoricalDateMapper mapper = mock(IssueHistoricalDateMapper.class);
     private final IssueMapper issues = mock(IssueMapper.class);
-    private final OaIssueSourceMapper sources = mock(OaIssueSourceMapper.class);
     private final OperationAudit audit = mock(OperationAudit.class);
     private final BusinessClock clock = new BusinessClock() {
         @Override
@@ -49,7 +48,7 @@ class IssueHistoricalDateServiceTest {
             return NOW;
         }
     };
-    private final IssueHistoricalDateService service = new IssueHistoricalDateService(mapper, issues, sources, audit, clock);
+    private final IssueHistoricalDateService service = new IssueHistoricalDateService(mapper, issues, audit, clock);
     private final ObjectMapper json = new ObjectMapper();
 
     @ParameterizedTest
@@ -90,6 +89,17 @@ class IssueHistoricalDateServiceTest {
     }
 
     @Test
+    void aPreviouslyManualRowWithAnOaSourceCannotBeBackfilled() {
+        var manual = row(1, CLOSED, null, EXPECTED, REQUIRED, ARCHIVED, null);
+        var imported = new DateRow(2L, "OA", "工单", CLOSED, PROPOSED, ARCHIVED, REQUIRED, null, null, 3, null, true);
+        when(mapper.lockSelected(anyCollection())).thenReturn(List.of(manual, imported));
+        assertThatThrownBy(() -> service.execute(ADMIN, selected(item(1), item(2))))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertCode(error, 409, "OA_SOURCE_READ_ONLY"));
+        verify(mapper, never()).update(any(), any(), any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
     void selectedUpdatesAppendSingleFieldNoteAndSkipIneligibleRows() {
         var eligible = row(1, CLOSED, null, EXPECTED, REQUIRED, ARCHIVED, "原说明\nOA同步关闭日期说明：原归档");
         var filled = row(2, CLOSED, ACTUAL, EXPECTED, REQUIRED, ARCHIVED, null);
@@ -106,8 +116,6 @@ class IssueHistoricalDateServiceTest {
         verify(mapper).update(IssueHistoricalDateService.resolveDates(eligible), eligible.description()
                 + "\n历史日期更新：实际完成日期更新为2025-08-04（取自预计完成日期），更新日期20261130，更新人：管理员 姓名",
                 timestamp);
-        verify(sources).markHistoricalDatesFilled(1L);
-        verifyNoMoreInteractions(sources);
         var summary = ArgumentCaptor.forClass(JsonNode.class);
         verify(audit).record(eq(ADMIN.id()), eq("ISSUE"), eq(1L), eq("HISTORICAL_DATE"), summary.capture());
         assertThat(summary.getValue().path("actualCompletionDateBefore").isNull()).isTrue();
@@ -141,7 +149,7 @@ class IssueHistoricalDateServiceTest {
 
     @Test
     void rejectsSelectedRowsOutsideCutoffOrWithAnOldVersion() {
-        var late = new DateRow(2, "WORK-2", "工单", CLOSED, CUTOFF.plusDays(1), null, null, null, null, 3, null);
+        var late = new DateRow(2, "WORK-2", "工单", CLOSED, CUTOFF.plusDays(1), null, null, null, null, 3, null, false);
         when(mapper.lockSelected(anyCollection())).thenReturn(List.of(late));
         assertThatThrownBy(() -> service.execute(ADMIN, selected(item(2))))
                 .isInstanceOfSatisfying(ApiException.class, error -> assertValidation(error, "cutoffDate", "WORK-2"));
@@ -157,7 +165,7 @@ class IssueHistoricalDateServiceTest {
                 .isInstanceOfSatisfying(ApiException.class, error -> assertCode(error, 403, "OPERATION_FORBIDDEN"));
         assertThatThrownBy(() -> service.execute(viewer, allMatching()))
                 .isInstanceOfSatisfying(ApiException.class, error -> assertCode(error, 403, "OPERATION_FORBIDDEN"));
-        verifyNoInteractions(mapper, issues, sources, audit);
+        verifyNoInteractions(mapper, issues, audit);
     }
 
     @Test
@@ -205,7 +213,7 @@ class IssueHistoricalDateServiceTest {
 
     private static DateRow row(long id, Status status, LocalDate actual, LocalDate expected, LocalDate required,
                                LocalDate closedOn, String description) {
-        return new DateRow(id, "WORK-" + id, "工单", status, PROPOSED, closedOn, required, expected, actual, 3, description);
+        return new DateRow(id, "WORK-" + id, "工单", status, PROPOSED, closedOn, required, expected, actual, 3, description, false);
     }
 
     private static BatchStatusItem item(long id) {
@@ -222,7 +230,7 @@ class IssueHistoricalDateServiceTest {
 
     private void verifyNoWrites() {
         verify(mapper, never()).update(any(), any(), any());
-        verifyNoInteractions(sources, audit);
+        verifyNoInteractions(audit);
     }
 
     private static void assertValidation(ApiException error, String field, String conflict) {

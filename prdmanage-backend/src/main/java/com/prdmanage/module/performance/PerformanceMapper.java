@@ -1,5 +1,7 @@
 package com.prdmanage.module.performance;
 
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.performance.PerformanceTypes.*;
 
 import com.prdmanage.module.access.ObjectScopePolicy.SqlScope;
@@ -92,15 +94,15 @@ class PerformanceMapper {
             FROM t_performance_adjustment a
             JOIN t_user u ON u.id=a.adjusted_by
             LEFT JOIN t_issue i ON a.module_type='ISSUE' AND i.id=a.business_id
-            LEFT JOIN t_presales_support s ON a.module_type='PRESALES_SUPPORT' AND s.id=a.business_id
+            LEFT JOIN t_presales_support s ON a.module_type='PRESALES_SUPPORT' AND s.id=a.business_id AND s.workflow_type='SER01'
             LEFT JOIN t_rd_project r ON a.module_type='RD_PROJECT' AND r.id=a.business_id
             """ + ADJUSTMENT_FILTER + """
             ORDER BY a.adjusted_on DESC,a.id DESC
             """;
 
-    private final JdbcClient jdbc;
+    private final LegacyReviewReader jdbc;
 
-    PerformanceMapper(JdbcClient jdbc) {
+    PerformanceMapper(LegacyReviewReader jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -201,7 +203,7 @@ class PerformanceMapper {
     }
 
     record SqlQuery(String sql, Map<String, Object> parameters) {
-        JdbcClient.StatementSpec bind(JdbcClient jdbc) {
+        JdbcClient.StatementSpec bind(LegacyReviewReader jdbc) {
             return jdbc.sql(sql).params(parameters);
         }
     }
@@ -219,6 +221,11 @@ class PerformanceMapper {
     }
 
     record PeopleFilter(String q, boolean includeInactive, boolean includeDeparted, SqlScope scope, Long targetPerson) {
+        PeopleFilter historical(LegacyReviewReader reader, com.prdmanage.common.CurrentUser actor) {
+            return new PeopleFilter(q,includeInactive,includeDeparted,
+                    reader.intersect(actor,"PERFORMANCE","t_user","u",scope),targetPerson);
+        }
+
         String where() {
             String statuses = includeInactive ? " IN ('ACTIVE','DISABLED')" : "='ACTIVE'";
             String employment = includeDeparted ? "" : " AND u.employment_status <> 'LEFT'";

@@ -171,7 +171,7 @@ class PerformanceAdjustmentIntegrationTest {
         assertAmount(detail.path("penalties").get(0), "deduction", "1.0");
         assertPerformance("3.5", "32.5");
 
-        var updated = data("PUT", path(november), administrator,
+        var updated = data("POST", path(november), administrator,
                 write("202611", "ISSUE", MULTI_OWNER, ENGINEER, "-3.5", "0"), 200);
         assertAmount(updated, "scoreAfterAdjustment", "-4.5");
         assertPerformance("-3.0", "26.0");
@@ -187,15 +187,15 @@ class PerformanceAdjustmentIntegrationTest {
         data("GET", path(internal), engineer, null, 200);
         var change = write("202611", "OTHER", null, ENGINEER, "1.0", "0");
         assertError("POST", API, engineer, change, 403, "OPERATION_FORBIDDEN");
-        assertError("PUT", path(internal), engineer, change, 403, "OPERATION_FORBIDDEN");
+        assertError("POST", path(internal), engineer, change, 403, "OPERATION_FORBIDDEN");
         assertError("DELETE", versionedPath(internal), engineer, null, 403, "OPERATION_FORBIDDEN");
 
         assertThat(data("GET", API, editor, null, 200).path("total").asInt()).isOne();
         var outside = write("202611", "OTHER", null, EXTERNAL, "1.0", "0");
         assertError("POST", API, editor, outside, 403, "OPERATION_FORBIDDEN");
-        assertError("PUT", path(internal), editor, outside, 403, "OPERATION_FORBIDDEN");
+        assertError("POST", path(internal), editor, outside, 403, "OPERATION_FORBIDDEN");
         assertError("GET", path(external), editor, null, 404, "RESOURCE_NOT_FOUND");
-        assertError("PUT", path(external), editor, change, 404, "RESOURCE_NOT_FOUND");
+        assertError("POST", path(external), editor, change, 404, "RESOURCE_NOT_FOUND");
         assertError("DELETE", versionedPath(external), editor, null, 404, "RESOURCE_NOT_FOUND");
         assertThat(data("GET", path(internal), administrator, null, 200)).isEqualTo(internal);
         assertAudit(internal, "CREATE");
@@ -231,14 +231,14 @@ class PerformanceAdjustmentIntegrationTest {
         create(administrator, "202611", "OTHER", null, EXTERNAL, "1.0");
         assertDuplicate("POST", API, write("2026-11", "OTHER", null, EXTERNAL, "2.0", null));
 
-        var corrected = data("PUT", path(issue), administrator,
+        var corrected = data("POST", path(issue), administrator,
                 write("202610", "RD_PROJECT", PROJECT, EXTERNAL, "2.5", "0"), 200);
         assertThat(corrected.path("version").asText()).isEqualTo("1");
         assertThat(corrected.path("assessmentMonth").asText()).isEqualTo("202610");
         assertThat(corrected.path("moduleType").asText()).isEqualTo("RD_PROJECT");
         assertThat(corrected.path("businessId").textValue()).isEqualTo(Long.toString(PROJECT));
         assertThat(corrected.path("userId").textValue()).isEqualTo(Long.toString(EXTERNAL));
-        assertDuplicate("PUT", path(issue), write("202611", "OTHER", null, EXTERNAL, "4.0", "1"));
+        assertDuplicate("POST", path(issue), write("202611", "OTHER", null, EXTERNAL, "4.0", "1"));
         assertThat(data("GET", path(issue), administrator, null, 200)).isEqualTo(corrected);
     }
 
@@ -387,13 +387,13 @@ class PerformanceAdjustmentIntegrationTest {
 
         var change = write("202611", "OTHER", null, ENGINEER, "3.0", "0");
         change.put("attachmentFileIds", List.of(owned, other));
-        assertError("PUT", path(created), administrator, change, 422, "INVALID_FILE_BINDING");
+        assertError("POST", path(created), administrator, change, 422, "INVALID_FILE_BINDING");
         assertThat(data("GET", path(created), administrator, null, 200)).isEqualTo(snapshot);
         change.remove("attachmentFileIds");
-        var updated = data("PUT", path(created), administrator, change, 200);
+        var updated = data("POST", path(created), administrator, change, 200);
         assertAttachment(updated, owned);
         change.put("attachmentFileIds", List.of(removable));
-        assertError("PUT", path(created), administrator, change, 409, "VERSION_CONFLICT");
+        assertError("POST", path(created), administrator, change, 409, "VERSION_CONFLICT");
         assertAttachment(data("GET", path(created), administrator, null, 200), owned);
         data("DELETE", versionedPath(updated), administrator, null, 200);
         assertThat(content(administrator, owned)).isEqualTo(404);
@@ -409,7 +409,7 @@ class PerformanceAdjustmentIntegrationTest {
         assertThat(content(editor, fileId)).isEqualTo(404);
         input.put("version", created.path("version").asText());
         input.put("attachmentFileIds", List.of());
-        var updated = data("PUT", path(created), administrator, input, 200);
+        var updated = data("POST", path(created), administrator, input, 200);
         assertThat(updated.path("attachments")).isEmpty();
         assertThat(content(administrator, fileId)).isEqualTo(404);
     }
@@ -447,13 +447,32 @@ class PerformanceAdjustmentIntegrationTest {
     void pagesRelatedCandidatesAndDisplaysBothAdjustmentScopes(String module) throws Exception {
         try {
             for (int i = 0; i < 11; i++) seedCandidate(module, PAGE_BUSINESS + i);
+            boolean support = module.equals("PRESALES_SUPPORT");
+            if (support) {
+                // Keep the last page's row manual, the other ten have a matching OA source.
+                jdbc.update("""
+                        INSERT INTO t_presales_oa_source(support_id,workflow_type,danh,raw_rows,synced_at,
+                            content_hash,applied_values,mapping_values)
+                        SELECT id,workflow_type,support_no,JSON_ARRAY(),UTC_TIMESTAMP(3),SHA2(support_no,256),
+                            JSON_OBJECT(),JSON_OBJECT('expectedState','VALUE','expectedDate',expected_completion_date)
+                        FROM t_presales_support WHERE id BETWEEN ? AND ?
+                        """, PAGE_BUSINESS+1, PAGE_BUSINESS+10);
+            }
             long recipient = module.equals("RD_PROJECT") ? EXTERNAL : ENGINEER;
             var current = create(administrator, "202611", module, PAGE_BUSINESS, recipient, "1.5");
             create(administrator, "202610", module, PAGE_BUSINESS, recipient, "-0.5");
             var first = data("GET", candidatePath(module, "OVERDUE", recipient, 1), administrator, null, 200);
             var second = data("GET", candidatePath(module, "COMPLETED", recipient, 2), administrator, null, 200);
-            assertThat(first.path("total").intValue()).isEqualTo(11);
+            assertThat(first.path("total").intValue()).isEqualTo(support ? 10 : 11);
             assertThat(first.path("items")).hasSize(10);
+            if (support) {
+                first.path("items").forEach(row -> assertThat(row.path("expectedCompletionDate").asText()).isEqualTo("2026-11-02"));
+                assertThat(second.path("items").get(0).path("expectedCompletionDate").isNull()).isTrue();
+                var list = data("GET", "/api/presales-supports?workflowType=SER01&q=" + PAGE_QUERY
+                        + "&expectedFrom=2026-11-02&expectedTo=2026-11-02", administrator, null, 200);
+                assertThat(list.path("total").intValue()).isEqualTo(10);
+                list.path("items").forEach(row -> assertThat(row.path("expectedCompletionDate").asText()).isEqualTo("2026-11-02"));
+            }
             assertThat(second.path("total").intValue()).isEqualTo(11);
             assertThat(second.path("items")).hasSize(1);
             var tail = second.path("items").get(0);
@@ -514,11 +533,11 @@ class PerformanceAdjustmentIntegrationTest {
 
     private void exerciseEditAndDelete(JsonNode issue) throws Exception {
         var change = write("202611", "ISSUE", MULTI_OWNER, ENGINEER, "2.5", "0");
-        var updated = data("PUT", path(issue), administrator, change, 200);
+        var updated = data("POST", path(issue), administrator, change, 200);
         assertThat(updated.path("version").textValue()).isEqualTo("1");
         assertThat(updated.path("userId").textValue()).isEqualTo(Long.toString(ENGINEER));
         assertAmount(updated, "scoreAfterAdjustment", "1.5");
-        assertError("PUT", path(issue), administrator, change, 409, "VERSION_CONFLICT");
+        assertError("POST", path(issue), administrator, change, 409, "VERSION_CONFLICT");
         assertError("DELETE", versionedPath(issue), administrator, null, 409, "VERSION_CONFLICT");
         data("DELETE", versionedPath(updated), administrator, null, 200);
         assertError("GET", path(issue), administrator, null, 404, "RESOURCE_NOT_FOUND");
@@ -728,6 +747,7 @@ class PerformanceAdjustmentIntegrationTest {
 
     private void clearCandidateFixtures() {
         long last = PAGE_BUSINESS + 11;
+        jdbc.update("DELETE FROM t_presales_oa_source WHERE support_id BETWEEN ? AND ?", PAGE_BUSINESS, last);
         jdbc.update("DELETE FROM t_issue_participant WHERE issue_id BETWEEN ? AND ?", PAGE_BUSINESS, last);
         jdbc.update("DELETE FROM t_issue WHERE id BETWEEN ? AND ?", PAGE_BUSINESS, last);
         jdbc.update("DELETE FROM t_presales_support_participant WHERE support_id BETWEEN ? AND ?", PAGE_BUSINESS, last);

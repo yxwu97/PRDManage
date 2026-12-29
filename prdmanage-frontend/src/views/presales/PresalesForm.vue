@@ -2,7 +2,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { PrivateFile } from '../../api/file'
-import { presalesApi, type PresalesDetail, type PresalesStatus, type PresalesUpdate, type PresalesWrite } from '../../api/presales'
+import { supportLabels, supportType } from '../../api/supportTypes'
+import { supportApi, type PresalesDetail, type PresalesStatus, type PresalesUpdate, type PresalesWrite } from '../../api/presales'
 import { allPages, projectApi, type ParticipantWrite, type Project } from '../../api/rd'
 import { dictionaryApi, type DictionaryItem } from '../../api/system'
 import FormField from '../../components/common/FormField.vue'
@@ -22,11 +23,15 @@ import { idFrom, objectBackLabel, returnPath } from '../rd/presentation'
 import { presalesDictionaries, presalesRichFields, presalesStatuses } from './presentation'
 
 const route = useRoute()
+const workflowType = supportType(route.query.workflowType)
+const label = supportLabels[workflowType]
+const serviceDates = workflowType === 'SER01' || workflowType === 'SER02'
+const presalesApi = supportApi(workflowType)
 const router = useRouter()
 const session = useSessionStore()
 const id = route.params.id as string | undefined
-const from = returnPath(route.query.from, '/presales-supports')
-const back = id ? { path: '/presales-supports/' + id, query: { from } } : from
+const from = returnPath(route.query.from, '/presales-supports?tab=' + workflowType)
+const back = id ? { path: '/presales-supports/' + id, query: { workflowType, from } } : from
 const { pending, failure, fields, submit } = useFormFeedback()
 const { notify } = useNotice()
 const loading = ref(true)
@@ -58,7 +63,7 @@ const draft = reactive({
 })
 const proposerSeed = computed(() => {
   const existing = support.value
-  if (existing && draft.proposedBy === existing.proposedBy) {
+  if (existing?.proposedBy && draft.proposedBy === existing.proposedBy) {
     return { userId: existing.proposedBy, displayName: existing.proposerName, userNo: '', departmentName: '' }
   }
   const user = session.user
@@ -78,8 +83,18 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    const [existing, projectRows, items] = await Promise.all([
-      id ? presalesApi.get(id) : undefined,
+    if (!id) {
+      notify('技术支持单仅通过 OA 同步新增')
+      await router.replace(from)
+      return
+    }
+    const existing = await presalesApi.get(id)
+    if (existing.hasOaSource !== false) {
+      notify('OA 同步数据仅可查看')
+      await router.replace(back)
+      return
+    }
+    const [projectRows, items] = await Promise.all([
       allPages(page => projectApi.list(page)),
       Promise.all(presalesDictionaries.map(({ code }) => dictionaryApi.options(code))),
     ])
@@ -114,7 +129,7 @@ function writeFields(): PresalesWrite {
   return {
     ...draft, title: draft.title.trim(), description: draft.description.trim() || null,
     proposedOn: draft.proposedOn || undefined, requiredCompletionDate: draft.requiredCompletionDate || null,
-    expectedCompletionDate: draft.expectedCompletionDate || null,
+    ...(serviceDates ? {} : { expectedCompletionDate: draft.expectedCompletionDate || null }),
     solutionHtml: draft.solutionHtml || null, reportHtml: draft.reportHtml || null,
     attachmentFileIds: files.value.map(file => file.fileId),
     requirementImageFileIds: richImageIds(draft.requirementHtml),
@@ -125,6 +140,7 @@ function writeFields(): PresalesWrite {
 
 function updateFields(existing: PresalesDetail): PresalesUpdate {
   const data: PresalesUpdate = { ...writeFields(), version: existing.version }
+  if (!existing.proposedBy && !draft.proposedBy) delete data.proposedBy
   for (const rich of presalesRichFields) {
     if (draft[rich.name] === (existing[rich.name] ?? '')) {
       delete data[rich.name]
@@ -155,11 +171,10 @@ function save() {
   confirmUnassign.value = false
   if (blocked.value) return
   return submit(async () => {
-    const saved = support.value
-      ? await presalesApi.update(support.value.id, updateFields(support.value))
-      : await presalesApi.create(writeFields())
-    notify('售前技术支持已保存')
-    await router.push({ path: '/presales-supports/' + saved.id, query: { from } })
+    if (support.value?.hasOaSource !== false) return
+    const saved = await presalesApi.update(support.value.id, updateFields(support.value))
+    notify(label + '已保存')
+    await router.push({ path: '/presales-supports/' + saved.id, query: { workflowType, from } })
   })
 }
 
@@ -167,13 +182,13 @@ onMounted(load)
 </script>
 
 <template>
-  <RouterLink class="back-link" :to="back">← {{ id ? '返回售前技术支持详情' : objectBackLabel(from, '返回售前技术支持清单') }}</RouterLink>
+  <RouterLink class="back-link" :to="back">← {{ id ? '返回技术支持详情' : objectBackLabel(from, '返回技术支持清单') }}</RouterLink>
   <section class="surface edit-surface">
-    <p v-if="support" class="form-context muted">售前支持编号 <span class="mono">{{ support.supportNo }}</span></p>
+    <p v-if="support" class="form-context muted">{{ label }}编号 <span class="mono">{{ support.supportNo }}</span></p>
     <LoadFeedback :loading="loading" :failure="loadError" @retry="load">
-      <form @submit.prevent="askToSave">
+      <form v-if="support?.hasOaSource === false" @submit.prevent="askToSave">
         <div class="form-grid">
-          <FormField label="售前支持名称" wide required :error="fields.title" v-slot="{ id: field }">
+          <FormField :label="label + '名称'" wide required :error="fields.title" v-slot="{ id: field }">
             <input :id="field" v-model="draft.title" maxlength="200" required />
           </FormField>
           <template v-if="support">
@@ -189,6 +204,7 @@ onMounted(load)
             </FormField>
           </template>
           <FormField label="提出人" :error="fields.proposedBy" v-slot="{ id: field, descriptionId }">
+            <span v-if="support && !support.proposedBy && !draft.proposedBy" class="muted">来源未提供，可选择提出人补正</span>
             <PersonSelect :id="field" v-model="draft.proposedBy" :seed="proposerSeed" :description-id="descriptionId" />
           </FormField>
           <FormField label="提出日期" :required="!!support" :hint="support ? undefined : '留空使用当前业务日期。'"
@@ -220,7 +236,7 @@ onMounted(load)
           <FormField label="要求完成日期" :error="fields.requiredCompletionDate" v-slot="{ id: field }">
             <input :id="field" v-model="draft.requiredCompletionDate" type="date" min="1000-01-01" max="9999-12-31" />
           </FormField>
-          <FormField label="预计完成日期" :error="fields.expectedCompletionDate" v-slot="{ id: field }">
+          <FormField v-if="!serviceDates" label="预计完成日期" :error="fields.expectedCompletionDate" v-slot="{ id: field }">
             <input :id="field" v-model="draft.expectedCompletionDate" type="date" min="1000-01-01" max="9999-12-31" />
           </FormField>
           <FormField v-if="support && status !== 'UNASSIGNED'" label="参与人" wide :error="fields.participants">
@@ -241,7 +257,7 @@ onMounted(load)
         <p v-if="failure" class="inline-error" role="alert">{{ failure }}</p>
         <div class="form-actions">
           <RouterLink class="button" :to="back">取消</RouterLink>
-          <button class="button primary" type="submit" :disabled="blocked">{{ id ? '保存修改' : '创建售前支持' }}</button>
+          <button class="button primary" type="submit" :disabled="blocked">保存修改</button>
         </div>
       </form>
     </LoadFeedback>

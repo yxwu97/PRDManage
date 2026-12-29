@@ -43,7 +43,8 @@ class IntegrationRecordsController {
         return Result.ok(contacts.create(actor, projectId, data));
     }
 
-    @PutMapping("/contacts/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/contacts/{id}")
     Result<Contact> updateContact(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
                                   @PathVariable @Positive long id, @Valid @RequestBody ContactWrite data) {
         return Result.ok(contacts.update(actor, projectId, id, data));
@@ -76,7 +77,8 @@ class IntegrationRecordsController {
         return Result.ok(devices.create(actor, projectId, data));
     }
 
-    @PutMapping("/installed-devices/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/installed-devices/{id}")
     Result<InstalledDevice> updateDevice(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
                                         @PathVariable @Positive long id, @Valid @RequestBody DeviceWrite data) {
         return Result.ok(devices.update(actor, projectId, id, data));

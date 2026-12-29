@@ -68,7 +68,8 @@ class WorkbenchIssueReader {
         query.put("recentOwnerId", actor).put("limit", page.size()).put("offset", page.offset());
         String order = sort == IssueSort.PRIORITY ? "i.priority_item_id IS NULL,d.sort_order," : "";
         var rows = query.bind(jdbc, "WITH " + scope + """
-                SELECT i.id,i.version,i.issue_no,i.title,i.type,i.status,i.priority_item_id,d.label priority_label,i.proposed_on
+                SELECT i.id,i.version,i.issue_no,i.title,i.type,i.status,i.priority_item_id,d.label priority_label,i.proposed_on,
+                       EXISTS(SELECT 1 FROM t_issue_oa_source os WHERE os.issue_id=i.id) has_oa_source
                 """ + RECENT_SCOPE + """
                 LEFT JOIN t_dictionary_item d ON d.id=i.priority_item_id
                 WHERE

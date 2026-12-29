@@ -175,7 +175,9 @@ watch([target, category], () => { fileError.value = '' })
             </tbody>
           </table>
         </div>
-        <p v-if="target?.readOnly" class="inline-error">此对象已归档，仅可查看文档。</p>
+        <p v-if="target?.readOnly" class="inline-error">
+          {{ target.targetType === 'ISSUE' || target.targetType === 'PRESALES_SUPPORT' ? 'OA 同步数据仅可查看' : '此对象已归档，仅可查看文档。' }}
+        </p>
         <p v-if="failure" role="alert" class="inline-error">{{ failure }}</p>
         <p v-if="unknown" class="muted" role="status">提交结果待确认。重试会沿用原请求编号。</p>
         <div class="form-actions">

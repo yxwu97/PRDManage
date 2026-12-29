@@ -1,5 +1,7 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.performance.review.ReviewSourceLock;
+
 import com.prdmanage.module.access.TargetType;
 import com.prdmanage.module.rd.RdTaskMapper.DependencyRow;
 import java.time.LocalDateTime;
@@ -90,10 +92,12 @@ class RdCascadeDeleteMapper {
     }
 
     void deleteTaskParticipants(Collection<Long> ids) {
+        ReviewSourceLock.rd(jdbc, ids);
         byIds("DELETE FROM t_rd_task_participant WHERE task_id IN (:ids)", ids).update();
     }
 
     void deleteTasks(Collection<Long> ids) {
+        ReviewSourceLock.rd(jdbc, ids);
         byIds("DELETE FROM t_rd_task WHERE id IN (:ids)", ids).update();
     }
 
@@ -106,6 +110,7 @@ class RdCascadeDeleteMapper {
     }
 
     void replacePredecessors(long id, String predecessorIds, LocalDateTime now) {
+        ReviewSourceLock.rd(jdbc, id);
         jdbc.sql("""
                 UPDATE t_rd_task SET predecessor_task_ids=:predecessorIds, update_time=:now, version=version+1
                 WHERE id=:id

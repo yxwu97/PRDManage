@@ -19,22 +19,34 @@ class OaPresalesSourceController {
     record Customer(@NotNull @PositiveOrZero Long version, @NotNull @Size(max = 1536) String customerName) {}
 
     private final OaPresalesSourceService sources;
-    OaPresalesSourceController(OaPresalesSourceService sources) { this.sources = sources; }
+    private final PresalesMapper supports;
+
+    OaPresalesSourceController(OaPresalesSourceService sources, PresalesMapper supports) {
+        this.sources = sources;
+        this.supports = supports;
+    }
 
     @GetMapping("/api/presales-supports/{id}/oa-source")
-    Result<OaPresalesSourceMapper.View> get(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id) {
+    Result<OaPresalesSourceMapper.View> get(@RequestParam(required = false) String workflowType,
+                                               @AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id) {
+        supports.requireWorkflow(id, PresalesTypes.Workflow.parse(workflowType));
         return Result.ok(sources.get(actor, id));
     }
 
     @PostMapping("/api/presales-supports/{id}/oa-source/acknowledge")
-    Result<OaPresalesSourceMapper.View> acknowledge(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
+    Result<OaPresalesSourceMapper.View> acknowledge(@RequestParam(required = false) String workflowType,
+                                               @AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                                                  @Valid @RequestBody Review review) {
-        return Result.ok(sources.acknowledge(actor, id, review.contentHash()));
+        supports.requireWorkflow(id, PresalesTypes.Workflow.parse(workflowType));
+        return Result.ok(sources.rejectWrite(actor, id));
     }
 
-    @PutMapping("/api/oa-sync/presales/{id}/customer")
-    Result<OaPresalesSourceMapper.View> customer(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/api/oa-sync/presales/{id}/customer")
+    Result<OaPresalesSourceMapper.View> customer(@RequestParam(required = false) String workflowType,
+                                               @AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                                                @Valid @RequestBody Customer input) {
-        return Result.ok(sources.customer(actor, id, input.version(), input.customerName()));
+        supports.requireWorkflow(id, PresalesTypes.Workflow.parse(workflowType));
+        return Result.ok(sources.rejectWrite(actor, id));
     }
 }

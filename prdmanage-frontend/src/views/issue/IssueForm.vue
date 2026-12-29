@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { issueApi, type IssueDetail, type IssueStatus, type IssueType, type IssueUpdate, type IssueWrite } from '../../api/issue'
+import { issueApiFor, type IssueDetail, type IssueStatus, type IssueType, type IssueUpdate, type IssueWrite } from '../../api/issue'
 import { allPages, projectApi, type ParticipantWrite, type Project } from '../../api/rd'
 import { dictionaryApi, type DictionaryItem } from '../../api/system'
 import type { PrivateFile } from '../../api/file'
@@ -18,15 +18,16 @@ import { idFrom, returnPath } from '../rd/presentation'
 import IssueAssociationSelect from './IssueAssociationSelect.vue'
 import { issueAssociations, issueStatuses, issueTypes, issueWorkOrderFields } from './presentation'
 
-import { oaSyncApi } from '../../api/oaSync'
 
-const typePending = ref(false)
-const confirmOaType = ref(false)
+const operations = useRoute().query.workflowType === 'BSCM04'
+const scope = operations ? 'BSCM04' : undefined
+const issueApi = issueApiFor(operations)
+
 const route = useRoute()
 const router = useRouter()
 const id = route.params.id as string | undefined
-const from = returnPath(route.query.from, '/issues')
-const back = id ? { path: '/issues/' + id, query: { from } } : from
+const from = returnPath(route.query.from, operations ? '/presales-supports?tab=BSCM04' : '/issues')
+const back = id ? { path: '/issues/' + id, query: { workflowType: scope, from } } : from
 const { pending, failure, fields, submit } = useFormFeedback()
 const { notify } = useNotice()
 const loading = ref(true)
@@ -84,14 +85,17 @@ async function load() {
   loadError.value = ''
   try {
     const existing = id ? await issueApi.get(id) : undefined
+    if (operations || (existing && existing.hasOaSource !== false)) {
+      notify('OA 同步数据仅可查看')
+      await router.replace(back)
+      return
+    }
     if (existing) hydrate(existing)
     if (!writable.value) return
-    const [projectRows, dictionary, source] = await Promise.all([
+    const [projectRows, dictionary] = await Promise.all([
       allPages(page => projectApi.list(page)),
       Promise.all(['ISSUE_PRIORITY', 'ISSUE_IMPORTANCE', 'ISSUE_URGENCY', 'ISSUE_PRODUCT_MODULE'].map(dictionaryApi.options)),
-      existing?.hasOaSource ? oaSyncApi.source(existing.id) : Promise.resolve(null),
     ])
-    typePending.value = source?.pendingReasons.includes('TYPE') ?? false
     projects.value = projectRows.filter(project => project.status !== 'CLOSED')
     items.value = dictionary
   } catch (error) {
@@ -142,7 +146,7 @@ function updateFields(existing: IssueDetail): IssueUpdate {
     data.participants = (writable.value ? participantDraft.value : ownerDraft.value).filter(person => person.userId)
   }
   if (!writable.value) return data
-  return { ...issueFields(), ...data, ...(typePending.value && confirmOaType.value ? { confirmOaType: true } : {}) }
+  return { ...issueFields(), ...data }
 }
 function hasActiveOwner(participants: ParticipantWrite[] | undefined) {
   return participants?.some(person => person.role === 'OWNER' && !issue.value?.participants
@@ -153,6 +157,7 @@ function askToSave() {
   else void save()
 }
 function save() {
+  if (operations || (id && issue.value?.hasOaSource !== false)) return
   confirmUnassign.value = false
   if (attachmentBusy.value || problemImageBusy.value || solutionImageBusy.value) return
   return submit(async () => {
@@ -168,7 +173,7 @@ function save() {
     const saved = id && data ? await issueApi.update(id, data)
       : await issueApi.create({ ...issueFields(), priorityItemId: draft.priorityItemId! })
     notify('工单已保存')
-    await router.push({ path: '/issues/' + saved.id, query: { from } })
+    await router.push({ path: '/issues/' + saved.id, query: { workflowType: scope, from } })
   })
 }
 onMounted(load)
@@ -178,7 +183,7 @@ onMounted(load)
   <section class="surface edit-surface">
     <p v-if="issue" class="form-context muted">工单编号 <span class="mono">{{ issue.issueNo }}</span><template v-if="!writable"> · {{ issue.title }}</template></p>
     <LoadFeedback :loading="loading" :failure="loadError" @retry="load">
-      <form @submit.prevent="askToSave">
+      <form v-if="!operations && (!id || issue?.hasOaSource === false)" @submit.prevent="askToSave">
         <div class="form-grid">
           <template v-if="issue">
             <FormField label="状态" required :error="fields.status"
@@ -207,7 +212,6 @@ onMounted(load)
                 <option v-for="(label, value) in issueTypes" :key="value" :value="value">{{ label }}</option>
               </select>
             </FormField>
-            <label v-if="typePending" class="form-check"><input v-model="confirmOaType" type="checkbox" />确认当前工单类型</label>
             <FormField label="关联研发项目" :error="fields.rdProjectId" v-slot="{ id: field }">
               <select :id="field" v-model="draft.rdProjectId"><option :value="null">无关联</option>
                 <option v-if="issue?.rdProjectId && !projects.some(project => project.id === issue?.rdProjectId)" :value="issue.rdProjectId">{{ issue.rdProjectName || '原关联项目' }}</option>

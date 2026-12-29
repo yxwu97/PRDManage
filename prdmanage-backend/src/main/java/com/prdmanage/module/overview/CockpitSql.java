@@ -123,10 +123,11 @@ final class CockpitSql {
         return """
                 scoped_presales AS (
                   SELECT i.id,i.support_no,i.title,i.status,i.proposed_on,i.importance_item_id,
-                    i.expected_completion_date,i.required_completion_date,
+                    IF(ps_oa.support_id IS NULL,NULL,i.expected_completion_date) AS expected_completion_date,i.required_completion_date,
                     COALESCE(i.actual_completion_date,i.resolved_on,i.closed_on) completion_date,
                     COALESCE(i.actual_completion_date,i.closed_on) end_date
                   FROM t_presales_support i
+                  LEFT JOIN t_presales_oa_source ps_oa ON ps_oa.support_id=i.id
                 """ + projectWhere(query, project, TargetType.PRESALES_SUPPORT) + ")\n";
     }
 
@@ -143,7 +144,8 @@ final class CockpitSql {
     }
 
     private static String projectWhere(OverviewQuery query, ProjectQuery project, TargetType target) {
-        String base = " WHERE " + query.scope(target, "i");
+        String base = " WHERE (" + query.scope(target, "i") + ")";
+        if (target == TargetType.PRESALES_SUPPORT) base += " AND i.workflow_type='SER01'";
         if (project == null || project.projectId() == null) return base;
         query.put("projectId", project.projectId());
         return base + (project.projectType() == INTEGRATION_PROJECT

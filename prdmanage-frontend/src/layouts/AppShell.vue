@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { authApi } from '../api/auth'
 import { useSessionStore } from '../stores/session'
@@ -26,7 +26,7 @@ const projectLinks = computed(() => [
   { to: '/tasks', module: 'RD_TASK', title: '研发任务', icon: '▤' },
   { to: '/integration-tasks', module: 'INTEGRATION_TASK', title: '交付任务', icon: '▱' },
   { to: '/issues', module: 'ISSUE', title: '需求与 Bug', icon: '◈' },
-  { to: '/presales-supports', module: 'PRESALES_SUPPORT', title: '售前技术支持', icon: '◈' },
+  { to: '/presales-supports', module: 'PRESALES_SUPPORT', title: '技术支持', icon: '◈' },
 ].filter(link => session.canSeeMenu(link.module)))
 const catalogLinks = computed(() => [
   { to: '/products', module: 'PRODUCT', title: '产品管理', icon: '◫', active: /^\/(?:products|software-products)(?:\/|$)/ },
@@ -57,11 +57,27 @@ function viewKey(child: RouteLocationNormalized) {
   return child.fullPath
 }
 
+// Duties may change within the same business month. The server owns eligibility.
+function verifyEntry() {
+  if (!document.hidden) void session.verify(true).catch(() => {})
+}
+watch(() => session.user, account => {
+  if (!account) return
+  if ((route.name === 'performance-adjustments' && !session.canReadAdjustments())
+      || (route.name === 'monthly-review' && (!account.monthlyReviewEnabled || !session.can('PERFORMANCE', 'VIEW')))) {
+    void router.replace({ name: 'forbidden' })
+  }
+})
 onMounted(() => {
   void refreshInbox()
-  inboxPoll = window.setInterval(refreshInbox, 30_000)
+  document.addEventListener('visibilitychange', verifyEntry)
+  inboxPoll = window.setInterval(() => {
+    verifyEntry()
+    void refreshInbox()
+  }, 30_000)
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', verifyEntry)
   if (inboxPoll !== undefined) window.clearInterval(inboxPoll)
   resetInbox()
   clearKnownPeople()
@@ -94,13 +110,16 @@ async function logout() {
           to="/cockpit" exact-active-class="selected"><span aria-hidden="true">◫</span>管理驾驶舱</RouterLink>
         <RouterLink v-if="session.canSeeMenu('ANALYTICS')" class="nav-link" to="/analytics" exact-active-class="selected"><span aria-hidden="true">▥</span>统计分析</RouterLink>
         <RouterLink v-if="session.canSeeMenu('PERFORMANCE')" class="nav-link" to="/performance"
-          exact-active-class="selected"><span aria-hidden="true">▤</span>绩效考核</RouterLink>
-        <RouterLink v-if="session.canSeeMenu('PERFORMANCE_ADJUSTMENT')" class="nav-link" to="/performance-adjustments"
+          exact-active-class="selected"><span aria-hidden="true">▤</span>绩效考核{{ session.user?.legacyLastMonth ? ' · 历史只读' : '' }}</RouterLink>
+        <RouterLink v-if="session.user?.monthlyReviewEnabled && session.canSeeMenu('PERFORMANCE') && session.can('PERFORMANCE','VIEW')" class="nav-link" to="/performance/reviews"
+          exact-active-class="selected"><span aria-hidden="true">▦</span>月度考核</RouterLink>
+        <RouterLink v-if="session.canEnterAdjustments()" class="nav-link" to="/performance-adjustments"
           :class="{ selected: route.path.startsWith('/performance-adjustments') }"><span aria-hidden="true">±</span>绩效调整</RouterLink>
         <section v-if="projectLinks.length" class="nav-group">
           <h2>项目工作区</h2>
-          <RouterLink v-for="link in projectLinks" :key="link.to" :to="link.to" class="nav-link"
-            :class="{ selected: route.path.startsWith(link.to) }">
+          <RouterLink v-for="link in projectLinks" :key="link.to" :to="link.to === '/presales-supports' ? link.to + '?tab=COM04' : link.to" class="nav-link"
+            :class="{ selected: route.query.workflowType === 'BSCM04' && route.path.startsWith('/issues/')
+              ? link.to === '/presales-supports' : route.path.startsWith(link.to) }">
             <span aria-hidden="true">{{ link.icon }}</span>{{ link.title }}
           </RouterLink>
         </section>

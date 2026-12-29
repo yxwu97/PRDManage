@@ -60,7 +60,8 @@ onMounted(load)
   <RouterLink class="back-link" :to="back">← {{ id ? '返回项目详情' : '返回研发项目清单' }}</RouterLink>
   <section class="surface edit-surface">
     <LoadFeedback :loading="loading" :failure="loadError" @retry="load">
-      <p v-if="project && (project.archived || project.status === 'CLOSED')">当前项目为只读。</p>
+      <p v-if="project?.status === 'CLOSED' && !project.archived" class="form-context">保存资料后项目仍为已完成。如需继续录入任务，请在项目详情选择“恢复开发”。</p>
+      <p v-if="project?.archived">已归档项目仅可查看。</p>
       <form v-else @submit.prevent="save">
         <h2>基本信息</h2>
         <div class="form-grid">

@@ -59,7 +59,7 @@ final class OverviewTypes {
     record IssuePeriod(int total, List<PeriodIssueOwner> byOwner) {}
     record IssuePeriods(IssuePeriod month, IssuePeriod year) {}
     record RecentIssue(long id, long version, String issueNo, String title, String type, String status,
-                       Long priorityItemId, String priorityLabel, LocalDate proposedOn) {}
+                       Long priorityItemId, String priorityLabel, LocalDate proposedOn, boolean hasOaSource) {}
     record WorkbenchIssues(Instant asOf, LocalDate businessDate, int openCount, List<CurrentIssueOwner> currentByOwner,
                            IssuePeriods periods, List<IssueMonthly> monthly, PageResult<RecentIssue> recent) {}
     record RecentPresales(long id, String supportNo, String title, String status, Long importanceItemId,

@@ -19,6 +19,8 @@ class RdProjectMapper {
                 EXISTS(SELECT 1 FROM t_rd_project child
                        WHERE child.parent_id=p.id AND (tree.archived OR child.archived_at IS NULL)) AS has_children,
                 (p.archived_at IS NOT NULL AND COALESCE(parent_tree.archived,0)=0) AS can_restore,
+                (:mayEdit AND p.status='CLOSED' AND tree.archived=0
+                        AND COALESCE(parent_tree.closed_path,0)=0) AS can_reopen,
                 COALESCE(p.start_date>p.planned_end_date,FALSE) AS started_late
             """;
     private static final String BASIC_COUNTS = """
@@ -43,32 +45,32 @@ class RdProjectMapper {
     }
 
     Optional<Project> find(long id) {
-        return jdbc.sql(RdQueries.PROJECT_TREE + PROJECTION + BASIC_COUNTS + FROM + " WHERE p.id=:id")
-                .param("id", id).query(Project.class).optional();
+        return jdbc.sql(RdQueries.PROJECT_TREE_WITH_STATUS + PROJECTION + BASIC_COUNTS + FROM + " WHERE p.id=:id")
+                .param("id", id).param("mayEdit", false).query(Project.class).optional();
     }
 
-    Optional<Project> find(long id, SqlScope taskScope, LocalDate businessDate) {
+    Optional<Project> find(long id, SqlScope taskScope, LocalDate businessDate, boolean mayEdit) {
         return jdbc.sql(progressSql(taskScope) + " WHERE p.id=:id")
-                .param("id", id).param("businessDate", businessDate).params(taskScope.parameters())
+                .param("id", id).param("mayEdit", mayEdit).param("businessDate", businessDate).params(taskScope.parameters())
                 .query(Project.class).optional();
     }
 
     int count(RdQueries query) {
-        return query.bind(jdbc, RdQueries.PROJECT_TREE + "SELECT COUNT(*) " + FROM + query.whereSql())
+        return query.bind(jdbc, RdQueries.PROJECT_TREE_WITH_STATUS + "SELECT COUNT(*) " + FROM + query.whereSql())
                 .query(Integer.class).single();
     }
 
     List<Project> list(RdQueries query, String order, long offset, int limit, SqlScope taskScope,
-                       LocalDate businessDate) {
+                       LocalDate businessDate, boolean mayEdit) {
         SqlScope scope = RdQueries.prefixedScope(taskScope, "projectTask_");
         return query.bind(jdbc, progressSql(scope) + query.whereSql()
                         + " ORDER BY " + order + " LIMIT :limit OFFSET :offset")
                 .param("limit", limit).param("offset", offset).param("businessDate", businessDate)
-                .params(scope.parameters()).query(Project.class).list();
+                .param("mayEdit", mayEdit).params(scope.parameters()).query(Project.class).list();
     }
 
     private static String progressSql(SqlScope taskScope) {
-        return RdQueries.PROJECT_TREE + PROJECTION + ",counts.* " + FROM
+        return RdQueries.PROJECT_TREE_WITH_STATUS + PROJECTION + ",counts.* " + FROM
                 + COUNTS.formatted(RdTaskSql.PROGRESS_COUNTS, taskScope.predicate());
     }
 
@@ -138,6 +140,21 @@ class RdProjectMapper {
 
     boolean hasChildProjects(long id) {
         return exists("t_rd_project", "parent_id", "", id);
+    }
+
+    boolean lockOaDependencies(long projectId) {
+        // The project tree is locked first. Lock both reference sets before the first UPDATE.
+        return lockLinks("t_issue", "t_issue_oa_source", "issue_id", projectId)
+                || lockLinks("t_presales_support", "t_presales_oa_source", "support_id", projectId);
+    }
+
+    private boolean lockLinks(String table, String sources, String key, long projectId) {
+        return jdbc.sql("""
+                SELECT src.%s IS NOT NULL FROM %s item
+                LEFT JOIN %s src ON src.%s=item.id
+                WHERE item.rd_project_id=:project ORDER BY item.id FOR UPDATE
+                """.formatted(key, table, sources, key)).param("project", projectId)
+                .query(Boolean.class).list().contains(true);
     }
 
     int unlinkIssues(long projectId, LocalDateTime now) {

@@ -9,7 +9,7 @@ export const projectStatuses = { NOT_STARTED: '待启动', IN_PROGRESS: '开发�
 export const taskStatuses = {
   NOT_STARTED: '待启动', IN_PROGRESS: '研发中', ON_HOLD: '已暂停', COMPLETED: '已完成', CANCELLED: '已取消',
 } satisfies Record<TaskStatus, string>
-export const projectActions = { START: '启动', HOLD: '暂停', RESUME: '恢复开发', CLOSE: '完成', ARCHIVE: '归档', RESTORE: '恢复归档' }
+export const projectActions = { START: '启动', HOLD: '暂停', RESUME: '恢复开发', CLOSE: '完成', REOPEN: '恢复开发', ARCHIVE: '归档', RESTORE: '恢复归档' }
 export const taskActions = {
   START: '开始任务', HOLD: '暂停任务', RESUME: '恢复任务', COMPLETE: '完成任务', CANCEL: '取消任务',
 } satisfies Record<TaskAction, string>
@@ -91,6 +91,6 @@ export function objectBackLabel(from: string, fallback: string) {
   if (path === '/device-models') return '返回设备型号清单'
   if (path === '/tasks') return '返回研发任务清单'
   if (path === '/issues') return '返回工单清单'
-  if (path === '/presales-supports') return '返回售前技术支持清单'
+  if (path === '/presales-supports') return '返回技术支持清单'
   return fallback
 }

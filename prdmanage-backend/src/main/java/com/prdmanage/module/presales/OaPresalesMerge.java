@@ -1,6 +1,7 @@
 package com.prdmanage.module.presales;
 
 import com.prdmanage.common.BusinessClock;
+import com.prdmanage.common.OaExpectedDate;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.issue.OaIssueReferences;
 import com.prdmanage.module.issue.OaIssueReferences.Cache;
@@ -54,7 +55,7 @@ class OaPresalesMerge {
     }
 
     Change merge(CurrentUser actor, Cache cache, Item item, Stored before, Source source, ProjectEdit project,
-                 List<Long> beforeOwners, Prepared prepared, String number) {
+                 List<Long> beforeOwners, Prepared prepared, String number, OaExpectedDate decision) {
         var applied = source == null ? Applied.EMPTY : source.applied();
         var oldMap = source == null ? Mapping.EMPTY : source.mapping();
         var body = item.requirement();
@@ -64,36 +65,49 @@ class OaPresalesMerge {
         var solved = Field.sync(before == null ? null : before.solutionHtml(), applied.solutionHtml(), solution.value(), !solution.invalid());
         var report = item.rich("BAOGAO1");
         var reported = Field.sync(before == null ? null : before.reportHtml(), applied.reportHtml(), report.value(), !report.invalid());
-        var people = people(actor, cache, item, before, oldMap, beforeOwners);
+        boolean corrected = source != null && oldMap.missingApplicant() && !source.missingProposer();
+        var people = people(actor, cache, item, before, oldMap, beforeOwners, corrected);
+        var expected = decision != null ? new Field<>(decision.date(), decision.date())
+                : Field.sync(before == null ? null : before.expectedCompletionDate(), oldMap.expectedDate(),
+                item.expectedDate().value(), item.expectedDate().value() != null);
+        boolean missing = people.missing() && (before == null || source.missingProposer());
         var proposedDate = item.date("SHENQRQ");
         var proposedOn = Field.sync(before == null ? null : before.proposedOn(), oldMap.proposedOn(),
-                proposedDate.value() == null ? clock.businessDate() : proposedDate.value(), true);
+                proposedDate.value() == null ? clock.businessDate() : proposedDate.value(),
+                item.legacy() || proposedDate.value() != null);
         var customer = customer(before, source, prepared);
         var lifecycle = OaPresalesLifecycle.evaluate(item, before, people.resolvedOwners());
         var write = new OaWrite(number, title.value(), lifecycle.status(), project.field().value(), customer.value(),
                 people.applicant().value(), proposedOn.value(), requirement.value(), solved.value(), reported.value(),
-                lifecycle.actualCompletionDate(), people.owners().value());
+                lifecycle.actualCompletionDate(), people.owners().value(), expected.value());
         var nextApplied = new Applied(title.applied(), requirement.applied(), solved.applied(), reported.applied(), customer.applied());
         var mapping = new Mapping(people.applicant().applied(), proposedOn.applied(), project.field().applied(),
-                people.owners().applied(), oldMap.ownersConfirmed(), null, oldMap.historicalClosed());
-        boolean customerPending = source != null && source.customerConfirmed() ? source.pendingCustomer()
-                : customer.value() == null || project.pending() || project.field().value() == null;
-        boolean invalid = item.differentRows() || !item.danh().equals(number) || proposedDate.value() == null
+                people.owners().applied(), oldMap.ownersConfirmed(), null, oldMap.historicalClosed(),
+                expected.applied(), corrected || missing, decision == null ? null : decision.state());
+        boolean customerPending = item.workflow() != PresalesTypes.Workflow.COM04 && (source != null && source.customerConfirmed() ? source.pendingCustomer()
+                : customer.value() == null || project.pending() || project.field().value() == null);
+        boolean invalid = !item.legacy() && expected.diverged() || item.expectedDate().invalid() || item.differentRows() || !item.danh().equals(number) || proposedDate.value() == null
                 || solution.invalid() || report.invalid() || people.conflict() || project.conflict() || lifecycle.conflict();
         boolean manual = title.diverged() || requirement.diverged() || solved.diverged() || reported.diverged()
                 || customer.diverged() || project.field().diverged() || proposedOn.diverged()
                 || people.applicant().diverged() || people.owners().diverged();
-        return new Change(write, nextApplied, mapping, customerPending, invalid || manual);
+        return new Change(write, nextApplied, mapping, customerPending, invalid || manual, missing);
     }
 
-    Change frozen(Item item, Stored before, Source source, List<Long> owners, String number) {
+    Change frozen(Item item, Stored before, Source source, List<Long> owners, String number, OaExpectedDate decision) {
+        var prior = source.mapping();
+        var mapping = decision == null ? prior.withoutReview()
+                : new Mapping(prior.proposedBy(), prior.proposedOn(), prior.projectId(), prior.ownerIds(),
+                        prior.ownersConfirmed(), null, prior.historicalClosed(), decision.date(),
+                        prior.missingApplicant(), decision.state());
         var lifecycle = OaPresalesLifecycle.historical(item, before);
         var write = new OaWrite(number, before.title(), lifecycle.status(), before.integrationProjectId(),
                 before.customerId(), before.proposedBy(), before.proposedOn(), before.requirementHtml(), before.solutionHtml(),
-                before.reportHtml(), lifecycle.actualCompletionDate(), owners);
+                before.reportHtml(), lifecycle.actualCompletionDate(), owners,
+                decision == null ? before.expectedCompletionDate() : decision.date());
         boolean conflict = lifecycle.conflict() || item.differentRows() || !item.danh().equals(number)
-                || source.pendingConflict();
-        return new Change(write, source.applied(), source.mapping().withoutReview(), source.pendingCustomer(), conflict);
+                || source.pendingConflict() || decision != null && item.expectedDate().invalid();
+        return new Change(write, source.applied(), mapping, source.pendingCustomer(), conflict, source.missingProposer());
     }
 
     private Field<Long> customer(Stored before, Source source, Prepared prepared) {
@@ -105,12 +119,12 @@ class OaPresalesMerge {
     }
 
     private PersonEdit people(CurrentUser actor, Cache cache, Item item, Stored before, Mapping previous,
-                              List<Long> beforeOwners) {
+                              List<Long> beforeOwners, boolean corrected) {
         var ownerInput = item.owners();
         var applicantName = item.applicant();
         Choice applicant = applicantName.value() == null ? null : references.person(cache, applicantName.value());
         List<Choice> choices = ownerInput.names().stream().map(name -> references.person(cache, name)).toList();
-        boolean applyApplicant = before == null || Objects.equals(before.proposedBy(), previous.proposedBy());
+        boolean applyApplicant = !corrected && (before == null || Objects.equals(before.proposedBy(), previous.proposedBy()));
         boolean applyOwners = !previous.ownersConfirmed() && beforeOwners.equals(previous.ownerIds());
         var locking = new ArrayList<Choice>();
         if (applicant != null && applyApplicant) locking.add(applicant);
@@ -118,7 +132,7 @@ class OaPresalesMerge {
         var lookup = references.people(actor, cache, locking);
         var proposed = applicant == null ? new Resolved(null, true) : resolve(lookup, applicant, applyApplicant);
         Long applicantId = proposed.id() == null ? before == null ? actor.id() : before.proposedBy() : proposed.id();
-        var applicantField = Field.sync(before == null ? null : before.proposedBy(), previous.proposedBy(), applicantId, true);
+        var applicantField = Field.sync(before == null ? null : before.proposedBy(), previous.proposedBy(), applicantId, applyApplicant);
         var owners = new TreeSet<Long>();
         boolean pending = ownerInput.invalid() || proposed.pending();
         boolean resolvedOwners = false;
@@ -128,10 +142,10 @@ class OaPresalesMerge {
             resolvedOwners |= candidate.id() != null || !applyOwners && choice.create();
             pending |= candidate.pending();
         }
-        boolean explicitEmpty = !ownerInput.provided() && item.date("GUIDRQ").value() != null;
+        boolean explicitEmpty = item.legacy() && !ownerInput.provided() && item.date("GUIDRQ").value() != null;
         var ownersField = Field.sync(beforeOwners, previous.ownerIds(), List.copyOf(owners),
                 applyOwners && (!owners.isEmpty() || explicitEmpty));
-        return new PersonEdit(applicantField, ownersField, resolvedOwners, pending);
+        return new PersonEdit(applicantField, ownersField, resolvedOwners, pending, proposed.id() == null);
     }
 
     private static Resolved resolve(OaIssueReferences.People people, Choice choice, boolean apply) {
@@ -146,11 +160,11 @@ class OaPresalesMerge {
         return source == null || !source.customerConfirmed() && Objects.equals(before.customerId(), source.applied().customerId());
     }
 
-    private record PersonEdit(Field<Long> applicant, Field<List<Long>> owners, boolean resolvedOwners, boolean conflict) {}
+    private record PersonEdit(Field<Long> applicant, Field<List<Long>> owners, boolean resolvedOwners, boolean conflict, boolean missing) {}
 
     record Prepared(Reservations projects, String originalCustomer, String customerNumber) {}
     record ProjectEdit(Field<Long> field, boolean pending, boolean conflict) {}
-    record Change(OaWrite write, Applied applied, Mapping mapping, boolean pendingCustomer, boolean pendingConflict) {}
+    record Change(OaWrite write, Applied applied, Mapping mapping, boolean pendingCustomer, boolean pendingConflict, boolean missingApplicant) {}
 
     private record Field<T>(T value, T applied) {
         static <T> Field<T> sync(T current, T applied, T desired, boolean ready) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { issueApi, type IssueAction, type IssueDetail, type TransitionWrite } from '../../api/issue'
+import { issueApiFor, type IssueAction, type IssueDetail, type TransitionWrite } from '../../api/issue'
 import type { ParticipantWrite } from '../../api/rd'
 import FormField from '../../components/common/FormField.vue'
 import ParticipantFields from '../../components/common/ParticipantFields.vue'
@@ -11,6 +11,10 @@ import { useFormFeedback } from '../../composables/useFormFeedback'
 import { useNotice } from '../../composables/useNotice'
 import { issueActions } from './presentation'
 import { useSessionStore } from '../../stores/session'
+
+import { useRoute } from 'vue-router'
+const operations = useRoute().query.workflowType === 'BSCM04'
+const issueApi = issueApiFor(operations)
 
 const session = useSessionStore()
 
@@ -26,7 +30,7 @@ const imageBusy = ref(false)
 const { pending, failure, fields, submit } = useFormFeedback()
 const { notify } = useNotice()
 const actions = computed<IssueAction[]>(() => {
-  if (!session.can('ISSUE', 'EDIT')) return []
+  if (props.issue.hasOaSource !== false || !session.can('ISSUE', 'EDIT')) return []
   switch (props.issue.status) {
     case 'UNASSIGNED': return ['ASSIGN']
     case 'IN_PROGRESS': return ['RESOLVE']
@@ -48,6 +52,7 @@ function prepare(next: IssueAction) {
   open.value = true
 }
 function save() {
+  if (props.issue.hasOaSource !== false) return
   return submit(async () => {
     const data: TransitionWrite = { action: action.value, version: props.issue.version }
     if (action.value === 'ASSIGN') data.participants = participants.value.filter(person => person.userId)

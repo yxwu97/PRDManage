@@ -52,13 +52,15 @@ class RdProjectController {
         return Result.ok(projects.create(actor, input));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id:[0-9]+}")
     Result<Project> update(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                            @Valid @RequestBody ProjectWrite input) {
         return Result.ok(projects.update(actor, id, input));
     }
 
-    @PutMapping("/{id}/parent")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/parent")
     Result<Project> move(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                          @Valid @RequestBody ProjectMove input) {
         return Result.ok(projects.move(actor, id, input));

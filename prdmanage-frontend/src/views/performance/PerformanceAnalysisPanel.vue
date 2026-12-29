@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSessionStore } from '../../stores/session'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
   performanceApi, type PerformanceAnalysis, type PerformanceDimension, type PerformancePeopleFilter, type PerformancePerson,
@@ -11,6 +12,7 @@ import { notifyPageScrollIntent, usePageReady } from '../../composables/usePageR
 import TrendLineChart from '../overview/TrendLineChart.vue'
 import PerformancePeoplePicker from './PerformancePeoplePicker.vue'
 
+const legacy = useSessionStore().user?.legacyLastMonth
 const props = defineProps<{ month: string; futureMonth: boolean; peopleFilter: PerformancePeopleFilter }>()
 const { state } = useListState('performance-analysis', { dimension: 'TOTAL', trend: '[]', compare: '[]' })
 const dimension = computed({
@@ -107,6 +109,7 @@ onScopeDispose(() => { sequence++ })
     <label class="filter-field dimension">考核维度
       <BusinessSelect v-model="dimension" :choices="dimensions" />
     </label>
+    <p v-if="legacy" class="muted">归档趋势截至 {{ legacy }}，跨制度月份留空。</p>
     <p v-if="futureMonth || data?.futureMonth" class="muted" role="status">考核月尚未开始</p>
     <template v-else>
       <p v-if="data" class="muted">本期统计截至 {{ data.statEndDate }}，上年同期按对应历史月份月末统计。</p>

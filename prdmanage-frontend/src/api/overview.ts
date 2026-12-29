@@ -38,6 +38,7 @@ interface WorkbenchIssueOwner { userId: EntityId | null; displayName: string; us
 export interface PeriodIssueOwner extends WorkbenchIssueOwner { completedCount: number; incompleteCount: number }
 type IssuePeriod = { total: number; byOwner: PeriodIssueOwner[] }
 export interface RecentIssue {
+  hasOaSource: boolean
   id: EntityId
   version: EntityVersion
   issueNo: string

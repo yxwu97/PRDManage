@@ -3,6 +3,7 @@ package com.prdmanage.module.issue;
 import com.prdmanage.common.ApiException;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.system.OperationAudit;
+import com.prdmanage.module.system.permission.PermissionService;
 import java.net.URI;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -24,15 +25,23 @@ public class OaSyncSettingsService {
     record Write(Boolean enabled, String endpointUrl, String startDate, Integer timeoutSeconds,
                  Long priorityItemId, Long version) {}
 
+    private final PermissionService permissions;
     private final JdbcClient jdbc;
     private final OperationAudit audit;
     private final List<URI> allowedUrls;
 
-    OaSyncSettingsService(JdbcClient jdbc, OperationAudit audit,
+    OaSyncSettingsService(JdbcClient jdbc, OperationAudit audit, PermissionService permissions,
                           @Value("${prdmanage.oa-sync.allowed-urls}") String allowedUrls) {
+        this.permissions = permissions;
         this.jdbc = jdbc;
         this.audit = audit;
         this.allowedUrls = parseAllowedUrls(allowedUrls);
+    }
+
+    void requireManager(CurrentUser actor) {
+        if (actor == null || !actor.systemAdmin() || !permissions.hasAction(actor, "ISSUE", "VIEW")) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OPERATION_FORBIDDEN", "无运维同步权限");
+        }
     }
 
     Settings get() {
@@ -80,7 +89,7 @@ public class OaSyncSettingsService {
         return get();
     }
 
-    private void validate(Settings settings) {
+    void validate(Settings settings) {
         validateConnection(allowedUrls, settings.endpointUrl(), settings.startDate(), settings.timeoutSeconds());
         if (settings.priorityItemId() == null || !jdbc.sql("""
                 SELECT EXISTS(SELECT 1 FROM t_dictionary_item i JOIN t_dictionary d ON d.id = i.dictionary_id

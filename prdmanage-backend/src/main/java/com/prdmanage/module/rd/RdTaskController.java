@@ -97,7 +97,8 @@ class RdTaskController {
         return Result.ok(tasks.detail(actor, id));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id:[0-9]+}")
     Result<TaskDetail> update(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                               @Valid @RequestBody TaskWrite input) {
         return Result.ok(tasks.update(actor, id, input));

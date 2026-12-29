@@ -5,6 +5,7 @@ import static com.prdmanage.module.system.role.RoleTypes.COLLABORATOR;
 import static com.prdmanage.module.system.role.RoleTypes.SYS_ADMIN;
 
 import com.prdmanage.common.BusinessClock;
+import com.prdmanage.module.performance.review.ReviewRosterHistoryMapper;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.common.PageResult;
 import com.prdmanage.module.auth.PasswordPolicy;
@@ -28,6 +29,7 @@ public class UserService {
 
     private static final Set<String> STATES = Set.of("ACTIVE", "DISABLED");
     private final UserMapper mapper;
+    private final ReviewRosterHistoryMapper roster;
     private final PasswordPolicy passwords;
     private final BusinessClock clock;
     private final OperationAudit audit;
@@ -35,7 +37,8 @@ public class UserService {
     private final PermissionService permissions;
 
     UserService(UserMapper mapper, PasswordPolicy passwords, BusinessClock clock, OperationAudit audit,
-                SystemRoleAssignments roles, PermissionService permissions) {
+                SystemRoleAssignments roles, PermissionService permissions, ReviewRosterHistoryMapper roster) {
+        this.roster = roster;
         this.mapper = mapper;
         this.passwords = passwords;
         this.clock = clock;
@@ -75,7 +78,9 @@ public class UserService {
     @Transactional
     public User setRoles(long id, RoleWrite data, long actor) {
         lock(id, data.version());
+        roster.beforeChange(id);
         roles.setUserRoles(id, data.roleIds());
+        roster.nextMonth(id);
         mapper.touch(id, clock.utcDateTime());
         audit.record(actor, "USER", id, "UPDATE_USER_ROLES");
         return get(id);
@@ -94,6 +99,7 @@ public class UserService {
         List<Long> desiredRoles = data.roleIds() == null
                 ? List.of(roles.id(Boolean.TRUE.equals(data.systemAdmin()) ? SYS_ADMIN : COLLABORATOR)) : data.roleIds();
         roles.setUserRoles(id, desiredRoles);
+        roster.nextMonth(id);
         audit.record(actor, "USER", id, "CREATE");
         if (data.roleIds() != null) audit.record(actor, "USER", id, "CREATE_USER_ROLES");
         return get(id);
@@ -115,6 +121,7 @@ public class UserService {
         String hash = passwords.hash(DEFAULT_INITIAL_PASSWORD, "initialPassword");
         long id = mapper.insert(nextLogin(name), input, UserEmployment.DEFAULT, hash, clock.utcDateTime());
         roles.setUserRoles(id, List.of(roles.id(COLLABORATOR)));
+        roster.nextMonth(id);
         audit.record(actor.id(), "USER", id, action);
         return id;
     }
@@ -127,6 +134,7 @@ public class UserService {
         }
         var before = current.employment();
         var employment = before.merge(data.employmentStatus(), data.hireDate(), data.departureDate());
+        roster.beforeChange(id);
         mapper.update(id, data, employment, clock.utcDateTime());
         audit.record(actor, "USER", id, "UPDATE", employment.changesFrom(before));
         if (data.roleIds() != null) {
@@ -135,6 +143,7 @@ public class UserService {
         } else if (data.systemAdmin() != null) {
             roles.setLegacyAdmin(id, data.systemAdmin());
         }
+        roster.nextMonth(id);
         return get(id);
     }
 

@@ -57,6 +57,10 @@ class CommentService {
 
     public Comment publish(CurrentUser actor, ObjectKey target, Publish input) {
         boolean archived = access.requireReadable(actor, target).archived();
+        if (archived && target.targetType() == com.prdmanage.module.access.TargetType.PERFORMANCE_ADJUSTMENT) {
+            throw new com.prdmanage.common.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    "HISTORICAL_ADJUSTMENT", "历史调整只读");
+        }
         body.validate(input.body());
         var attachments = input.attachmentFileIds() == null ? List.<Long>of() : input.attachmentFileIds();
         var request = new Request(json.requestId(input.clientRequestId()),

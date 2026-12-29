@@ -1,5 +1,8 @@
 package com.prdmanage.module.performance;
 
+import com.prdmanage.module.performance.review.LegacyPeriodPolicy;
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.ADJUSTMENT_MODULE;
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.assessmentPeople;
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.deduction;
@@ -35,14 +38,18 @@ class PerformanceService {
     private final PermissionService permissions;
     private final ObjectScopePolicy access;
     private final BusinessClock clock;
+    private final LegacyPeriodPolicy policy;
+    private final LegacyReviewReader archive;
 
     PerformanceService(PerformanceMapper mapper, PerformanceTaskMapper taskMapper, PermissionService permissions, ObjectScopePolicy access,
-                       BusinessClock clock) {
+                       BusinessClock clock, LegacyPeriodPolicy policy, LegacyReviewReader archive) {
         this.mapper = mapper;
         this.taskMapper = taskMapper;
         this.permissions = permissions;
         this.access = access;
         this.clock = clock;
+        this.policy = policy;
+        this.archive = archive;
     }
 
     public MonthPage<Row> list(CurrentUser actor, String month, String q, boolean includeInactive, boolean includeDeparted,
@@ -63,7 +70,7 @@ class PerformanceService {
         int count = mapper.countPeople(filter);
         var selection = PerformanceMapper.pageOfPeople(filter, page.offset(), page.size());
         var items = page.offset() < count
-                ? taskMapper.totals(selection, period, access.scope(actor, TargetType.RD_TASK, "t"))
+                ? taskMapper.totals(selection, period, archive.intersect(actor, "RD_TASK", "t_rd_task", "t", access.scope(actor, TargetType.RD_TASK, "t")))
                     .stream().map(PerformanceService::taskRow).toList()
                 : List.<TaskRow>of();
         return new MonthPage<>(period.month(), items, count, pageNum, pageSize);
@@ -102,7 +109,7 @@ class PerformanceService {
     public TaskScoreDetail taskScoreDetail(CurrentUser actor, long userId, String month) {
         var period = period(month);
         var selection = PerformanceMapper.pageOfPeople(people(actor, null, true, true, userId), 0, 1);
-        var scope = access.scope(actor, TargetType.RD_TASK, "t");
+        var scope = archive.intersect(actor, "RD_TASK", "t_rd_task", "t", access.scope(actor, TargetType.RD_TASK, "t"));
         var aggregate = taskMapper.totals(selection, period, scope).stream().findFirst().orElseThrow(SystemChecks::notFound);
         boolean tasksVisible = permissions.hasAction(actor, "RD_TASK", "VIEW");
         var penalties = tasksVisible
@@ -149,7 +156,8 @@ class PerformanceService {
     }
 
     private AdjustmentAccess adjustmentAccess(CurrentUser actor, long userId) {
-        boolean inScope = mapper.personInScope(userId, peopleScope(permissions, actor, ADJUSTMENT_MODULE, "u"));
+        boolean inScope = mapper.personInScope(userId, archive.intersect(actor, ADJUSTMENT_MODULE, "t_user", "u",
+                peopleScope(permissions, actor, ADJUSTMENT_MODULE, "u")));
         return new AdjustmentAccess(permissions.hasAction(actor, ADJUSTMENT_MODULE, "VIEW") && inScope, inScope);
     }
 
@@ -162,6 +170,7 @@ class PerformanceService {
     private boolean canReadBusiness(CurrentUser actor, ScoreAdjustment row) {
         return row.businessId() != null && row.businessName() != null
                 && permissions.hasAction(actor, row.moduleType(), "VIEW")
+                && archive.previouslyVisible(actor, row.moduleType(), row.businessId())
                 && access.mayRead(actor, new ObjectKey(TargetType.valueOf(row.moduleType()), row.businessId()));
     }
 
@@ -176,6 +185,18 @@ class PerformanceService {
         return new PageResult<>(items, count, pageNum, pageSize);
     }
 
+    public PageResult<PerformanceTaskMapper.ArchivedTask> archivedTasks(CurrentUser actor, long userId,
+            String month, String metric, int pageNum, int pageSize) {
+        if (!policy.active() || !permissions.hasAction(actor, "RD_TASK", "VIEW")) {
+            throw SystemChecks.notFound();
+        }
+        var period = period(month);
+        mapper.person(people(actor,null,true,true,userId)).orElseThrow(SystemChecks::notFound);
+        var scope = archive.intersect(actor, "RD_TASK", "t_rd_task", "t", access.scope(actor, TargetType.RD_TASK,"t"));
+        return taskMapper.archived(userId, period, scope, PerformanceEvaluationRules.TaskMetric.parse(metric),
+                SystemChecks.page(pageNum,pageSize));
+    }
+
     public List<Row> export(CurrentUser actor, String month, String q, boolean includeInactive, boolean includeDeparted,
                             long offset, int limit) {
         return rows(actor, period(month), people(actor, q, includeInactive, includeDeparted, null), offset, limit);
@@ -187,15 +208,16 @@ class PerformanceService {
     }
 
     private AssessmentPeriod period(String month) {
-        return AssessmentPeriod.of(month, clock.businessDate());
+        return policy.resolve(month, clock.businessDate());
     }
 
     private PeopleFilter people(CurrentUser actor, String q, boolean includeInactive, boolean includeDeparted, Long userId) {
-        return assessmentPeople(permissions, actor, q, includeInactive, includeDeparted, userId);
+        var base = assessmentPeople(permissions, actor, q, includeInactive, includeDeparted, userId);
+        return base.historical(archive, actor);
     }
 
     private SqlScope issueScope(CurrentUser actor) {
-        return access.scope(actor, TargetType.ISSUE, "i");
+        return archive.intersect(actor, "ISSUE", "t_issue", "i", access.scope(actor, TargetType.ISSUE, "i"));
     }
 
     private static Row row(Aggregate aggregate) {

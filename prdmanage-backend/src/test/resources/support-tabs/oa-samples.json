@@ -1,0 +1,227 @@
+{
+  "COM04": [
+    {
+      "danh": "SHARED-1",
+      "shenqrq": "2026-12-01",
+      "guidrq": "2026-12-01",
+      "renwumc": "核对样本",
+      "renwums": "任务内容",
+      "zerenren": "测试甲",
+      "guidzt": "已归档"
+    },
+    {
+      "danh": "SHARED-2",
+      "shenqrq": "2026-12-02",
+      "guidrq": "2026-12-02",
+      "renwumc": "核对样本",
+      "renwums": "任务内容",
+      "zerenren": "测试甲",
+      "guidzt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "renwumc": "核对样本",
+      "renwums": "任务内容",
+      "zerenren": "测试甲",
+      "guidzt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "renwumc": "核对样本",
+      "renwums": "任务内容",
+      "zerenren": "测试甲",
+      "guidzt": "已归档"
+    },
+    {
+      "danh": "SHARED-4",
+      "shenqrq": "2026-12-04",
+      "guidrq": "2026-12-04",
+      "renwumc": "核对样本",
+      "renwums": "任务内容",
+      "zerenren": "测试甲",
+      "guidzt": "已归档"
+    }
+  ],
+  "SER01": [
+    {
+      "danh": "SHARED-1",
+      "shenqrq": "2026-12-01",
+      "guidrq": "2026-12-01",
+      "shenqr": "测试甲",
+      "kehmc": "测试客户",
+      "kefxqms": "需求",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-2",
+      "shenqrq": "2026-12-02",
+      "guidrq": "2026-12-02",
+      "shenqr": "测试甲",
+      "kehmc": "测试客户",
+      "kefxqms": "需求",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "shenqr": "测试甲",
+      "kehmc": "测试客户",
+      "kefxqms": "需求",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "shenqr": "测试甲",
+      "kehmc": "测试客户",
+      "kefxqms": "需求",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-4",
+      "shenqrq": "2026-12-04",
+      "guidrq": "2026-12-04",
+      "shenqr": "测试甲",
+      "kehmc": "测试客户",
+      "kefxqms": "需求",
+      "liuczt": "已归档"
+    }
+  ],
+  "BSAL05": [
+    {
+      "danh": "SHARED-1",
+      "shenqrq": "2026-12-01",
+      "kehumc": "测试客户",
+      "ruanjssnr": "实施内容",
+      "ruanjfzr": "测试乙"
+    },
+    {
+      "danh": "SHARED-2",
+      "shenqrq": "2026-12-02",
+      "kehumc": "测试客户",
+      "ruanjssnr": "实施内容",
+      "ruanjfzr": "测试乙"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "kehumc": "测试客户",
+      "ruanjssnr": "实施内容",
+      "ruanjfzr": "测试乙"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "kehumc": "测试客户",
+      "ruanjssnr": "实施内容",
+      "ruanjfzr": "测试乙"
+    },
+    {
+      "danh": "SHARED-4",
+      "shenqrq": "2026-12-04",
+      "kehumc": "测试客户",
+      "ruanjssnr": "实施内容",
+      "ruanjfzr": "测试乙"
+    }
+  ],
+  "BSCM04": [
+    {
+      "danh": "SHARED-1",
+      "shenqrq": "2026-12-01",
+      "guidrq": "2026-12-01",
+      "kehmc": "测试客户",
+      "xiangxms": "故障",
+      "wentclgcs": "测试乙",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-2",
+      "shenqrq": "2026-12-02",
+      "guidrq": "2026-12-02",
+      "kehmc": "测试客户",
+      "xiangxms": "故障",
+      "wentclgcs": "测试乙",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "kehmc": "测试客户",
+      "xiangxms": "故障",
+      "wentclgcs": "测试乙",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "kehmc": "测试客户",
+      "xiangxms": "故障",
+      "wentclgcs": "测试乙",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-4",
+      "shenqrq": "2026-12-04",
+      "guidrq": "2026-12-04",
+      "kehmc": "测试客户",
+      "xiangxms": "故障",
+      "wentclgcs": "测试乙",
+      "liuczt": "已归档"
+    }
+  ],
+  "SER02": [
+    {
+      "danh": "SHARED-1",
+      "shenqrq": "2026-12-01",
+      "guidrq": "2026-12-01",
+      "shenqr": "测试甲",
+      "yonghmc": "测试客户",
+      "kehxqms": "服务",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-2",
+      "shenqrq": "2026-12-02",
+      "guidrq": "2026-12-02",
+      "shenqr": "测试甲",
+      "yonghmc": "测试客户",
+      "kehxqms": "服务",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "shenqr": "测试甲",
+      "yonghmc": "测试客户",
+      "kehxqms": "服务",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-3",
+      "shenqrq": "2026-12-03",
+      "guidrq": "2026-12-03",
+      "shenqr": "测试甲",
+      "yonghmc": "测试客户",
+      "kehxqms": "服务",
+      "liuczt": "已归档"
+    },
+    {
+      "danh": "SHARED-4",
+      "shenqrq": "2026-12-04",
+      "guidrq": "2026-12-04",
+      "shenqr": "测试甲",
+      "yonghmc": "测试客户",
+      "kehxqms": "服务",
+      "liuczt": "已归档"
+    }
+  ]
+}

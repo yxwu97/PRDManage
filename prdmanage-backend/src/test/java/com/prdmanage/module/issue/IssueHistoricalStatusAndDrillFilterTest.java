@@ -32,7 +32,6 @@ class IssueHistoricalStatusAndDrillFilterTest {
     private static final CurrentUser ADMIN = new CurrentUser(7, "U007", "会话姓名", true);
     private final TestMapper issues = new TestMapper();
     private final List<TransitionWrite> transitions = new ArrayList<>();
-    private final List<Long> marked = new ArrayList<>();
     private final List<JsonNode> auditSummaries = new ArrayList<>();
     private final BusinessClock clock = new BusinessClock() {
         @Override
@@ -45,11 +44,6 @@ class IssueHistoricalStatusAndDrillFilterTest {
                 @Override
                 void log(long id, Status source, Status target, TransitionAction action, long actor, LocalDateTime now) {
                     transitions.add(new TransitionWrite(id, source, target, action, actor));
-                }
-            }, new OaIssueSourceMapper(null, null, clock) {
-                @Override
-                void markHistoricalClosed(long id) {
-                    marked.add(id);
                 }
             }, new OperationAudit(null, clock) {
                 @Override
@@ -88,7 +82,6 @@ class IssueHistoricalStatusAndDrillFilterTest {
                 "原说明\n强制历史状态更新，源状态：处理中，更新日期20261130，更新人：管理员姓名", ADMIN.id(), TODAY));
         assertThat(transitions).containsExactly(
                 new TransitionWrite(open.id(), IN_PROGRESS, CLOSED, TransitionAction.BATCH_STATUS, ADMIN.id()));
-        assertThat(marked).containsExactly(open.id());
         assertThat(auditSummaries).hasSize(1);
         var summary = auditSummaries.getFirst();
         assertThat(summary.path("actualCompletionDateAfter").asText()).isEqualTo(CUTOFF.toString());
@@ -104,6 +97,16 @@ class IssueHistoricalStatusAndDrillFilterTest {
         assertThat(issues.lockedCutoff).isEqualTo(CUTOFF);
         assertThat(issues.closures).containsExactly(new Closure(pending,
                 "强制历史状态更新，源状态：未分派，更新日期20261130，更新人：管理员姓名", ADMIN.id(), TODAY));
+    }
+
+    @Test
+    void oldSelectionsCannotCloseAnIssueImportedAfterPreview() {
+        var imported = new HistoricalRow(2L, "OA", IN_PROGRESS, CUTOFF, null, CUTOFF, null, 3, true);
+        issues.rows = List.of(row(1L, IN_PROGRESS, CUTOFF, null), imported);
+        assertThatThrownBy(() -> service.execute(ADMIN, selection(new BatchStatusItem(1L, 3L), new BatchStatusItem(2L, 3L))))
+                .isInstanceOfSatisfying(ApiException.class, failure ->
+                        assertThat(failure.errorCode()).isEqualTo("OA_SOURCE_READ_ONLY"));
+        verifyNoChanges();
     }
 
     @Test
@@ -178,7 +181,7 @@ class IssueHistoricalStatusAndDrillFilterTest {
     }
 
     private static HistoricalRow row(long id, Status status, LocalDate proposedOn, String description) {
-        return new HistoricalRow(id, "WORK-" + id, status, proposedOn, null, proposedOn, description, 3);
+        return new HistoricalRow(id, "WORK-" + id, status, proposedOn, null, proposedOn, description, 3, false);
     }
 
     private static HistoricalStatusRequest selection(BatchStatusItem... items) {
@@ -200,7 +203,6 @@ class IssueHistoricalStatusAndDrillFilterTest {
     private void verifyNoChanges() {
         assertThat(issues.closures).isEmpty();
         assertThat(transitions).isEmpty();
-        assertThat(marked).isEmpty();
         assertThat(auditSummaries).isEmpty();
     }
 

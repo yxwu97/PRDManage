@@ -1,33 +1,24 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
-import { performanceApi, type TaskScoreDetail } from '../../api/performance'
+import { useScoreDetail } from './useScoreDetail'
+import { performanceApi } from '../../api/performance'
 import BusinessStatus from '../../components/common/BusinessStatus.vue'
 import DetailsDrawer from '../../components/common/DetailsDrawer.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
-import { describeError } from '../../composables/useFormFeedback'
 import type { EntityId } from '../../utils/decimalString'
 import { adjustmentBusinessLabel, adjustmentModuleLabels, formatAdjustmentScore } from '../performanceAdjustment/presentation'
 import { taskStatuses } from '../rd/presentation'
 
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 const props = defineProps<{ userId: EntityId; month: string; from: string }>()
 const open = defineModel<boolean>({ required: true })
-const detail = shallowRef<TaskScoreDetail>()
-const loading = ref(true)
-const failure = ref('')
+const emit = defineEmits<{ scopeChange: [] }>()
+const { detail, loading, failure, load } = useScoreDetail(
+  signal => performanceApi.taskScoreDetail(props.userId, props.month, signal),
+  () => emit('scopeChange'),
+)
 
-async function load() {
-  loading.value = true
-  failure.value = ''
-  try {
-    detail.value = await performanceApi.taskScoreDetail(props.userId, props.month)
-  } catch (error) {
-    failure.value = describeError(error)
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(load)
 </script>
 
 <template>
@@ -63,7 +54,7 @@ onMounted(load)
               <tbody>
                 <tr v-for="item in detail.penalties" :key="item.id">
                   <td class="table-title">
-                    <RouterLink class="text-button" :to="{ name: 'task-detail', params: { id: item.id }, query: { from } }">
+                    <span v-if="session.user?.legacyLastMonth">{{ item.name }}</span><RouterLink v-else class="text-button" :to="{ name: 'task-detail', params: { id: item.id }, query: { from } }">
                       {{ item.name }}
                     </RouterLink>
                     <small class="muted">{{ item.taskNo }}</small>

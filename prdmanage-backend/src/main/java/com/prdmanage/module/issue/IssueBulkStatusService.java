@@ -8,6 +8,7 @@ import com.prdmanage.common.ApiException;
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.access.TargetType;
+import com.prdmanage.module.access.OaSourcePolicy;
 import com.prdmanage.module.issue.IssueMapper.Stored;
 import com.prdmanage.module.system.OperationAudit;
 import java.time.LocalDate;
@@ -40,6 +41,15 @@ class IssueBulkStatusService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public BatchStatusResult change(CurrentUser actor, BatchStatusRequest request) {
+        return change(actor, request, false);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public BatchStatusResult changeOperations(CurrentUser actor, BatchStatusRequest request) {
+        return change(actor, request, true);
+    }
+
+    private BatchStatusResult change(CurrentUser actor, BatchStatusRequest request, boolean operationsOnly) {
         var target = Status.valueOf(request.targetStatus());
         var mode = CompletionDateMode.valueOf(request.completionDateMode());
         var explicit = explicitDate(request, mode);
@@ -49,13 +59,20 @@ class IssueBulkStatusService {
         var now = LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
         var changes = new ArrayList<PendingChange>();
         var missingDate = new ArrayList<String>();
-        for (var entry : versions.entrySet()) {
-            var before = issues.read(entry.getKey(), true).orElseThrow(IssueChecks::notFound);
-            service.requireReadable(actor, before.id());
+        // Authorize the entire selection before disclosing that any row has an OA source.
+        var locked = new ArrayList<Stored>();
+        for (long id : versions.keySet()) {
+            var before = issues.read(id, true).orElseThrow(IssueChecks::notFound);
+            service.requireReadable(actor, id);
+            if (operationsOnly && !before.hasOaSource()) throw IssueChecks.notFound();
+            locked.add(before);
+        }
+        for (var before : locked) {
+            OaSourcePolicy.requireManual(before.hasOaSource());
             if (before.status() == CLOSED || (target == RESOLVED && before.status() == RESOLVED)) {
                 continue;
             }
-            IssueChecks.requireVersion(entry.getValue(), before.version());
+            IssueChecks.requireVersion(versions.get(before.id()), before.version());
             var date = switch (mode) {
                 case TODAY -> today;
                 case REQUIRED -> before.requiredCompletionDate();

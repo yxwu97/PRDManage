@@ -21,7 +21,7 @@ public final class RdTypes {
     public enum ProjectSize { MICRO, SMALL, MEDIUM, LARGE }
     public enum ProjectStatus { NOT_STARTED, IN_PROGRESS, ON_HOLD, CLOSED }
     public enum Archive { ACTIVE, ARCHIVED }
-    public enum ProjectAction { START, HOLD, RESUME, CLOSE, ARCHIVE, RESTORE }
+    public enum ProjectAction { START, HOLD, RESUME, CLOSE, REOPEN, ARCHIVE, RESTORE }
     public enum TaskStatus { NOT_STARTED, IN_PROGRESS, ON_HOLD, COMPLETED, CANCELLED }
     public enum TaskAction { START, HOLD, RESUME, COMPLETE, CANCEL }
     public enum Role { OWNER, REVIEWER, ASSISTANT }
@@ -44,7 +44,7 @@ public final class RdTypes {
                           ProjectStatus status, LocalDate startDate, LocalDate plannedEndDate, LocalDate actualEndDate,
                           String description, LocalDateTime createTime, LocalDateTime updateTime, long version,
                           LocalDateTime archivedAt, Long archivedBy, boolean archived, boolean hasChildren,
-                          boolean canRestore, boolean startedLate, int taskCount, int completedCount,
+                          boolean canRestore, boolean canReopen, boolean startedLate, int taskCount, int completedCount,
                           int uncompletedCount, int overdueCount, int notStartedCount, int inProgressCount,
                           int onHoldCount, int cancelledCount) {
     }

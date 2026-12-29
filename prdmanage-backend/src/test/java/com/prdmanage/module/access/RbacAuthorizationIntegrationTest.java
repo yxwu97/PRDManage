@@ -166,7 +166,7 @@ class RbacAuthorizationIntegrationTest {
         String token = login(ADMIN);
         var department = get("/departments/" + D, token, 200);
         assertThat(department.path("memberCount").asInt()).isEqualTo(3);
-        var assigned = data(call("PUT", "/departments/" + D + "/roles", token,
+        var assigned = data(call("POST", "/departments/" + D + "/roles", token,
                 write(department.path("version").asText(), SELF_ROLE), 200));
         assertThat(assigned.path("roles").get(0).path("id").asText()).isEqualTo(Long.toString(SELF_ROLE));
         var member = get("/users/" + ROLE_USER + "/authorization", token, 200);
@@ -175,16 +175,16 @@ class RbacAuthorizationIntegrationTest {
         assertThat(get("/departments?roleId=" + SELF_ROLE, token, 200).path("total").asInt()).isEqualTo(1);
         assertThat(get("/departments/" + D + "/users", token, 200).path("total").asInt()).isEqualTo(3);
         var role = builtin("SYS_ADMIN");
-        call("PUT", "/departments/" + D + "/roles", token, write(assigned.path("version").asText(), role), 422);
-        var changed = data(call("PUT", "/users/" + ROLE_USER + "/roles", token,
+        call("POST", "/departments/" + D + "/roles", token, write(assigned.path("version").asText(), role), 422);
+        var changed = data(call("POST", "/users/" + ROLE_USER + "/roles", token,
                 write(member.path("version").asText(), role), 200));
         assertThat(changed.path("systemAdmin").asBoolean()).isTrue();
         assertThat(readEpoch(ROLE_USER)).isEqualTo(1);
-        var removed = data(call("PUT", "/users/" + ROLE_USER + "/roles", token,
+        var removed = data(call("POST", "/users/" + ROLE_USER + "/roles", token,
                 Map.of("version", changed.path("version").asText(), "roleIds", List.of()), 200));
         assertThat(removed.path("systemAdmin").asBoolean()).isFalse();
         assertThat(readEpoch(ROLE_USER)).isEqualTo(2);
-        call("PUT", "/departments/" + D + "/roles", token,
+        call("POST", "/departments/" + D + "/roles", token,
                 Map.of("version", assigned.path("version").asText(), "roleIds", List.of()), 200);
     }
 
@@ -201,8 +201,8 @@ class RbacAuthorizationIntegrationTest {
         var department = get("/departments/" + D, token, 200);
         var userRoles = "/users/" + ROLE_USER + "/roles";
         var departmentRoles = "/departments/" + D + "/roles";
-        var userSaved = data(call("PUT", userRoles, token, write(version(user), DEPT_ROLE, DISABLED_ROLE), 200));
-        var departmentSaved = data(call("PUT", departmentRoles, token,
+        var userSaved = data(call("POST", userRoles, token, write(version(user), DEPT_ROLE, DISABLED_ROLE), 200));
+        var departmentSaved = data(call("POST", departmentRoles, token,
                 write(version(department), DEPT_ROLE, DISABLED_ROLE), 200));
         String disabled = Long.toString(DISABLED_ROLE);
         assertThat(userSaved.path("directRoles").findValuesAsText("id")).contains(disabled);
@@ -210,11 +210,11 @@ class RbacAuthorizationIntegrationTest {
 
         var otherUser = get("/users/" + USER_A, token, 200);
         var otherDepartment = get("/departments/" + A, token, 200);
-        call("PUT", "/users/" + USER_A + "/roles", token, write(version(otherUser), DISABLED_ROLE), 422);
-        call("PUT", "/departments/" + A + "/roles", token, write(version(otherDepartment), DISABLED_ROLE), 422);
+        call("POST", "/users/" + USER_A + "/roles", token, write(version(otherUser), DISABLED_ROLE), 422);
+        call("POST", "/departments/" + A + "/roles", token, write(version(otherDepartment), DISABLED_ROLE), 422);
 
-        var userRemoved = data(call("PUT", userRoles, token, write(version(userSaved), DEPT_ROLE), 200));
-        var departmentRemoved = data(call("PUT", departmentRoles, token, write(version(departmentSaved)), 200));
+        var userRemoved = data(call("POST", userRoles, token, write(version(userSaved), DEPT_ROLE), 200));
+        var departmentRemoved = data(call("POST", departmentRoles, token, write(version(departmentSaved)), 200));
         assertThat(userRemoved.path("directRoles").findValuesAsText("id")).doesNotContain(disabled);
         assertThat(departmentRemoved.path("roles").isEmpty()).isTrue();
     }
@@ -294,10 +294,10 @@ class RbacAuthorizationIntegrationTest {
         call("POST", path, admin, Map.of("version", version(user), "newPassword", reset), 200);
 
         String token = login(account, reset).path("accessToken").asText();
-        assertPasswordValidation(call("PUT", "/auth/password", token,
+        assertPasswordValidation(call("POST", "/auth/password", token,
                 Map.of("currentPassword", reset, "newPassword", "34567"), 422), "newPassword");
         String changed = "345678";
-        call("PUT", "/auth/password", token, Map.of("currentPassword", reset, "newPassword", changed), 200);
+        call("POST", "/auth/password", token, Map.of("currentPassword", reset, "newPassword", changed), 200);
         assertThat(login(account, changed).path("user").path("id")).isEqualTo(user.path("id"));
     }
 

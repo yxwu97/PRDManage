@@ -2,7 +2,6 @@
 """Build immutable PRDManage releases and activate them in the local StackPilot workspace."""
 import argparse
 from datetime import datetime, timedelta, timezone
-import fcntl
 import gzip
 import hashlib
 import json
@@ -38,7 +37,8 @@ def digest(path):
 
 
 def run(*args, cwd=ROOT):
-    subprocess.run(args, cwd=cwd, check=True)
+    executable = shutil.which(args[0]) or args[0]
+    subprocess.run([executable, *args[1:]], cwd=cwd, check=True)
 
 
 def build(package, destination):
@@ -67,7 +67,10 @@ def build(package, destination):
             tar.add(web, arcname='.')
         jar = stage / f'prdmanage-backend-{version}.jar'
         shutil.copyfile(BACK / 'target' / jar.name, jar)
-        (stage / 'application.jar').symlink_to(jar.name)
+        if os.name == 'nt':
+            os.link(jar, stage / 'application.jar')
+        else:
+            (stage / 'application.jar').symlink_to(jar.name)
         migrations = []
         for path in sorted((BACK / 'src/main/resources/db/migration').glob('V*__*.sql')):
             data = b''.join(path.read_bytes().splitlines())
@@ -173,7 +176,13 @@ def main():
     RELEASE.mkdir(exist_ok=True)
     destination = RELEASE / ('v' + version)
     with (RELEASE / '.publish.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == 'nt':
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if not args.activate_only:
             build(package, destination)
         if not args.build_only:

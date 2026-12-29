@@ -65,6 +65,9 @@ public class RoleService {
     @Transactional
     public Role create(RoleWrite data, long actor) {
         String code = SystemChecks.code(data.roleCode(), "roleCode");
+        if (com.prdmanage.module.performance.review.ReviewTemplates.NAMES.containsKey(code.toUpperCase(java.util.Locale.ROOT))
+                || java.util.Set.of("支持组员","支持组长","研发组员","研发组长").contains(data.name().strip()))
+            throw SystemChecks.field("name","绩效角色由独立目录管理");
         long id = mapper.insert(code, data, clock.utcDateTime());
         audit.record(actor, "ROLE", id, "CREATE");
         return get(id);
@@ -74,6 +77,9 @@ public class RoleService {
     public Role update(long id, RoleWrite data, long actor) {
         var before = lock(id, data.version());
         String code = SystemChecks.code(data.roleCode(), "roleCode");
+        if (com.prdmanage.module.performance.review.ReviewTemplates.NAMES.containsKey(code.toUpperCase(java.util.Locale.ROOT))
+                || java.util.Set.of("支持组员","支持组长","研发组员","研发组长").contains(data.name().strip()))
+            throw SystemChecks.field("name","绩效角色由独立目录管理");
         if (before.systemAdministrator() || (before.builtin() && !before.roleCode().equals(code))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "OPERATION_FORBIDDEN", "系统预置角色受保护");
         }

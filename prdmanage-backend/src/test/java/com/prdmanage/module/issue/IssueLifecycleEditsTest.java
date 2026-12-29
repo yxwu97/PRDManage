@@ -153,14 +153,15 @@ class IssueLifecycleEditsTest {
         var summary = new Summary(1L, "ISSUE-1", "工单", Type.REQUIREMENT, CLOSED,
                 null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null,
-                10L, "提报人", ACTUAL.minusDays(10), null, null, ACTUAL, BUSINESS, null, NOW, 0L, List.of());
+                10L, "提报人", ACTUAL.minusDays(10), null, null, ACTUAL, BUSINESS, null, NOW, 0L, List.of(), true);
         var detail = new Detail(summary.withOwners(List.of()), "<p>工单</p>", null, null,
                 null, null, null, null, null, null, null, null, 13L, "关闭人",
-                List.of(), List.of(), List.of(), false, null, null, null, null);
+                List.of(), List.of(), List.of(), null, null, null, null);
         var strictJson = new ObjectMapper().findAndRegisterModules()
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
         var result = strictJson.readTree(strictJson.writeValueAsString(detail));
+        assertThat(result.path("hasOaSource").booleanValue()).isTrue();
         assertThat(result.path("actualCompletionDate").asText()).isEqualTo(ACTUAL.toString());
         assertThat(result.path("closedOn").asText()).isEqualTo(BUSINESS.toString());
         assertThat(detail.actualCompletionDate()).isEqualTo(ACTUAL);

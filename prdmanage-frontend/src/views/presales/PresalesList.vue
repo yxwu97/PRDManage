@@ -3,7 +3,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { IssueBatchStatusResult, IssueBatchTarget } from '../../api/issue'
 import { presalesReasonLabels } from '../../api/oaSync'
-import { presalesApi, type PresalesQuery, type PresalesSupport } from '../../api/presales'
+import SupportTabs from './SupportTabs.vue'
+import { supportLabels, type SupportWorkflow } from '../../api/supportTypes'
+import { supportApi, type PresalesQuery, type PresalesSupport } from '../../api/presales'
 import { allPages, projectApi, type Project } from '../../api/rd'
 import { dictionaryApi, type DictionaryItem } from '../../api/system'
 import BusinessResults from '../../components/common/BusinessResults.vue'
@@ -32,6 +34,11 @@ import { idFrom, objectBackLabel } from '../rd/presentation'
 import PresalesInfo from './PresalesInfo.vue'
 import { presalesDictionaries, presalesSorts, presalesStatuses } from './presentation'
 
+const props = defineProps<{ workflowType: SupportWorkflow }>()
+const workflowType = props.workflowType
+const label = supportLabels[workflowType]
+const serviceDates = workflowType === 'SER01' || workflowType === 'SER02'
+const presalesApi = supportApi(workflowType)
 const route = useRoute()
 const returningToList = useListReturn()
 const session = useSessionStore()
@@ -48,19 +55,20 @@ const statuses = (Array.isArray(route.query.status) ? route.query.status : [rout
   .flatMap(value => typeof value === 'string' ? value.split(',') : [])
 const status = Object.keys(presalesStatuses).filter(value => statuses.includes(value)).join(',')
 const defaults = {
-  q: '', status, oaPending: '', importanceItemId: '', urgencyItemId: '',
+  q: queryText('q'), status, oaPending: '', importanceItemId: '', urgencyItemId: '',
   rdProjectId: idFrom(route.query.rdProjectId) ?? '', integrationProjectId: idFrom(route.query.integrationProjectId) ?? '',
   productId: idFrom(route.query.productId) ?? '', deviceModelId: idFrom(route.query.deviceModelId) ?? '',
   softwareProductId: idFrom(route.query.softwareProductId) ?? '',
   proposedBy: idFrom(route.query.proposedBy) ?? '', proposedFrom: dateFrom(queryText('proposedFrom')), proposedTo: dateFrom(queryText('proposedTo')),
   ownerId, unassignedOwner, overdue: queryText('overdue') === 'true' ? 'true' : '', unlinked: '',
   superOverdue: queryText('superOverdue') === 'true' ? 'true' : '',
+  expectedFrom: dateFrom(queryText('expectedFrom')), expectedTo: dateFrom(queryText('expectedTo')),
   completedFrom: dateFrom(queryText('completedFrom')), completedTo: dateFrom(queryText('completedTo')),
 }
 const hasExternalFilters = Boolean(drillBack.value) || Object.values(defaults).some(Boolean)
-const cacheKey = hasExternalFilters ? 'presales-supports-' + JSON.stringify([drillBack.value, ...Object.values(defaults)]) : 'presales-supports'
+const cacheKey = 'support:' + session.user?.id + ':' + workflowType
 const { state, query, reset, changeSize, changeSort } = useListState(cacheKey, defaults,
-  { reset: hasExternalFilters && !returningToList })
+  { reset: hasExternalFilters && !returningToList && !route.query.tab })
 const statusChoices = computed(() => {
   const selected = state.draft.status
   if (!selected.includes(',') || Object.hasOwn(statusFilters, selected)) return statusFilters
@@ -80,6 +88,8 @@ const filters = computed<PresalesQuery>(() => {
     proposedTo: applied.proposedTo || undefined, ownerId: applied.ownerId || undefined,
     unassignedOwner: applied.unassignedOwner === 'true', overdue: applied.overdue === 'true',
     superOverdue: applied.superOverdue === 'true',
+    expectedFrom: serviceDates && applied.expectedFrom || undefined,
+    expectedTo: serviceDates && applied.expectedTo || undefined,
     completedFrom: applied.completedFrom || undefined, completedTo: applied.completedTo || undefined,
     unlinked: applied.unlinked === 'true',
   }
@@ -89,7 +99,10 @@ const projects = ref<Project[]>([])
 const dictionaries = ref<DictionaryItem[][]>([])
 const checked = ref(new Set<string>())
 const batch = ref<{ target: IssueBatchTarget; rows: PresalesSupport[] }>()
-const allChecked = computed(() => rows.value.length > 0 && checked.value.size === rows.value.length)
+const editableRows = computed(() => session.can('PRESALES_SUPPORT', 'EDIT')
+  ? rows.value.filter(row => row.hasOaSource === false) : [])
+const canBatch = computed(() => editableRows.value.length > 0)
+const allChecked = computed(() => canBatch.value && editableRows.value.every(row => checked.value.has(row.id)))
 const partlyChecked = computed(() => checked.value.size > 0 && !allChecked.value)
 const selected = ref<PresalesSupport>()
 const drawerOpen = ref(false)
@@ -140,16 +153,17 @@ function refresh() {
 }
 
 function checkRow(id: string, selected: boolean) {
-  if (selected) checked.value.add(id)
+  if (selected && editableRows.value.some(row => row.id === id)) checked.value.add(id)
   else checked.value.delete(id)
 }
 
 function checkPage(event: Event) {
-  checked.value = new Set((event.target as HTMLInputElement).checked ? rows.value.map(row => row.id) : [])
+  checked.value = new Set((event.target as HTMLInputElement).checked ? editableRows.value.map(row => row.id) : [])
 }
 
 function confirmBatch(target: IssueBatchTarget) {
-  const selectedRows = rows.value.filter(row => checked.value.has(row.id))
+  if (loading.value || failure.value) return
+  const selectedRows = editableRows.value.filter(row => checked.value.has(row.id))
   if (!selectedRows.length) {
     notify(target === 'CLOSED' ? '请先选择要标志关闭的记录' : '请先选择要标志解决的记录')
     return
@@ -173,10 +187,10 @@ function showIntegrationProject(id: string) {
 }
 
 function supportLink(row: PresalesSupport, edit = false) {
-  return { path: '/presales-supports/' + row.id + (edit ? '/edit' : ''), query: { from: route.fullPath } }
+  return { path: '/presales-supports/' + row.id + (edit ? '/edit' : ''), query: { workflowType, from: route.fullPath } }
 }
 
-watch([filters, () => state.pageNum, () => state.pageSize, () => state.sort, () => rows.value], clearSelection, { flush: 'sync' })
+watch([filters, () => state.pageNum, () => state.pageSize, () => state.sort, () => rows.value, canBatch], clearSelection, { flush: 'sync' })
 onMounted(loadOptions)
 </script>
 
@@ -185,12 +199,8 @@ onMounted(loadOptions)
     <RouterLink class="text-button" data-page-return :to="drillBack">← {{ objectBackLabel(drillBack, '返回') }}</RouterLink>
   </div>
   <div class="actions page-actions">
-    <HistoricalStatusDialog v-if="session.user?.systemAdmin" mode="presales" @completed="refresh" />
-    <OaSyncDialog v-if="session.user?.systemAdmin" mode="presales" @finished="refresh" />
-    <RouterLink v-if="session.can('PRESALES_SUPPORT', 'CREATE')" class="button primary" :to="{ path: '/presales-supports/new', query: {
-      from: route.fullPath, rdProjectId: filters.rdProjectId, integrationProjectId: filters.integrationProjectId,
-      productId: filters.productId, deviceModelId: filters.deviceModelId, softwareProductId: filters.softwareProductId,
-    } }">新建售前支持</RouterLink>
+    <HistoricalStatusDialog v-if="workflowType === 'SER01' && session.user?.systemAdmin && rows.some(row => row.hasOaSource === false)" mode="presales" @completed="refresh" />
+    <OaSyncDialog v-if="session.user?.systemAdmin" mode="presales" :workflow-type="workflowType" @finished="refresh" />
   </div>
   <ListFilters @query="query" @reset="reset">
     <label class="filter-field">名称或编号<input v-model="state.draft.q" maxlength="200" placeholder="输入名称或编号" /></label>
@@ -219,6 +229,10 @@ onMounted(loadOptions)
     </div>
     <label class="filter-field">提出起始日<input v-model="state.draft.proposedFrom" type="date" min="1000-01-01" max="9999-12-31" /></label>
     <label class="filter-field">提出截止日<input v-model="state.draft.proposedTo" type="date" min="1000-01-01" max="9999-12-31" /></label>
+    <template v-if="serviceDates">
+      <label class="filter-field">预计完成起始日<input v-model="state.draft.expectedFrom" type="date" min="1000-01-01" max="9999-12-31" /></label>
+      <label class="filter-field">预计完成截止日<input v-model="state.draft.expectedTo" type="date" min="1000-01-01" max="9999-12-31" /></label>
+    </template>
     <label class="filter-field">完成起始日<input v-model="state.draft.completedFrom" type="date" min="1000-01-01" max="9999-12-31" /></label>
     <label class="filter-field">完成截止日<input v-model="state.draft.completedTo" type="date" min="1000-01-01" max="9999-12-31" /></label>
     <label class="form-check"><input v-model="state.draft.unlinked" type="checkbox" true-value="true" false-value=""
@@ -227,24 +241,25 @@ onMounted(loadOptions)
     <label class="form-check"><input v-model="state.draft.overdue" type="checkbox" true-value="true" false-value="" />仅逾期未关闭</label>
     <label class="form-check"><input v-model="state.draft.superOverdue" type="checkbox" true-value="true" false-value="" />仅超级逾期</label>
   </ListFilters>
-  <BusinessResults title="售前技术支持清单" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
+  <SupportTabs />
+  <BusinessResults :title="label + '清单'" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
     :loading="loading" :failure="failure" @retry="refresh" @page="state.pageNum = $event" @size="changeSize">
     <template #actions>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="presalesSorts" @update:model-value="changeSort" /></label>
-      <button v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="button" type="button" :disabled="loading" @click="confirmBatch('CLOSED')">标志关闭</button>
-      <button v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="button" type="button" :disabled="loading" @click="confirmBatch('RESOLVED')">标志解决</button>
-      <button v-if="session.can('PRESALES_SUPPORT', 'EXPORT')" class="button" type="button" @click="exportOpen = true">导出</button>
+      <button v-if="canBatch" class="button" type="button" :disabled="loading || !!failure" @click="confirmBatch('CLOSED')">标志关闭</button>
+      <button v-if="canBatch" class="button" type="button" :disabled="loading || !!failure" @click="confirmBatch('RESOLVED')">标志解决</button>
+      <button v-if="session.can('PRESALES_SUPPORT', 'EXPORT')" class="button" type="button" :disabled="loading || !!failure" @click="exportOpen = true">导出</button>
     </template>
     <table>
       <thead><tr>
-        <th v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="presales-check"><input type="checkbox" aria-label="选择本页售前支持"
+        <th v-if="canBatch" class="presales-check"><input type="checkbox" :aria-label="'选择本页' + label"
           :checked="allChecked" :indeterminate.prop="partlyChecked" @change="checkPage" /></th>
-        <th>售前支持编号</th><th class="table-name integration-project-name">关联集成项目</th><th class="table-title">售前支持名称</th>
+        <th>{{ label }}编号</th><th class="table-name integration-project-name">关联集成项目</th><th class="table-title">{{ label }}名称</th>
         <th>重要程度</th><th>紧急程度</th><th>处理状态</th>
         <th class="table-summary">责任人</th><th>提出日期</th><th>预计完成日期</th><th>要求完成日期</th><th>实际完成日期</th><th>操作</th>
       </tr></thead>
       <tbody><tr v-for="row in rows" :key="row.id">
-        <td v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="presales-check"><input type="checkbox" :aria-label="'选择售前支持 ' + row.supportNo"
+        <td v-if="canBatch" class="presales-check"><input v-if="row.hasOaSource === false" type="checkbox" :aria-label="'选择' + label + ' ' + row.supportNo"
           :checked="checked.has(row.id)" @change="checkRow(row.id, ($event.target as HTMLInputElement).checked)" /></td>
         <td class="mono">{{ row.supportNo }}</td>
         <td class="table-name integration-project-name">
@@ -261,13 +276,13 @@ onMounted(loadOptions)
         <td class="table-date">{{ row.requiredCompletionDate || '—' }}</td>
         <td class="table-date">{{ row.actualCompletionDate || '—' }}</td>
         <td><div class="actions"><RouterLink class="text-button" :to="supportLink(row)">详情</RouterLink>
-          <RouterLink v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="text-button" :to="supportLink(row, true)">编辑</RouterLink></div></td>
+          <RouterLink v-if="row.hasOaSource === false && session.can('PRESALES_SUPPORT', 'EDIT')" class="text-button" :to="supportLink(row, true)">编辑</RouterLink></div></td>
       </tr></tbody>
     </table>
   </BusinessResults>
-  <IssueBulkStatusDialog v-if="batch" :target="batch.target" :rows="batch.rows" :submit-batch="presalesApi.batchStatus"
+  <IssueBulkStatusDialog v-if="batch && canBatch" :target="batch.target" :rows="batch.rows" :submit-batch="presalesApi.batchStatus"
     @close="batch = undefined" @completed="batchCompleted" @reload="refresh" />
-  <DetailsDrawer v-model="drawerOpen" title="售前技术支持概览">
+  <DetailsDrawer v-model="drawerOpen" :title="label + '概览'">
     <LoadFeedback :loading="drawerResult.loading.value" :failure="drawerResult.failure.value" @retry="drawerResult.reload">
       <PresalesInfo v-if="selected" :support="selected" />
     </LoadFeedback>
@@ -275,7 +290,7 @@ onMounted(loadOptions)
   </DetailsDrawer>
   <IntegrationProjectDrawer v-model="integrationDrawerOpen" :project-id="integrationProjectId" :from="route.fullPath" />
   <PersonDetailDrawer v-model="personDrawerOpen" :user-id="selectedPersonId" :from="route.fullPath" />
-  <ExportDialog v-model="exportOpen" resource="presales-supports" :filters="{ ...filters }"
+  <ExportDialog v-model="exportOpen" resource="presales-supports" :filters="{ ...filters, workflowType }"
     :sort="state.sort || undefined" :page-num="state.pageNum" :page-size="state.pageSize" />
 </template>
 

@@ -91,19 +91,32 @@ public final class PerformanceEvaluationRules {
 
     public static SqlScope peopleScope(PermissionService permissions, CurrentUser actor, String moduleCode,
                                        String personAlias) {
+        return peopleScope(permissions, actor, moduleCode, personAlias, "performance");
+    }
+
+    public static SqlScope adjustmentPeopleScope(PermissionService permissions, CurrentUser actor, String personAlias) {
+        var reviews = peopleScope(permissions, actor, "PERFORMANCE", personAlias);
+        var adjustments = peopleScope(permissions, actor, ADJUSTMENT_MODULE, personAlias, "adjustment");
+        var params = new java.util.HashMap<String,Object>(reviews.parameters());
+        params.putAll(adjustments.parameters());
+        return new SqlScope("(" + reviews.predicate() + ") AND (" + adjustments.predicate() + ")", params);
+    }
+
+    private static SqlScope peopleScope(PermissionService permissions, CurrentUser actor, String moduleCode,
+                                        String personAlias, String prefix) {
         String scope = permissions.effectiveScope(actor, moduleCode);
         return switch (scope == null ? "" : scope) {
             case ALL -> EVERYONE;
-            case SELF -> new SqlScope(personAlias + ".id=:performanceActorId", Map.of("performanceActorId", actor.id()));
+            case SELF -> new SqlScope(personAlias + ".id=:" + prefix + "ActorId", Map.of(prefix + "ActorId", actor.id()));
             case DEPT_ONLY, DEPT_AND_SUB -> departmentScope(personAlias,
-                    permissions.accessibleDepartmentIds(actor.id(), scope));
+                    permissions.accessibleDepartmentIds(actor.id(), scope), prefix + "DepartmentIds");
             default -> NO_ONE;
         };
     }
 
-    private static SqlScope departmentScope(String personAlias, List<Long> departments) {
-        return departments.isEmpty() ? NO_ONE : new SqlScope(personAlias + ".department_id IN (:performanceDepartmentIds)",
-                Map.of("performanceDepartmentIds", departments));
+    private static SqlScope departmentScope(String personAlias, List<Long> departments, String parameter) {
+        return departments.isEmpty() ? NO_ONE : new SqlScope(personAlias + ".department_id IN (:" + parameter + ")",
+                Map.of(parameter, departments));
     }
 
     public static String candidate(String issueAlias, String monthStartSql, String statEndDateSql) {

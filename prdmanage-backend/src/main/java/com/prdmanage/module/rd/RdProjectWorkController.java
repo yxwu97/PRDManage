@@ -62,7 +62,8 @@ class RdProjectWorkController {
         return Result.ok(members.create(actor, projectId, input));
     }
 
-    @PutMapping("/members/{userId}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/members/{userId}")
     Result<Member> editMember(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
                               @PathVariable @Positive long userId, @Valid @RequestBody MemberWrite input) {
         return Result.ok(members.update(actor, projectId, userId, input));
@@ -95,7 +96,8 @@ class RdProjectWorkController {
         return Result.ok(packages.create(actor, projectId, input));
     }
 
-    @PutMapping("/task-packages/{packageId}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/task-packages/{packageId}")
     Result<TaskPackage> editPackage(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
                                     @PathVariable @Positive long packageId, @Valid @RequestBody PackageWrite input) {
         return Result.ok(packages.update(actor, projectId, packageId, input));

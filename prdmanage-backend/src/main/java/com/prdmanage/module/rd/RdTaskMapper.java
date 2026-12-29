@@ -1,5 +1,7 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.performance.review.ReviewSourceLock;
+
 import com.prdmanage.module.access.ObjectScopePolicy.SqlScope;
 import com.prdmanage.module.rd.RdTypes.OwnerRef;
 import com.prdmanage.module.rd.RdTypes.PredecessorRef;
@@ -178,6 +180,7 @@ class RdTaskMapper {
     }
 
     long insert(long projectId, String number, TaskWrite input, TaskLinks links, TaskSchedule schedule, LocalDateTime now) {
+        ReviewSourceLock.lock(jdbc);
         var key = new GeneratedKeyHolder();
         fields("""
                 INSERT INTO t_rd_task(project_id,package_id,source_issue_id,priority_item_id,sort_order,
@@ -190,6 +193,7 @@ class RdTaskMapper {
     }
 
     void update(long id, TaskWrite input, TaskLinks links, TaskSchedule schedule, LocalDateTime now) {
+        ReviewSourceLock.rd(jdbc, id);
         RdChecks.updated(fields("""
                 UPDATE t_rd_task SET package_id=:package,source_issue_id=:source,priority_item_id=:priority,
                   name=:name,planned_start_date=:start,planned_end_date=:end,description=:description,
@@ -200,6 +204,7 @@ class RdTaskMapper {
     }
 
     void updateSortOrder(long id, long version, int sortOrder, LocalDateTime now) {
+        ReviewSourceLock.rd(jdbc, id);
         RdChecks.updated(jdbc.sql("""
                 UPDATE t_rd_task SET sort_order=:sortOrder,version=version+1,update_time=:now
                 WHERE id=:id AND version=:version
@@ -208,6 +213,7 @@ class RdTaskMapper {
 
     void transition(LockedTask task, TaskStatus status, LocalDate start, LocalDate end, String deliverable,
                     LocalDateTime now) {
+        ReviewSourceLock.rd(jdbc, task.id());
         RdChecks.updated(jdbc.sql("""
                 UPDATE t_rd_task SET status=:status,actual_start_date=:start,actual_end_date=:end,
                     deliverable=CASE WHEN :status='COMPLETED' THEN :deliverable ELSE deliverable END,

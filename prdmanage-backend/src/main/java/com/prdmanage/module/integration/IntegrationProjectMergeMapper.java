@@ -33,25 +33,31 @@ class IntegrationProjectMergeMapper {
                 """).param("ids", ids).query(MergeCandidate.class).list();
     }
 
+    boolean lockOaDependencies(List<Long> projects) {
+        return lockLinks("t_issue", "t_issue_oa_source", "issue_id", projects)
+                || lockLinks("t_presales_support", "t_presales_oa_source", "support_id", projects);
+    }
+
+    private boolean lockLinks(String table, String sources, String key, List<Long> projects) {
+        var imported = jdbc.sql("""
+                SELECT src.%s IS NOT NULL FROM %s item
+                LEFT JOIN %s src ON src.%s=item.id
+                WHERE item.integration_project_id IN (:ids) ORDER BY item.id FOR UPDATE
+                """.formatted(key, table, sources, key)).param("ids", projects).query(Boolean.class).list();
+        if (imported.contains(true)) return true;
+        // The previous OA matching baseline may still reference a different project.
+        return jdbc.sql("""
+                SELECT %s FROM %s WHERE mapping_values->>'$.projectId' IN (:ids) LIMIT 1 FOR UPDATE
+                """.formatted(key, sources)).param("ids", projects.stream().map(String::valueOf).toList())
+                .query(Long.class).optional().isPresent();
+    }
+
     List<Long> moveIssues(Move move) {
-        var ids = moveRows("t_issue", "integration_project_id", "", move);
-        moveSourceProjects("t_issue_oa_source", move);
-        return ids;
+        return moveRows("t_issue", "integration_project_id", "", move);
     }
 
     List<Long> movePresalesSupports(Move move) {
-        var ids = moveRows("t_presales_support", "integration_project_id", "", move);
-        moveSourceProjects("t_presales_oa_source", move);
-        return ids;
-    }
-
-    private void moveSourceProjects(String table, Move move) {
-        jdbc.sql("""
-                UPDATE %s
-                SET mapping_values=JSON_SET(mapping_values,'$.projectId',CAST(:target AS CHAR))
-                WHERE JSON_UNQUOTE(JSON_EXTRACT(mapping_values,'$.projectId')) IN (:sources)
-                """.formatted(table)).param("target", Long.toString(move.target()))
-                .param("sources", move.sources().stream().map(String::valueOf).toList()).update();
+        return moveRows("t_presales_support", "integration_project_id", "", move);
     }
 
     List<Task> lockTasks(List<Long> projects) {

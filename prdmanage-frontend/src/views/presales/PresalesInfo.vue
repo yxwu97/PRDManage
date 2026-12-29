@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { supportLabels } from '../../api/supportTypes'
 import type { PresalesDetail, PresalesSupport } from '../../api/presales'
 import BusinessStatus from '../../components/common/BusinessStatus.vue'
 import RecordLink from '../../components/common/RecordLink.vue'
@@ -11,8 +12,8 @@ defineProps<{ support: PresalesSupport | PresalesDetail }>()
 
 <template>
   <dl class="record-details">
-    <dt>售前支持编号</dt><dd class="mono">{{ support.supportNo }}</dd>
-    <dt>售前支持名称</dt><dd>{{ support.title }}</dd>
+    <dt>{{ supportLabels[support.workflowType] }}编号</dt><dd class="mono">{{ support.supportNo }}</dd>
+    <dt>{{ supportLabels[support.workflowType] }}名称</dt><dd>{{ support.title }}</dd>
     <dt>处理状态</dt><dd><BusinessStatus :status="support.status" :labels="presalesStatuses" /></dd>
     <dt>重要程度</dt><dd>{{ support.importanceLabel || '—' }}</dd>
     <dt>紧急程度</dt><dd>{{ support.urgencyLabel || '—' }}</dd>
@@ -25,7 +26,7 @@ defineProps<{ support: PresalesSupport | PresalesDetail }>()
       <dd><RecordLink :to="support[association.id] ? association.path + support[association.id] : null"
         :label="support[association.name]" /></dd>
     </template>
-    <dt>提出人</dt><dd>{{ support.proposerName || '—' }}</dd>
+    <dt>提出人</dt><dd>{{ support.proposedBy ? support.proposerName || '—' : '来源未提供' }}</dd>
     <dt>提出日期</dt><dd>{{ support.proposedOn || '—' }}</dd>
     <dt>要求完成日期</dt><dd>{{ support.requiredCompletionDate || '—' }}</dd>
     <dt>预计完成日期</dt><dd>{{ support.expectedCompletionDate || '—' }}</dd>

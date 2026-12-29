@@ -33,12 +33,14 @@ class OaSyncRunController {
     }
 
     private static final MediaType XLSX = MediaType.valueOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    private final OaSyncSettingsService settings;
     private final OaSyncRunService runs;
     private final OaSyncFailureExport failures;
     private final SecurityAuditEvents audit;
 
     OaSyncRunController(OaSyncRunService runs, OaSyncFailureExport failures,
-                        SecurityAuditEvents audit) {
+                        SecurityAuditEvents audit, OaSyncSettingsService settings) {
+        this.settings = settings;
         this.audit = audit;
         this.runs = runs;
         this.failures = failures;
@@ -47,27 +49,32 @@ class OaSyncRunController {
     @PostMapping
     ResponseEntity<Result<OaSyncRunService.Started>> start(@AuthenticationPrincipal CurrentUser actor,
                                                            @RequestBody(required = false) StartRequest input) {
+        settings.requireManager(actor);
         String overrideStartDate = input == null ? null : input.overrideStartDate();
         return ResponseEntity.accepted().body(Result.ok(runs.start(actor, overrideStartDate)));
     }
 
     @PostMapping("/{runId}/cancel")
     Result<OaSyncRunMapper.Snapshot> cancel(@PathVariable String runId, @AuthenticationPrincipal CurrentUser actor) {
+        settings.requireManager(actor);
         return Result.ok(runs.cancel(IssueChecks.id(runId, "runId"), actor));
     }
 
     @GetMapping("/latest")
-    Result<OaSyncRunMapper.Snapshot> latest() {
+    Result<OaSyncRunMapper.Snapshot> latest(@AuthenticationPrincipal CurrentUser actor) {
+        settings.requireManager(actor);
         return Result.ok(runs.latest());
     }
 
     @GetMapping("/{runId}")
-    Result<OaSyncRunMapper.Snapshot> get(@PathVariable String runId) {
+    Result<OaSyncRunMapper.Snapshot> get(@PathVariable String runId, @AuthenticationPrincipal CurrentUser actor) {
+        settings.requireManager(actor);
         return Result.ok(runs.get(IssueChecks.id(runId, "runId")));
     }
 
     @GetMapping("/{runId}/failures.xlsx")
     ResponseEntity<StreamingResponseBody> download(@PathVariable String runId, @AuthenticationPrincipal CurrentUser actor) {
+        settings.requireManager(actor);
         long id = IssueChecks.id(runId, "runId");
         var snapshot = failures.requireExportable(id);
         audit.failureExport(actor.id(), FailureSource.OA_SYNC_RUN, id);

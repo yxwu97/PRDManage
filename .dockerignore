@@ -1,0 +1,4 @@
+**
+!prdmanage-backend/
+!prdmanage-backend/target/
+!prdmanage-backend/target/prdmanage-backend-*.jar

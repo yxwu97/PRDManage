@@ -1,5 +1,8 @@
 package com.prdmanage.module.performance.adjustment;
 
+import com.prdmanage.module.performance.review.LegacyPeriodPolicy;
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.file.UploadPurpose.PERF_ADJUSTMENT_ATTACHMENT;
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.ADJUSTMENT_MODULE;
 import static com.prdmanage.module.performance.adjustment.PerformanceAdjustmentTypes.*;
@@ -51,7 +54,7 @@ class PerformanceAdjustmentServiceTest {
     private final OperationAudit audit = mock(OperationAudit.class);
     private final BusinessClock clock = mock(BusinessClock.class);
     private final PerformanceAdjustmentService service =
-            new PerformanceAdjustmentService(mapper, permissions, access, files, audit, clock);
+            new PerformanceAdjustmentService(mapper, permissions, access, files, audit, clock, mock(LegacyPeriodPolicy.class), mock(LegacyReviewReader.class));
 
     @BeforeEach
     void contact() {

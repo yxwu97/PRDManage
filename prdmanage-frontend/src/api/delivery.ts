@@ -67,7 +67,7 @@ export const deliveryApi = {
   detail: (id: EntityId) =>
     request<DeliveryDetail>({ method: 'get', url: `/integration-tasks/${id}` }),
   save: (project: EntityId, data: DeliveryWrite, id?: EntityId) => request<DeliveryDetail>({
-    method: id ? 'put' : 'post', url: `/integration-projects/${project}/tasks` + (id ? `/${id}` : ''), data,
+    method: 'post', url: `/integration-projects/${project}/tasks` + (id ? `/${id}` : ''), data,
   }),
   transition: (id: EntityId, action: DeliveryTaskAction, version: EntityVersion, deliverable?: string) =>
     request<DeliveryDetail>({ method: 'post', url: `/integration-tasks/${id}/transitions`, data: { action, version, deliverable } }),

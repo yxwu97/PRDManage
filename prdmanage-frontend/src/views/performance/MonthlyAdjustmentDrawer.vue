@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onScopeDispose, ref, shallowRef, useTemplateRef } from 'vue'
+import { useSessionStore } from '../../stores/session'
+import { nextTick, onScopeDispose, ref, shallowRef, useTemplateRef } from 'vue'
 import { performanceApi, type AdjustmentDimension, type MonthlyAdjustments } from '../../api/performance'
 import { performanceAdjustmentApi, type AdjustmentDetail } from '../../api/performanceAdjustment'
 import DetailsDrawer from '../../components/common/DetailsDrawer.vue'
@@ -7,11 +8,14 @@ import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { describeError } from '../../composables/useFormFeedback'
 import type { EntityId } from '../../utils/decimalString'
 import { ApiError } from '../../utils/http'
+import { useArchivePolling } from './useArchivePolling'
+import { readArchiveStatus } from '../performanceAdjustment/archiveAccess'
 import AdjustmentRecordFields from '../performanceAdjustment/AdjustmentRecordFields.vue'
 import {
   adjustmentBusinessLabel, adjustmentModuleLabels, compactAdjustmentMonth, formatAdjustmentScore,
 } from '../performanceAdjustment/presentation'
 
+const session = useSessionStore()
 const props = defineProps<{ userId: EntityId; month: string; dimension: AdjustmentDimension }>()
 const open = defineModel<boolean>({ required: true })
 const summary = shallowRef<MonthlyAdjustments>()
@@ -22,7 +26,22 @@ const failure = ref('')
 const unavailable = ref(false)
 const backButton = useTemplateRef('back-button')
 const recordsTable = useTemplateRef('records-table')
+const emit = defineEmits<{ scopeChange: [] }>()
+const archived = !!session.user?.legacyLastMonth
+let accessStamp: string | undefined
+let checking: AbortController | undefined
+let detailRequest: AbortController | undefined
 let requestSequence = 0
+
+function clearRecords() {
+  requestSequence++
+  detailRequest?.abort()
+  summary.value = undefined
+  detail.value = undefined
+  selectedId.value = undefined
+  accessStamp = undefined
+  unavailable.value = false
+}
 
 function startRequest() {
   loading.value = true
@@ -31,21 +50,38 @@ function startRequest() {
   return ++requestSequence
 }
 
-async function load() {
-  summary.value = undefined
-  detail.value = undefined
-  selectedId.value = undefined
-  const request = startRequest()
+async function load(polling = false) {
+  checking?.abort()
+  const check = checking = new AbortController()
+  if (!polling) {
+    clearRecords()
+    startRequest()
+  }
   try {
-    const result = await performanceApi.monthlyAdjustments(props.userId, props.month, props.dimension)
-    if (request !== requestSequence) return
+    // The historical assessment and its adjustment archive have independent scopes.
+    const [result, archive] = await Promise.all([
+      performanceApi.monthlyAdjustments(props.userId, props.month, props.dimension, check.signal),
+      archived ? readArchiveStatus(props.month, check.signal) : undefined,
+    ])
+    if (check.signal.aborted) return
+    if (archive?.accessStamp === 'NO_LEGACY') throw new Error('当前无权查看历史调整。')
+    if (polling && accessStamp === archive?.accessStamp && JSON.stringify(summary.value) === JSON.stringify(result)) return
+    clearRecords()
+    if (polling) emit('scopeChange')
+    accessStamp = archive?.accessStamp
     summary.value = result
+    failure.value = ''
+    loading.value = false
     const first = result.items[0]
-    if (result.adjustmentsVisible && result.items.length === 1 && first) await selectRecord(first.id)
+    if (result.adjustmentsVisible && result.items.length === 1 && first) void selectRecord(first.id)
   } catch (error) {
-    if (request === requestSequence) failure.value = describeError(error)
+    if (check.signal.aborted) return
+    clearRecords()
+    if (archived) emit('scopeChange')
+    loading.value = false
+    failure.value = describeError(error)
   } finally {
-    if (request === requestSequence) loading.value = false
+    if (checking === check) checking = undefined
   }
 }
 
@@ -63,13 +99,22 @@ async function selectRecord(id: EntityId) {
     if (request === requestSequence) backButton.value?.focus()
   })
   try {
-    const result = await performanceAdjustmentApi.get(id)
+    detailRequest?.abort()
+    detailRequest = new AbortController()
+    const result = await performanceAdjustmentApi.get(id, detailRequest.signal)
     if (request !== requestSequence) return
     if (matchesContext(result)) detail.value = result
     else unavailable.value = true
   } catch (error) {
     if (request !== requestSequence) return
-    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) unavailable.value = true
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+      if (archived) {
+        clearRecords()
+        emit('scopeChange')
+        loading.value = false
+      }
+      unavailable.value = true
+    }
     else failure.value = describeError(error)
   } finally {
     if (request === requestSequence) loading.value = false
@@ -91,12 +136,15 @@ function retry() {
   return selectedId.value ? selectRecord(selectedId.value) : load()
 }
 
-onMounted(load)
-onScopeDispose(() => { requestSequence++ })
+useArchivePolling(archived, () => !!checking, load)
+onScopeDispose(() => {
+  checking?.abort()
+  clearRecords()
+})
 </script>
 
 <template>
-  <DetailsDrawer v-model="open" title="绩效调整">
+  <DetailsDrawer v-model="open" :title="session.user?.legacyLastMonth ? '绩效调整 · 历史只读' : '绩效调整'">
     <p v-if="summary && !detail" class="muted adjustment-context">
       {{ summary.displayName }} · {{ summary.month }} · 合计 {{ formatAdjustmentScore(summary.adjustmentScore) }} 分
     </p>
@@ -105,7 +153,7 @@ onScopeDispose(() => { requestSequence++ })
     <LoadFeedback :loading="loading" :failure="failure" @retry="retry">
       <div v-if="unavailable" class="load-feedback">
         <p role="status">这笔调整已变更或当前账号无权查看。请刷新当月记录。</p>
-        <button class="button" type="button" @click="load">刷新记录</button>
+        <button class="button" type="button" @click="load()">刷新记录</button>
       </div>
       <AdjustmentRecordFields v-else-if="detail" :row="detail" />
       <template v-else-if="summary">

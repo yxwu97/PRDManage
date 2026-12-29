@@ -27,7 +27,7 @@ public class OaSyncFailureExport {
     public void write(OaSyncRunMapper.Snapshot run, OutputStream output) throws IOException {
         try (var book = new SXSSFWorkbook(100)) {
             book.setCompressTempFiles(true);
-            var rows = new Rows(book);
+            var rows = new Rows(book, "BSAL05".equals(run.workflowType()));
             String runId = String.valueOf(run.runId());
             long after = 0;
             List<OaSyncRunMapper.Failure> failures;
@@ -54,7 +54,10 @@ public class OaSyncFailureExport {
         private Sheet sheet;
         private int index;
 
-        Rows(SXSSFWorkbook book) {
+        private final boolean applicationDate;
+
+        Rows(SXSSFWorkbook book, boolean applicationDate) {
+            this.applicationDate = applicationDate;
             this.book = book;
             var font = book.createFont();
             font.setFontName("宋体");
@@ -69,7 +72,7 @@ public class OaSyncFailureExport {
             var header = sheet.createRow(0);
             for (int i = 0; i < HEADER.length; i++) {
                 var cell = header.createCell(i);
-                cell.setCellValue(HEADER[i]);
+                cell.setCellValue(i == 3 && applicationDate ? "申请日期" : HEADER[i]);
                 cell.setCellStyle(text);
                 sheet.setColumnWidth(i, WIDTHS[i] * 256);
             }

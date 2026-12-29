@@ -1,5 +1,7 @@
 package com.prdmanage.module.rd.imp;
 
+import com.prdmanage.module.performance.review.ReviewSourceLock;
+
 import static com.prdmanage.module.rd.imp.RdImportTypes.*;
 
 import com.prdmanage.module.rd.RdTypes.Role;
@@ -96,6 +98,7 @@ class RdImportDataMapper {
     }
 
     long insertTask(long project, Long taskPackage, String number, String name, TaskDates dates, LocalDateTime now) {
+        ReviewSourceLock.lock(jdbc);
         var key = new GeneratedKeyHolder();
         long order = jdbc.sql("SELECT COALESCE(MAX(sort_order),0) FROM t_rd_task WHERE project_id=:project")
                 .param("project", project).query(Long.class).single() + 1;
@@ -110,6 +113,7 @@ class RdImportDataMapper {
     }
 
     void updateTask(long id, TaskDates dates, LocalDateTime now) {
+        ReviewSourceLock.rd(jdbc, id);
         taskFields("""
                 UPDATE t_rd_task SET status=:status,planned_end_date=:planned,actual_end_date=:actual,
                     description=:description,update_time=:now,version=version+1 WHERE id=:id
@@ -122,10 +126,12 @@ class RdImportDataMapper {
     }
 
     void removeTaskPeople(long task) {
+        ReviewSourceLock.rd(jdbc, task);
         jdbc.sql("DELETE FROM t_rd_task_participant WHERE task_id=:task").param("task", task).update();
     }
 
     void taskPerson(long task, Role role, long person, LocalDateTime now) {
+        ReviewSourceLock.rd(jdbc, task);
         jdbc.sql("""
                 INSERT INTO t_rd_task_participant(task_id,role,user_id,create_time) VALUES (:task,:role,:person,:now)
                 """).param("task", task).param("role", role.name()).param("person", person).param("now", now).update();

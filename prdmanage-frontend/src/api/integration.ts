@@ -168,7 +168,7 @@ export const integrationApi = {
   projects: (params: ProjectFilter & PageQuery) => request<Page<IntegrationProject>>({ url: '/integration-projects', params }),
   project: (id: string) => request<IntegrationProject>({ url: project(id) }),
   saveProject: (data: ProjectWrite, id?: string) => request<IntegrationProject>({
-    method: id ? 'put' : 'post', url: id ? project(id) : '/integration-projects', data,
+    method: 'post', url: id ? project(id) : '/integration-projects', data,
   }),
   mergePreview: (ids: EntityId[]) => {
     const params = new URLSearchParams()
@@ -193,7 +193,7 @@ export const integrationApi = {
   }),
   contact: (id: string, contactId: string) => request<IntegrationContact>({ url: project(id) + '/contacts/' + contactId }),
   saveContact: (id: string, data: ContactWrite, contactId?: string) => request<IntegrationContact>({
-    method: contactId ? 'put' : 'post', url: project(id) + '/contacts' + (contactId ? '/' + contactId : ''), data,
+    method: 'post', url: project(id) + '/contacts' + (contactId ? '/' + contactId : ''), data,
   }),
   removeContact: (id: string, contactId: string, version: string) => request<null>({
     method: 'delete', url: project(id) + '/contacts/' + contactId, params: { version },
@@ -205,7 +205,7 @@ export const integrationApi = {
     url: project(id) + '/installed-devices/' + deviceId,
   }),
   saveDevice: (id: string, data: InstalledDeviceWrite, deviceId?: string) => request<InstalledDevice>({
-    method: deviceId ? 'put' : 'post',
+    method: 'post',
     url: project(id) + '/installed-devices' + (deviceId ? '/' + deviceId : ''), data,
   }),
   removeDevice: (id: string, deviceId: string, version: string) => request<null>({

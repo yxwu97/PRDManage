@@ -1,5 +1,8 @@
 package com.prdmanage.module.performance.adjustment;
 
+import com.prdmanage.module.performance.review.LegacyPeriodPolicy;
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.ADJUSTMENT_MODULE;
 import static com.prdmanage.module.performance.adjustment.PerformanceAdjustmentTypes.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,7 +50,7 @@ class PerformanceAdjustmentWizardServiceTest {
     private final PerformanceAdjustmentWizardMapper mapper = mock(PerformanceAdjustmentWizardMapper.class);
     private final PerformanceAdjustmentMapper adjustments = mock(PerformanceAdjustmentMapper.class);
     private final PerformanceAdjustmentService scope = new PerformanceAdjustmentService(adjustments, permissions,
-            access, null, null, clock);
+            access, null, null, clock, mock(LegacyPeriodPolicy.class), mock(LegacyReviewReader.class));
     private final PerformanceAdjustmentWizardService wizard =
             new PerformanceAdjustmentWizardService(mapper, adjustments, scope, clock);
 

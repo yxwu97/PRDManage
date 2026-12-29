@@ -146,32 +146,32 @@ export const catalogApi = {
   products: (params: ProductQuery) => request<Page<Product>>({ url: '/products', params }),
   product: (type: ProductType, id: EntityId) => request<Product>({ url: productPath(type, id) }),
   saveProduct: (type: ProductType, data: ProductWrite, id?: EntityId) =>
-    request<Product>({ url: productPath(type, id), method: id ? 'put' : 'post', data }),
+    request<Product>({ url: productPath(type, id), method: 'post', data }),
   related: (type: ProductType, id: EntityId) => request<Product[]>({ url: productPath(type, id) + '/related' }),
   productIssues: (type: ProductType, id: EntityId, params: PageQuery) =>
     request<Page<IssueLink>>({ url: productPath(type, id) + '/issues', params }),
   versions: (id: EntityId) => request<SoftwareVersion[]>({ url: productPath('SOFTWARE', id) + '/versions' }),
   saveVersion: (id: EntityId, data: VersionWrite, versionId?: EntityId) =>
     request<SoftwareVersion>({ url: productPath('SOFTWARE', id) + '/versions' + (versionId ? '/' + versionId : ''),
-      method: versionId ? 'put' : 'post', data }),
+      method: 'post', data }),
   publish: (id: EntityId, versionId: EntityId, data: { version: EntityVersion; releasedOn: string }) =>
     request<Product>({ url: productPath('SOFTWARE', id) + '/versions/' + versionId + '/publish', method: 'post', data }),
   devices: (params: DeviceQuery) => request<Page<Device>>({ url: devicePath(), params }),
   device: (id: EntityId) => request<Device>({ url: devicePath(id) }),
   saveDevice: (data: DeviceWrite, id?: EntityId) =>
-    request<Device>({ url: devicePath(id), method: id ? 'put' : 'post', data }),
+    request<Device>({ url: devicePath(id), method: 'post', data }),
   images: (id: EntityId) => request<ModelImage[]>({ url: devicePath(id) + '/images' }),
   addImage: (id: EntityId, data: { fileId: EntityId; sortOrder: number; version: EntityVersion }) =>
     request<ModelImage>({ url: devicePath(id) + '/images', method: 'post', data }),
   sortImage: (id: EntityId, imageId: EntityId, data: { sortOrder: number; version: EntityVersion }) =>
-    request<ModelImage>({ url: devicePath(id) + '/images/' + imageId, method: 'put', data }),
+    request<ModelImage>({ url: devicePath(id) + '/images/' + imageId, method: 'post', data }),
   thumbnail: (id: EntityId, data: { imageId: EntityId | null; version: EntityVersion }) =>
-    request<Device>({ url: devicePath(id) + '/thumbnail', method: 'put', data }),
+    request<Device>({ url: devicePath(id) + '/thumbnail', method: 'post', data }),
   removeImage: (id: EntityId, imageId: EntityId, version: EntityVersion) =>
     request<Device>({ url: devicePath(id) + '/images/' + imageId, method: 'delete', params: { version } }),
   compatibility: (id: EntityId) => request<Compatibility[]>({ url: devicePath(id) + '/compatibility' }),
   setCompatibility: (id: EntityId, softwareVersionId: EntityId, description: string) =>
-    request<Compatibility[]>({ url: devicePath(id) + '/compatibility/' + softwareVersionId, method: 'put', data: { description } }),
+    request<Compatibility[]>({ url: devicePath(id) + '/compatibility/' + softwareVersionId, method: 'post', data: { description } }),
   removeCompatibility: (id: EntityId, softwareVersionId: EntityId) =>
     request<Compatibility[]>({ url: devicePath(id) + '/compatibility/' + softwareVersionId, method: 'delete' }),
   installed: (id: EntityId, params: PageQuery) =>

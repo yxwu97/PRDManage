@@ -47,6 +47,7 @@ class PerformanceAdjustmentWizardService {
     }
 
     public PageResult<WizardCandidate> candidates(CurrentUser actor, WizardQuery query) {
+        access.requireWizard();
         requirePerson(actor, query.userId());
         requireRelatedModule(query.moduleType());
         if (query.moduleType() == ModuleType.ISSUE && query.category() == CandidateCategory.ALL) {
@@ -134,7 +135,8 @@ class PerformanceAdjustmentWizardService {
         if (module == ModuleType.OTHER) throw SystemChecks.field("moduleType", "其他类无需关联业务");
     }
 
-    private static AssessmentPeriod period(String month, LocalDate today) {
+    private AssessmentPeriod period(String month, LocalDate today) {
+        access.requireMonth(month,today);
         if (month == null) throw SystemChecks.field("assessmentMonth", "请选择考核月份");
         return AssessmentPeriod.of(month, today, "assessmentMonth");
     }

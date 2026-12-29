@@ -22,6 +22,7 @@ public class RoleBootstrapReconciler implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (args.containsOption("review-cutover")) return;
         alignAdmin(clock.utcDateTime());
         assignMissingCollaborators(clock.utcDateTime());
     }

@@ -209,8 +209,9 @@ class DatabaseViewerIntegrationTest {
     void coversAllTablesAndColumnsWithChineseDescriptions() throws Exception {
         var tables = get("tables", adminToken, 200);
         assertThat(tables.path("databaseName").asText()).isEqualTo(SCHEMA);
-        assertThat(tables.path("tableCount").asInt()).isEqualTo(61);
-        assertThat(tables.path("modules").size()).isEqualTo(9);
+        assertThat(tables.path("tableCount").asInt()).isEqualTo(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()", Integer.class));
+        assertThat(tables.path("modules").size()).isEqualTo(10);
         assertThat(named(tables.path("items"), "tableName", "flyway_schema_history")).isNotNull();
         int covered = 0;
         for (var table : tables.path("items")) {
@@ -231,6 +232,18 @@ class DatabaseViewerIntegrationTest {
         assertRdImportSchema();
         System.out.printf("V02 dictionary: %d tables, %d columns, %d Chinese modules.%n",
                 tables.path("tableCount").asInt(), covered, tables.path("modules").size());
+    }
+
+    @Test
+    void expectedDateMetadataIsDocumentedAndHistoricalDatesCannotBeUsedForSorting() throws Exception {
+        for (var entry : Map.of("t_presales_support", "legacy_expected_completion_date",
+                "t_review_cutover", "expected_from_month", "t_review_oa_fact", "expected_state").entrySet()) {
+            String path = "tables/" + entry.getKey() + "/schema";
+            var columns = get(path, adminToken, 200).path("columns");
+            assertThat(named(columns, "columnName", entry.getValue()).path("description").asText()).contains("预计");
+            get(path, readerToken, 403);
+        }
+        assertValidation("tables/t_presales_support/rows?sortBy=legacy_expected_completion_date", "sortBy");
     }
 
     private void assertRdImportSchema() throws Exception {
@@ -422,7 +435,8 @@ class DatabaseViewerIntegrationTest {
         assertThat(connections.path("usagePercent").isNumber()).isTrue();
         assertThat(innodb.path("usagePercent").isNumber()).isTrue();
         assertThat(innodb.path("hitRatioPercent").isNumber()).isTrue();
-        assertThat(snapshot.path("storageSummary").path("tableCount").asInt()).isEqualTo(61);
+        assertThat(snapshot.path("storageSummary").path("tableCount").asInt()).isEqualTo(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()", Integer.class));
         System.out.printf("MySQL %s status captured at %s: 60 tables, Hikari available, connections %s/%s, "
                         + "aborted %s/%s, buffer usage %s%%, hit %s%%%n",
                 snapshot.path("mysqlVersion").asText(), snapshot.path("capturedAt").asText(),

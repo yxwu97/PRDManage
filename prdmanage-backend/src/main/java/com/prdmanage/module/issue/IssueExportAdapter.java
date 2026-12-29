@@ -34,6 +34,9 @@ class IssueExportAdapter implements ExportAdapter {
     @Override
     public ExportRows fetch(CurrentUser actor, ExportRequest request, long offset, int limit) {
         var query = IssueFilter.fromExport(request.filters()).query(actor, access, clock.businessDate(), superOverdueDays);
+        if (request.filters() != null && request.filters().path("operationsOnly").asBoolean(false)) {
+            query = query.operationsOnly();
+        }
         var rows = issues.list(actor, query, IssueFilter.exportSort(request.sort()), offset, limit).stream()
                 .<List<?>>map(row -> Arrays.asList(row.issueNo(), row.title(), row.type().name(), row.status().name(),
                         row.priorityLabel(), row.importanceLabel(), row.urgencyLabel(), row.moduleLabel(),

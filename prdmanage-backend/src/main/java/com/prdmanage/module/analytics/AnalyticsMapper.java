@@ -111,7 +111,8 @@ class AnalyticsMapper {
             predicate = predicate.replaceAll(":" + Pattern.quote(entry.getKey()) + "\\b", ":" + key);
             parameters.put(key, entry.getValue());
         }
-        return "(" + predicate + ")";
+        return "(" + predicate + ")" + (type == TargetType.PRESALES_SUPPORT
+                ? " AND " + alias + ".workflow_type='SER01'" : "");
     }
 
     enum Subject {

@@ -3,6 +3,7 @@ package com.prdmanage.module.presales;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -64,6 +66,7 @@ class PresalesOaSyncIntegrationTest {
     private static final String SALES_SYNC = "/oa-sync/presales";
     private static final String ISSUE_SYNC = "/oa-sync";
     private static final ObjectMapper FIXTURE_JSON = new ObjectMapper();
+    private static final Map<String, JsonNode> LAST_REQUEST = new ConcurrentHashMap<>();
     private static final Map<String, List<JsonNode>> REMOTE = new ConcurrentHashMap<>();
     private static HttpServer fixture;
     private static ExecutorService fixtureWorkers;
@@ -73,6 +76,7 @@ class PresalesOaSyncIntegrationTest {
     @Autowired JdbcClient jdbc;
     @Autowired ObjectMapper json;
     @Autowired BusinessClock clock;
+    @Autowired OaPresalesScheduleAdapter scheduled;
     @SpyBean OperationAudit writes;
     @LocalServerPort int port;
 
@@ -121,8 +125,10 @@ class PresalesOaSyncIntegrationTest {
             try (exchange) {
                 var request = FIXTURE_JSON.readTree(exchange.getRequestBody());
                 String flow = request.path("wftype").asText();
+                LAST_REQUEST.put(flow, request);
                 boolean valid = exchange.getRequestMethod().equals("POST")
-                        && REMOTE.containsKey(flow) && "2026-11-27".equals(request.path("date").asText());
+                        && REMOTE.containsKey(flow) && (List.of("COM04", "BSAL05", "SER02").contains(flow)
+                        || "2026-11-27".equals(request.path("date").asText()));
                 var both = gate;
                 if (valid && both != null) {
                     try {
@@ -157,6 +163,7 @@ class PresalesOaSyncIntegrationTest {
     void resetFixture() {
         gate = null;
         REMOTE.clear();
+        LAST_REQUEST.clear();
     }
 
     @AfterAll
@@ -182,7 +189,7 @@ class PresalesOaSyncIntegrationTest {
         transition(assigned, "RESOLVE", Map.of("solutionHtml", ""), 422);
         var resolved = transition(assigned, "RESOLVE", Map.of("solutionHtml", "<p>本地意见</p>",
                 "reportHtml", "<p>本地报告</p>"), 200);
-        var dated = write("PUT", SUPPORT + "/" + id, reader, Map.of("version", resolved.path("version").asText(),
+        var dated = write("POST", SUPPORT + "/" + id, reader, Map.of("version", resolved.path("version").asText(),
                 "actualCompletionDate", clock.businessDate().toString()), 200);
         var returned = transition(dated, "RETURN", Map.of("reason", "补充信息"), 200);
         assertThat(returned.path("resolvedBy").isNull()).isTrue();
@@ -212,8 +219,9 @@ class PresalesOaSyncIntegrationTest {
         data.putArray("solutionImageFileIds").add(imageIds.get(1));
         data.putArray("reportImageFileIds").add(imageIds.get(2));
         data.putArray("attachmentFileIds").add(attachment);
-        var support = write("POST", SUPPORT, reader, data, 200);
-        assertThat(support.path("supportNo").asText()).matches("SUP-[0-9]{6}");
+        assertThat(write("POST", SUPPORT, reader, data, 409).path("errorCode").asText()).isEqualTo("OA_SOURCE_READ_ONLY");
+        var support = seeded("SER01", reader, readerId, null, data);
+        assertThat(support.path("supportNo").asText()).startsWith("OLD-");
         assertThat(support.path("attachments").size()).isEqualTo(4);
         assertThat(support.path("proposedBy").asText()).isEqualTo(readerId);
         for (String field : List.of("rdProjectId", "integrationProjectId", "productId", "deviceModelId", "softwareProductId")) {
@@ -223,6 +231,401 @@ class PresalesOaSyncIntegrationTest {
         assertThat(binary("/files/" + attachment + "/content", null, null, "GET").statusCode()).isEqualTo(401);
         assertThat(binary("/files/" + attachment + "/content", reader, null, "GET").statusCode()).isEqualTo(200);
         return support;
+    }
+
+    // V36-style hand-created rows must be seeded, never recreated through the OA-only entry.
+    private JsonNode seeded(String flow, String token, String proposer, String oldDate, Object fields) throws Exception {
+        String number = "OLD-" + UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO t_presales_support(workflow_type,support_no,title,status,proposed_by,proposed_on,
+                      requirement_html,expected_completion_date,create_time,update_time)
+                VALUES (?,?,?,'UNASSIGNED',?,?,'<p>旧资料</p>',?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
+                """).params(flow, number, number, proposer, clock.businessDate(), oldDate).update();
+        String id = value("SELECT id FROM t_presales_support WHERE support_no=?", number);
+        ObjectNode body = json.valueToTree(fields);
+        return write("POST", SUPPORT + "/" + id + "?workflowType=" + flow, token, body.put("version", "0"), 200);
+    }
+
+    @Test
+    void legacyDatesRemainPhysicalOnlyAndCannotBeSetOrCleared() throws Exception {
+        for (String flow : List.of("SER01","SER02")) {
+            var support = seeded(flow, reader, readerId, "2026-01-10", Map.of("title", tag + "手工记录" + flow));
+            String id = support.path("id").asText();
+            assertThat(support.path("expectedCompletionDate").isNull()).isTrue();
+            String query = "?workflowType=" + flow;
+            String filter = query + "&q=" + support.path("supportNo").asText();
+            for (String range : List.of("&expectedFrom=2026-01-10","&expectedTo=2026-01-10","&overdue=true")) {
+                assertThat(write("GET", SUPPORT + filter + range, reader, null, 200).path("total").asInt()).isZero();
+            }
+            var input = json.createObjectNode().put("version", support.path("version").asText());
+            for (String date : java.util.Arrays.asList("2026-12-15", "", null)) {
+                write("POST", SUPPORT + "/" + id + query, reader, input.put("expectedCompletionDate", date), 422);
+            }
+            assertThat(value("SELECT expected_completion_date FROM t_presales_support WHERE id=?", id)).isEqualTo("2026-01-10");
+            assertThat(write("GET", SUPPORT + "/" + id + query, reader, null, 200).path("version")).isEqualTo(support.path("version"));
+        }
+    }
+
+    @Test
+    void everyOaWorkflowRejectsTransitionsMixedBatchesAndAttachmentEdits() throws Exception {
+        String number = "READONLY-" + tag;
+        for (String flow : List.of("COM04","SER01","BSAL05","SER02")) {
+            String query = "?workflowType=" + flow;
+            String settings = SALES_SYNC + "/settings" + query;
+            var previous = write("GET", settings, admin, null, 200);
+            write("POST", settings, admin, Map.of("enabled", true, "endpointUrl", endpoint(),
+                    "startDate", "2026-11-27", "timeoutSeconds", 16, "version", previous.path("version").asText()), 200);
+            REMOTE.put(flow, List.of(sales(number, tag + "只读验收", "验收人" + tag)
+                    .put("YONGHMC", tag + "只读验收").put("KEHUMC", tag + "只读验收")
+                    .put("RENWUMC","只读任务").put("RUANJSSNR","只读施工").put("KEHXQMS","只读售后")));
+            var manual = seeded(flow, reader, readerId, null, Map.of("title",tag + "手工对照" + flow));
+            var options = Map.of("mode","DEFAULT");
+            assertThat(runSupported(query, options).path("createdCount").asInt()).isOne();
+            var page = write("GET", SUPPORT + query + "&q=" + number, reader, null, 200);
+            var item = page.path("items").get(0);
+            assertThat(item.path("hasOaSource").asBoolean()).isTrue();
+            String path = SUPPORT + "/" + item.path("id").asText();
+            var rawDetail = binary(path + query, admin, null, "GET");
+            String payload = new String(rawDetail.body(), StandardCharsets.UTF_8);
+            assertThat(payload.split("hasOaSource", -1)).hasSize(2);
+            var original = data(rawDetail, 200);
+            var source = write("GET", path + "/oa-source" + query, admin, null, 200);
+            String version = item.path("version").asText();
+            assertThat(original.path("hasOaSource").asBoolean()).isTrue();
+            var selected = List.of(Map.of("id", manual.path("id").asText(), "version", manual.path("version").asText()),
+                    Map.of("id", item.path("id").asText(), "version", version));
+            for (String token : List.of(reader,admin)) {
+                var writes = Map.of(
+                        path + query, Map.of("version",version, "hasOaSource", false, "attachmentFileIds", List.of(), "participants", owners(readerId)),
+                        path + "/transitions" + query, Map.of("version",version, "action","ASSIGN","participants",owners(readerId)),
+                        SUPPORT + "/batch-status" + query, Map.of("items",selected,"targetStatus","CLOSED","completionDateMode","TODAY"),
+                        path + "/oa-source/acknowledge" + query, Map.of("contentHash",source.path("contentHash").asText()));
+                for (var entry : writes.entrySet()) {
+                    assertThat(write("POST",entry.getKey(),token,entry.getValue(),409).path("errorCode").asText())
+                            .as(entry.getKey()).isEqualTo("OA_SOURCE_READ_ONLY");
+                }
+            }
+            assertThat(write("GET", path + query, admin, null, 200)).isEqualTo(original);
+            assertThat(write("GET", path + "/oa-source" + query, admin, null, 200)).isEqualTo(source);
+            assertThat(write("GET", SUPPORT + "/" + manual.path("id").asText() + query, reader, null, 200)).isEqualTo(manual);
+            assertThat(runSupported(query, options).path("unchangedCount").asInt()).isOne();
+        }
+    }
+
+    @Test
+    void scheduledImportUsesServiceDatesOnFirstArrival() throws Exception {
+        var day = jdbc.sql("SELECT COALESCE(MAX(business_date),DATE('2026-12-01')) FROM t_oa_schedule_round")
+                .query(java.time.LocalDate.class).single().plusDays(1);
+        jdbc.sql("""
+                INSERT INTO t_oa_schedule_round (business_date,planned_at,schedule_version,authorized_by,state)
+                VALUES (?,UTC_TIMESTAMP(3),1,?,'RUNNING')
+                """).params(day, adminId).update();
+        long round = Long.parseLong(value("SELECT id FROM t_oa_schedule_round WHERE business_date=?", day));
+        for (String flow : List.of("COM04","BSAL05","BSCM04","SER01","SER02")) {
+            jdbc.sql("INSERT INTO t_oa_schedule_item(round_id,workflow_type,date_kind,state) VALUES(?,?,?,?)")
+                    .params(round, flow, flow.equals("BSAL05") ? "APPLY" : "ARCHIVE",
+                            flow.startsWith("SER") ? "PENDING" : "SKIPPED").update();
+        }
+        var actor = new com.prdmanage.common.CurrentUser(Long.parseLong(adminId), "ps-admin-" + tag, tag, true);
+        String number = "SCHEDULE-" + tag;
+        for (String flow : List.of("SER01", "SER02")) {
+            String query = "?workflowType=" + flow;
+            String settings = SALES_SYNC + "/settings" + query;
+            var previous = write("GET", settings, admin, null, 200);
+            write("POST", settings, admin, Map.of("enabled", true, "endpointUrl", endpoint(),
+                    "startDate", "2026-11-27", "timeoutSeconds", 16, "version", previous.path("version").asText()), 200);
+            REMOTE.put(flow, List.of(json.createObjectNode().put("DANH", number)
+                    .put("SHENQRQ", "2026-12-01").put("YUJWCRQ", "2026-12-15").put("LIUCZT","未归档")
+                    .put("KEFXQMS", "定时售前").put("KEHXQMS", "定时售后")));
+            assertThat(scheduled.snapshot(flow).starter().start(actor, round)).isTrue();
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> value(
+                    "SELECT state FROM t_oa_schedule_item WHERE round_id=? AND workflow_type=?", round, flow).equals("SUCCEEDED"));
+            var page = write("GET", SUPPORT + query + "&q=" + number, admin, null, 200);
+            assertThat(page.path("total").asInt()).isOne();
+            var first = page.path("items").get(0);
+            assertThat(first.path("expectedCompletionDate").asText()).isEqualTo("2026-12-15");
+            assertThat(first.path("proposerName").asText()).isEqualTo("来源未提供");
+            assertThat(runSupported(query, Map.of("mode","DEFAULT")).path("unchangedCount").asInt()).isOne();
+        }
+    }
+
+    @Test
+    void replaysBothServiceDatesIncludingClearsInvalidValuesAndOldForms() throws Exception {
+        String number = "DATE-" + tag;
+        for (String flow : List.of("SER01","SER02")) {
+            String query = "?workflowType=" + flow;
+            String settings = SALES_SYNC + "/settings" + query;
+            var previous = write("GET", settings, admin, null, 200);
+            write("POST", settings, admin, Map.of("enabled", true, "endpointUrl", endpoint(),
+                    "startDate", "2026-11-27", "timeoutSeconds", 16, "version", previous.path("version").asText()), 200);
+            var incoming = sales(number, tag + "日期核对", "测试员" + tag).put("LIUCZT", "已归档")
+                    .put("GUIDRQ", "2026-12-18").put("YONGHMC", tag + "日期核对")
+                    .put("FUWRY", "测试员" + tag).put("KEHXQMS", "日期验收")
+                    .put("NODENAME", "00结束").put("TJRQ05", "2026-12-17").put("TJRQ05D", "2026-12-17");
+            incoming.remove("YUJWCRQ");
+            var options = Map.of("mode", "DEFAULT");
+            REMOTE.put(flow, List.of(incoming));
+            assertThat(runSupported(query, options).path("createdCount").asInt()).isOne();
+            String id = value("SELECT id FROM t_presales_support WHERE support_no=? AND workflow_type=?", number, flow);
+            String path = SUPPORT + "/" + id;
+            var original = write("GET", path + query, admin, null, 200);
+            assertThat(original.path("expectedCompletionDate").isNull()).isTrue();
+            assertThat(original.path("status").asText()).isEqualTo("CLOSED");
+            long version = original.path("version").asLong();
+            String last = null;
+            for (String input : List.of("2026-12-15","2026-12-16","2026-12-16","absent","2026-02-30","conflict","clear","2026-02-30","2026-12-15")) {
+                ObjectNode row = incoming.deepCopy();
+                if (input.equals("clear")) row.putNull("YUJWCRQ");
+                else if (!input.equals("absent")) row.put("yujwcrq", input.equals("conflict") ? "2026-12-16" : input);
+                REMOTE.put(flow, input.equals("conflict")
+                        ? List.of(row, row.deepCopy().put("yujwcrq","2026-12-15")) : List.of(row));
+                var result = runSupported(query, options);
+                String expected = input.startsWith("2026-12") ? input : input.equals("clear") ? null : last;
+                if (!java.util.Objects.equals(expected, last)) version++;
+                var detail = write("GET", path + query, admin, null, 200);
+                assertThat(detail.path("expectedCompletionDate").asText(null)).as("%s %s", flow, input).isEqualTo(expected);
+                assertThat(detail.path("version").asLong()).isEqualTo(version);
+                assertThat(detail.path("actualCompletionDate")).isEqualTo(original.path("actualCompletionDate"));
+                assertThat(detail.path("proposedOn")).isEqualTo(original.path("proposedOn"));
+                var source = write("GET", path + "/oa-source" + query, admin, null, 200);
+                assertThat(source.path("rawRows").get(0).has("YUJWCRQ")).isEqualTo(!input.equals("absent"));
+                String state = input.startsWith("2026-12") ? "VALUE" : input.equals("clear") ? "CLEARED"
+                        : input.equals("absent") ? "CARRIED" : "INVALID";
+                assertThat(source.path("expectedState").asText()).isEqualTo(state);
+                assertThat(source.path("expectedDate").asText(null)).isEqualTo(expected);
+                if (!java.util.Objects.equals(expected, last)) {
+                    assertThat(oaAuditCount(id, result.path("runId").asText())).isEqualTo("1");
+                }
+                assertThat(value("""
+                        SELECT CONCAT(f.expected_state,':',IFNULL(f.plan_on,'-'))
+                        FROM t_review_observation o JOIN t_review_oa_fact f ON f.id=o.fact_id
+                        WHERE o.workflow_type=? AND o.run_id=? AND o.danh=?
+                        """, flow, result.path("runId").asText(), number)).isEqualTo(state + ":" + (expected == null ? "-" : expected));
+                last = expected;
+            }
+            var current = write("GET", path + query, reader, null, 200);
+            for (String token : List.of(reader, admin)) {
+                for (String date : java.util.Arrays.asList("2026-12-15", "2026-12-16", null)) {
+                    var body = json.createObjectNode().put("version", current.path("version").asText()).put("expectedCompletionDate", date);
+                    assertThat(write("POST", path + query, token, body, 409).path("errorCode").asText()).isEqualTo("OA_SOURCE_READ_ONLY");
+                }
+            }
+            assertThat(write("GET", path + query, reader, null, 200)).isEqualTo(current);
+            var list = write("GET", SUPPORT + query + "&q=" + number + "&expectedFrom=2026-12-15&expectedTo=2026-12-15", reader, null, 200);
+            assertThat(list.path("total").asInt()).isOne();
+            assertThat(list.path("items").get(0).path("expectedCompletionDate").asText()).isEqualTo("2026-12-15");
+            var download = binary(SUPPORT + "/exports", reader, Map.of("filters", Map.of("workflowType", flow, "q", number,
+                    "expectedFrom", "2026-12-15", "expectedTo", "2026-12-15"), "scope", "FILTERED_ALL", "format", "XLSX"), "POST");
+            assertThat(download.statusCode()).isEqualTo(200);
+            try (var book = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(download.body()))) {
+                var sheet = book.getSheetAt(0);
+                assertThat(sheet.getLastRowNum()).isEqualTo(1);
+                assertThat(sheet.getRow(1).getCell(0).toString()).isEqualTo(number);
+                assertThat(new org.apache.poi.ss.usermodel.DataFormatter().formatCellValue(sheet.getRow(1).getCell(14)))
+                        .isEqualTo("2026-12-15");
+            }
+        }
+    }
+
+    @Test
+    void failedBatchCannotChangeTheTrustedDateOrItsNextBaseline() throws Exception {
+        configureFlow(SALES_SYNC, "SER01");
+        String no = "DATE-FAIL-" + tag;
+        var valid = sales(no, tag + "失败对照", "验收员" + tag).put("YUJWCRQ", "2026-12-15");
+        REMOTE.put("SER01", List.of(valid));
+        runSales();
+        var original = byNumber(no);
+        String id = original.path("id").asText();
+        for (String date : List.of("", "2026-12-20")) {
+            var incoming = valid.deepCopy().put("YUJWCRQ", date);
+            REMOTE.put("SER01", List.of(incoming, valid.deepCopy().put("DANH", "")));
+            var failed = done(SALES_SYNC, start(SALES_SYNC), "PARTIAL_FAILED");
+            assertThat(failed.path("failedCount").asInt()).isOne();
+            assertThat(failed.path("failureExportable").asBoolean()).isTrue();
+            assertThat(support(id).path("expectedCompletionDate").asText()).isEqualTo("2026-12-15");
+            assertThat(source(id).path("expectedDate").asText()).isEqualTo("2026-12-15");
+            var absent = valid.deepCopy();
+            absent.remove("YUJWCRQ");
+            REMOTE.put("SER01", List.of(absent));
+            var next = runSales();
+            assertThat(source(id).path("expectedState").asText()).isEqualTo("CARRIED");
+            assertThat(value("""
+                    SELECT f.plan_on FROM t_review_observation o JOIN t_review_oa_fact f ON f.id=o.fact_id
+                    WHERE o.workflow_type='SER01' AND o.run_id=? AND o.danh=?
+                    """, next.path("runId").asText(), no)).isEqualTo("2026-12-15");
+        }
+        REMOTE.put("SER01", List.of(valid.deepCopy().put("YUJWCRQ", "2026-12-20")));
+        var success = runSales();
+        assertThat(oaAuditCount(id, success.path("runId").asText())).isEqualTo("1");
+        assertThat(support(id).path("expectedCompletionDate").asText()).isEqualTo("2026-12-20");
+        assertThat(runSales().path("unchangedCount").asInt()).isOne();
+        assertThat(support(id).path("version").asLong()).isEqualTo(original.path("version").asLong()+1);
+    }
+
+    @Test
+    void terminalAuditFailureRetriesWithoutPollingOrDoublePromotion() throws Exception {
+        configureFlow(SALES_SYNC, "SER01");
+        var row = sales("FINAL-" + tag, tag + "终态重试", "验收员" + tag).put("YUJWCRQ", "2026-12-15");
+        REMOTE.put("SER01", List.of(row));
+        runSales();
+        var original = byNumber("FINAL-" + tag);
+        String id = original.path("id").asText();
+        var failed = new CountDownLatch(1);
+        var retry = new CountDownLatch(1);
+        OperationAudit target = AopTestUtils.getUltimateTargetObject(writes);
+        doAnswer(call -> {
+            failed.countDown();
+            throw new DataAccessResourceFailureException("模拟终态事务回滚");
+        }).doAnswer(call -> {
+            retry.countDown();
+            return call.callRealMethod();
+        }).when(target).record(eq(Long.valueOf(adminId)), eq("PRESALES_SUPPORT"), eq(Long.parseLong(id)),
+                eq("OA_EXPECTED_DATE"), any(JsonNode.class));
+        REMOTE.put("SER01", List.of(row.deepCopy().put("YUJWCRQ", "2026-12-18")));
+        String run = start(SALES_SYNC);
+        try {
+            assertThat(failed.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(retry.await(12, TimeUnit.SECONDS)).isTrue();
+            done(SALES_SYNC, run);
+            assertThat(source(id).path("expectedDate").asText()).isEqualTo("2026-12-18");
+            assertThat(support(id).path("version").asLong()).isEqualTo(original.path("version").asLong() + 1);
+            assertThat(value("SELECT COUNT(*) FROM t_operation_log WHERE target_id=? AND action='OA_EXPECTED_DATE' "
+                    + "AND change_summary->>'$.runId'=?", id, run)).isEqualTo("1");
+        } finally {
+            reset(target);
+        }
+    }
+
+    @Test
+    void cancellationAndRecoveryDiscardDatesAfterTheFirstCommit() throws Exception {
+        configureFlow(SALES_SYNC, "SER01");
+        var first = sales("A-" + tag, tag + "中断对照", "验收员" + tag).put("YUJWCRQ", "2026-12-15");
+        var second = first.deepCopy().put("DANH", "B-" + tag);
+        REMOTE.put("SER01", List.of(first, second));
+        runSales();
+        String id = byNumber("A-" + tag).path("id").asText();
+        long other = byNumber("B-" + tag).path("id").asLong();
+        var original = support(id);
+        String interrupted = null;
+        for (boolean recovery : List.of(false, true)) {
+            var paused = new CountDownLatch(1);
+            var resume = new CountDownLatch(1);
+            OperationAudit target = AopTestUtils.getUltimateTargetObject(writes);
+            doAnswer(call -> {
+                paused.countDown();
+                if (!resume.await(15, TimeUnit.SECONDS)) throw new AssertionError("未恢复同步");
+                return call.callRealMethod();
+            }).when(target).record(eq(Long.valueOf(adminId)), eq("PRESALES_SUPPORT"), eq(other),
+                    eq("OA_UPDATE"), any(JsonNode.class));
+            REMOTE.put("SER01", List.of(first.deepCopy().put("YUJWCRQ", recovery ? "2026-12-20" : ""),
+                    second.deepCopy().put("YUJWCRQ", recovery ? "2026-12-22" : "2026-12-21")));
+            String run = start(SALES_SYNC);
+            try {
+                assertThat(paused.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(support(id).path("expectedCompletionDate").asText()).isEqualTo("2026-12-15");
+                if (recovery) {
+                    com.prdmanage.module.issue.OaSyncRunMapper.forPresales(jdbc, clock, json).recover();
+                } else {
+                    write("POST", SALES_SYNC + "/runs/" + run + "/cancel", admin, null, 200);
+                }
+            } finally {
+                resume.countDown();
+            }
+            done(SALES_SYNC, run, "FAILED");
+            interrupted = run;
+            reset(target);
+            assertThat(source(id).path("expectedDate").asText()).isEqualTo("2026-12-15");
+            assertThat(support(id).path("version")).isEqualTo(original.path("version"));
+            assertThat(value("SELECT COUNT(*) FROM t_operation_log WHERE target_id=? AND action='OA_EXPECTED_DATE' "
+                    + "AND change_summary->>'$.runId'=?", id, run)).isEqualTo("0");
+        }
+        // Replay the exact first row from the interrupted run, including its already-stored hash.
+        String resumed = start(SALES_SYNC);
+        for (int i = 0; i < 20 && resumed.equals(interrupted); i++) {
+            Thread.sleep(100);
+            resumed = start(SALES_SYNC);
+        }
+        done(SALES_SYNC, resumed);
+        assertThat(source(id).path("expectedDate").asText()).isEqualTo("2026-12-20");
+        assertThat(support(id).path("version").asLong()).isEqualTo(original.path("version").asLong() + 1);
+        assertThat(oaAuditCount(id, resumed)).isEqualTo("1");
+        assertThat(runSales().path("unchangedCount").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void alternatingServiceDatesKeepDifferentDaysForTheSameNumber() throws Exception {
+        String no = "CROSS-" + tag;
+        var original = sales(no, tag + "日期对照", "核对员" + tag).put("LIUCZT", "已归档")
+                .put("GUIDRQ","2026-12-18").put("NODENAME","00结束").put("YONGHMC",tag+"日期对照")
+                .put("FUWRY","核对员"+tag).put("KEHXQMS","同号验收")
+                .put("TJRQ05","2026-12-17").put("TJRQ05D","2026-12-17");
+        var ids = new java.util.HashMap<String,String>();
+        var dates = new java.util.HashMap<String,String>();
+        var snapshots = new java.util.HashMap<String,JsonNode>();
+        for (String step : List.of("SER01:15","SER02:16","SER01:14","SER02:-","SER01:-","SER02:16","SER01:15")) {
+            String changed = step.substring(0,5);
+            String day = step.endsWith("-") ? null : "2026-12-" + step.substring(6);
+            String query = "?workflowType=" + changed;
+            if (!ids.containsKey(changed)) {
+                var config = write("GET", SALES_SYNC+"/settings"+query, admin,null,200);
+                write("POST", SALES_SYNC+"/settings"+query,admin,Map.of("enabled",true,"endpointUrl",endpoint(),
+                        "startDate","2026-11-27","timeoutSeconds",16,"version",config.path("version").asText()),200);
+            }
+            REMOTE.put(changed, List.of(original.deepCopy().put("YUJWCRQ",day)));
+            var result = runSupported(query,Map.of("mode","DEFAULT"));
+            assertThat(result.path("createdCount").asInt()).isEqualTo(ids.containsKey(changed) ? 0 : 1);
+            ids.putIfAbsent(changed,value("SELECT id FROM t_presales_support WHERE workflow_type=? AND support_no=?",changed,no));
+            dates.put(changed,day);
+            for (String flow : ids.keySet()) {
+                String wanted = dates.get(flow);
+                String key = "?workflowType="+flow;
+                String path = SUPPORT+"/"+ids.get(flow);
+                var detail = write("GET",path+key,admin,null,200);
+                var source = write("GET",path+"/oa-source"+key,admin,null,200);
+                if (!flow.equals(changed)) assertThat(detail).isEqualTo(snapshots.get(flow));
+                snapshots.put(flow,detail);
+                assertThat(detail.path("expectedCompletionDate").asText(null)).isEqualTo(wanted);
+                assertThat(detail.path("proposedOn").asText()).isEqualTo("2026-11-25");
+                assertThat(source.path("expectedDate").asText(null)).isEqualTo(wanted);
+                assertThat(source.path("rawRows").get(0).path(flow.equals("SER01")?"TJRQ05D":"TJRQ05").asText())
+                        .isEqualTo("2026-12-17");
+                String bound = wanted==null ? "2026-12-15" : wanted;
+                var page = write("GET",SUPPORT+key+"&q="+no+"&expectedFrom="+bound+"&expectedTo="+bound,admin,null,200);
+                assertThat(page.path("total").asInt()).isEqualTo(wanted==null ? 0 : 1);
+                if (wanted!=null) assertThat(page.path("items").get(0).path("id").asText()).isEqualTo(ids.get(flow));
+                var download=binary(SUPPORT+"/exports",admin,Map.of("filters",Map.of("workflowType",flow,"q",no),
+                        "scope","FILTERED_ALL","format","XLSX"),"POST");
+                assertThat(download.statusCode()).isEqualTo(200);
+                try (var book=org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(download.body()))) {
+                    var sheet=book.getSheetAt(0);
+                    assertThat(sheet.getLastRowNum()).isEqualTo(1);
+                    assertThat(sheet.getRow(1).getCell(0).toString()).isEqualTo(no);
+                    assertThat(new org.apache.poi.ss.usermodel.DataFormatter().formatCellValue(sheet.getRow(1).getCell(14)))
+                            .isEqualTo(wanted==null?"":wanted);
+                }
+            }
+        }
+    }
+
+    @Test
+    void legacySourceShowsUnverifiedBasisUntilTheFirstRefresh() throws Exception {
+        configureFlow(SALES_SYNC,"SER01");
+        String no="BASIS-"+tag;
+        var incoming=sales(no,tag+"旧依据","复核人"+tag).put("YUJWCRQ","2026-12-15");
+        REMOTE.put("SER01",List.of(incoming));
+        runSales();
+        String id=byNumber(no).path("id").asText();
+        jdbc.sql("""
+                UPDATE t_presales_oa_source o JOIN t_presales_support s ON s.id=o.support_id
+                SET o.mapping_values=JSON_REMOVE(o.mapping_values,'$.expectedState'),
+                    s.legacy_expected_completion_date='2026-12-10',s.expected_completion_date=NULL
+                WHERE s.id=?
+                """).param(id).update();
+        assertThat(source(id).path("expectedState").asText()).isEqualTo("UNVERIFIED");
+        assertThat(source(id).path("expectedDate").isNull()).isTrue();
+        runSales();
+        assertThat(source(id).path("expectedState").asText()).isEqualTo("VALUE");
+        assertThat(source(id).path("expectedDate").asText()).isEqualTo("2026-12-15");
     }
 
     private void assertCollaboration(JsonNode support) throws Exception {
@@ -263,22 +666,28 @@ class PresalesOaSyncIntegrationTest {
     }
 
     @Test
-    void rejectsDeletingReferencedProjectsAndBatchesAllCompletionDateModes() throws Exception {
+    void protectsIntegrationButUnlinksDeletedRdProjectAndBatchesAllCompletionDateModes() throws Exception {
         var category = value("SELECT id FROM t_dictionary_item WHERE item_code='OA_UNCLASSIFIED'");
         var integration = write("POST", "/integration-projects", reader, Map.of("name", tag + "售前依赖集成",
                 "projectType", "OTHER", "customerTypeItemId", category), 200);
         var rd = write("POST", "/rd-projects", reader, Map.of("name", tag + "售前依赖研发", "projectNo", "PS-RD-" + tag,
                 "projectType", "SOFTWARE", "developmentType", "ITERATION", "projectSize", "SMALL"), 200);
         String due = clock.businessDate().plusDays(2).toString();
-        var referenced = write("POST", SUPPORT, reader, Map.of("title", tag + "依赖验证",
+        var referenced = seeded("SER01", reader, readerId, null, Map.of("title", tag + "依赖验证",
                 "requirementHtml", "<p>待处理</p>", "integrationProjectId", integration.path("id").asText(),
-                "rdProjectId", rd.path("id").asText(), "requiredCompletionDate", due), 200);
+                "rdProjectId", rd.path("id").asText(), "requiredCompletionDate", due));
         assertDependency("/integration-projects", integration);
-        assertDependency("/rd-projects", rd);
+        assertThat(referenced.path("rdProjectId").asText()).isEqualTo(rd.path("id").asText());
+        write("DELETE", "/rd-projects/" + rd.path("id").asText() + "?version=" + rd.path("version").asText(),
+                reader, null, 200);
         var detail = support(referenced.path("id").asText());
         assertThat(detail.path("integrationProjectId").asText()).isEqualTo(integration.path("id").asText());
-        assertThat(detail.path("rdProjectId").asText()).isEqualTo(rd.path("id").asText());
-        var noDate = write("POST", SUPPORT, reader, Map.of("title", tag + "缺完成日期", "requirementHtml", "<p>待处理</p>"), 200);
+        assertThat(detail.path("rdProjectId").isNull()).isTrue();
+        assertThat(detail.path("version").asLong()).isEqualTo(referenced.path("version").asLong() + 1);
+        assertThat(detail.path("supportNo")).isEqualTo(referenced.path("supportNo"));
+        assertThat(detail.path("requiredCompletionDate").asText()).isEqualTo(due);
+        referenced = detail;
+        var noDate = seeded("SER01", reader, readerId, null, Map.of("title", tag + "缺完成日期", "requirementHtml", "<p>待处理</p>"));
         var error = batch("RESOLVED", "REQUIRED", null, 422, referenced, noDate);
         assertThat(error.path("conflicts").get(0).asText()).isEqualTo(noDate.path("supportNo").asText());
         assertThat(support(referenced.path("id").asText()).path("status").asText()).isEqualTo("UNASSIGNED");
@@ -319,10 +728,38 @@ class PresalesOaSyncIntegrationTest {
         assertThat(value("SELECT proposed_by FROM t_issue WHERE issue_no=?", issueNo))
                 .isEqualTo(synchronizedSale.path("proposedBy").asText());
         assertThat(write("GET", ISSUE_SYNC + "/runs/latest", admin, null, 200).path("runId").asText()).isEqualTo(issueRun);
+        String manual = seeded("SER01", reader, readerId, null, Map.of("title",tag + "文档对照")).path("id").asText();
+        assertReadOnlyDocuments("PRESALES_SUPPORT", synchronizedSale.path("id").asText(), manual);
+        assertReadOnlyDocuments("ISSUE", value("SELECT id FROM t_issue WHERE issue_no=?", issueNo), manual);
+    }
+
+    private void assertReadOnlyDocuments(String type, String id, String manual) throws Exception {
+        String category = value("SELECT id FROM t_dictionary_item WHERE item_code='DELIVERY'");
+        String key = tag + "-" + type;
+        var input = Map.of("targetType", type, "targetId", id, "name", "只读关联", "categoryItemId", category,
+                "versionNo", "1.0", "fileId", upload("DOCUMENT_VERSION", false), "clientRequestId", key + "-new");
+        assertThat(write("POST", "/documents", reader, input, 409).path("errorCode").asText()).isEqualTo("OA_SOURCE_READ_ONLY");
+        var batch = write("POST", "/documents/batch", reader, Map.of("items",List.of(input)), 200);
+        assertThat(batch.path("items").get(0).path("error").path("errorCode").asText()).isEqualTo("OA_SOURCE_READ_ONLY");
+        assertThat(value("SELECT COUNT(*) FROM t_document WHERE target_type=? AND target_id=?", type,id)).isEqualTo("0");
+        var prior = write("POST", "/documents", reader, Map.of("targetType", "PRESALES_SUPPORT", "targetId", manual,
+                "name", "旧文档", "categoryItemId", category, "versionNo", "1.0",
+                "fileId", upload("DOCUMENT_VERSION", false), "clientRequestId", key + "-old"), 200);
+        // Simulate a V36 attachment without creating an OA link through the new API.
+        String doc = prior.path("id").asText();
+        jdbc.sql("UPDATE t_document SET target_type=?,target_id=? WHERE id=?").params(type, id, doc).update();
+        var list = write("GET", "/documents?targetType=" + type + "&targetId=" + id, reader, null, 200);
+        assertThat(list.path("items").get(0).path("readOnly").asBoolean()).isTrue();
+        assertThat(write("POST", "/documents/" + doc + "/versions", reader, Map.of("version", prior.path("version").asText(),
+                "versionNo","2.0", "fileId", upload("DOCUMENT_VERSION", false), "clientRequestId", key + "-replace"), 409)
+                .path("errorCode").asText()).isEqualTo("OA_SOURCE_READ_ONLY");
+        assertThat(value("SELECT COUNT(*) FROM t_document_version WHERE document_id=?", doc)).isEqualTo("1");
+        assertThat(binary("/documents/" + doc + "/versions/" + prior.path("savedVersion").path("id").asText()
+                + "/download", reader, null, "GET").statusCode()).isEqualTo(200);
     }
 
     @Test
-    void preservesManualValuesOnUnchangedAndChangedSourceAndAcknowledgesDrift() throws Exception {
+    void preservesPriorManualValuesOnReplayAndRejectsNewChangesAndAcknowledgement() throws Exception {
         configureFlow(SALES_SYNC, "SER01");
         String no = "SER-" + tag + "-REPLAY";
         var incoming = sales(no, tag + "回放验收馆", "陈回放" + tag);
@@ -334,23 +771,29 @@ class PresalesOaSyncIntegrationTest {
         assertThat(original.path("solutionHtml").asText()).contains("处理意见");
         assertThat(original.path("reportHtml").asText()).contains("支持报告");
         var imported = source(id);
-        assertThat(imported.path("rawRows").get(0).size()).isEqualTo(11);
+        assertThat(imported.path("rawRows").get(0).size()).isEqualTo(OaPresalesBatch.FIELDS.size());
         assertThat(imported.path("pendingReasons")).isEmpty();
         assertThat(runSales().path("unchangedCount").asInt()).isOne();
         assertThat(support(id).path("version")).isEqualTo(original.path("version"));
-        var manual = write("PUT", SUPPORT + "/" + id, reader, Map.of("version", original.path("version").asText(),
+        write("POST", SUPPORT + "/" + id, reader, Map.of("version", original.path("version").asText(),
                 "title", "人工标题", "solutionHtml", "<p>人工解决</p>", "reportHtml", "<p>人工报告</p>",
-                "participants", owners(readerId)), 200);
-        jdbc.sql("UPDATE t_presales_oa_source SET pending_conflict=FALSE WHERE support_id=?").param(id).update();
+                "participants", owners(readerId)), 409);
+        assertThat(support(id)).isEqualTo(original);
+        // Emulate divergence saved before the read-only upgrade.
+        jdbc.sql("UPDATE t_presales_support SET title='人工标题',solution_html='<p>人工解决</p>',report_html='<p>人工报告</p>' WHERE id=?")
+                .param(id).update();
+        jdbc.sql("UPDATE t_presales_support_participant SET user_id=? WHERE support_id=? AND role='OWNER'").params(readerId, id).update();
+        var manual = support(id);
         String pendingRun = assertReplay(id, manual, true);
         assertThat(oaAuditCount(id, pendingRun)).isEqualTo("1");
         assertThat(oaAuditCount(id, assertReplay(id, manual, true))).isEqualTo("0");
         var review = source(id);
         write("POST", SUPPORT + "/" + id + "/oa-source/acknowledge", reader,
-                Map.of("contentHash", review.path("contentHash").asText()), 200);
-        var unrelated = write("PUT", SUPPORT + "/" + id, reader,
-                Map.of("version", manual.path("version").asText(), "description", "无关说明"), 200);
-        assertReplay(id, unrelated, false);
+                Map.of("contentHash", review.path("contentHash").asText()), 409);
+        assertThat(source(id)).isEqualTo(review);
+        write("POST", SUPPORT + "/" + id, reader,
+                Map.of("version", manual.path("version").asText(), "description", "无关说明"), 409);
+        assertReplay(id, manual, true);
         REMOTE.put("SER01", List.of(incoming.deepCopy().put("KEFXQMS", "OA 后续变更内容。")
                 .put("YIJIAN_RWFZR", "OA 变更意见").put("BAOGAO1", "OA 变更报告")));
         var updated = runSales();
@@ -360,60 +803,61 @@ class PresalesOaSyncIntegrationTest {
         assertManualValues(changed);
         assertThat(changed.path("requirementHtml").asText()).contains("OA 后续变更内容");
         assertThat(source(id).path("pendingReasons").toString()).contains("CONFLICT");
-        var correction = write("PUT", SALES_SYNC + "/" + id + "/customer", admin,
-                Map.of("version", changed.path("version").asText(), "customerName", tag + "修正验收馆"), 200);
-        assertThat(correction.path("customerName").asText()).isEqualTo(tag + "修正验收馆");
-        assertThat(support(id).path("integrationProjectName").asText()).isEqualTo(tag + "修正验收馆");
+        write("POST", SALES_SYNC + "/" + id + "/customer", admin,
+                Map.of("version", changed.path("version").asText(), "customerName", tag + "修正验收馆"), 409);
+        assertThat(support(id)).isEqualTo(changed);
     }
 
     @Test
-    void historicalStatusUsesExpectedDateAndKeepsClosureForConflictingChangedOaSource() throws Exception {
+    void historicalStatusExcludesOaAndRespectsOlderClosureOnDateChanges() throws Exception {
         String cutoff = "2001-06-20";
         String expected = "2001-06-25";
         String no = "SER-" + tag + "-HISTORY";
         configureFlow(SALES_SYNC, "SER01");
-        var incoming = sales(no, tag + "历史验收馆", "程历史" + tag).put("SHENQRQ", cutoff);
+        var incoming = sales(no, tag + "历史验收馆", "程历史" + tag).put("SHENQRQ", cutoff).put("YUJWCRQ",expected);
         REMOTE.put("SER01", List.of(incoming));
         assertThat(runSales().path("createdCount").asInt()).isOne();
         var original = byNumber(no);
         String id = original.path("id").asText();
-        var manual = write("PUT", SUPPORT + "/" + id, admin, Map.of("version", original.path("version").asText(),
-                "expectedCompletionDate", expected, "requiredCompletionDate", "2001-06-23", "description", "原说明"), 200);
-        assertThat(manual.path("expectedCompletionDate").asText()).isEqualTo(expected);
+        write("POST", SUPPORT + "/" + id, admin, Map.of("version", original.path("version").asText(),
+                "expectedCompletionDate", expected, "requiredCompletionDate", "2001-06-23", "description", "原说明"), 409);
+        assertThat(original.path("expectedCompletionDate").asText()).isEqualTo(expected);
         assertThat(write("GET", SUPPORT + "?q=" + url(no) + "&superOverdue=true", admin, null, 200)
                 .path("total").asInt()).isOne();
         assertThat(write("GET", SUPPORT + "/historical-status/candidates", reader, null, 403)
                 .path("errorCode").asText()).isEqualTo("OPERATION_FORBIDDEN");
-        historicalSelected(reader, cutoff, manual, 403);
+        historicalSelected(reader, cutoff, original, 403);
         assertThat(write("GET", SUPPORT + "/historical-status/candidates", admin, null, 200)
                 .path("defaultCutoffDate").asText()).isEqualTo(clock.businessDate().minusYears(1).toString());
         var candidates = write("GET", SUPPORT + "/historical-status/candidates?cutoffDate=" + cutoff, admin, null, 200)
                 .path("page").path("items");
-        assertThat(candidates).anySatisfy(row -> {
-            assertThat(row.path("id").asText()).isEqualTo(id);
-            assertThat(row.path("targetActualCompletionDate").asText()).isEqualTo(expected);
-            assertThat(row.path("version").isTextual()).isTrue();
-        });
+        assertThat(candidates).noneMatch(row -> id.equals(row.path("id").asText()));
+        assertThat(historicalSelected(admin, cutoff, original, 409).path("errorCode").asText()).isEqualTo("OA_SOURCE_READ_ONLY");
+        assertThat(support(id)).isEqualTo(original);
+        var manual = seeded("SER01", admin, adminId, null, Map.of("proposedOn",cutoff,"description","原说明"));
         var error = historicalSelected(admin, "2001-06-19", manual, 422);
-        assertThat(error.path("conflicts").get(0).asText()).isEqualTo(no);
-        assertThat(support(id).path("version")).isEqualTo(manual.path("version"));
+        assertThat(error.path("conflicts").get(0).asText()).isEqualTo(manual.path("supportNo").asText());
         assertThat(historicalSelected(admin, cutoff, manual, 200).path("updatedCount").asInt()).isOne();
-        assertHistoricalOaReplay(incoming, id, expected);
-    }
-
-    private void assertHistoricalOaReplay(ObjectNode incoming, String id, String expected) throws Exception {
-        var closed = support(id);
-        String description = "原说明\n强制历史状态更新，源状态：处理中，更新日期"
-                + clock.businessDate().format(DateTimeFormatter.BASIC_ISO_DATE) + "，更新人：ps-admin-" + tag;
-        assertThat(closed.path("description").asText()).isEqualTo(description);
-        assertThat(closed.path("transitions").get(0).path("action").asText()).isEqualTo("BATCH_STATUS");
+        var updated = support(manual.path("id").asText());
+        assertThat(updated.path("transitions").get(0).path("action").asText()).isEqualTo("BATCH_STATUS");
+        assertThat(updated.path("description").asText()).contains("原说明","强制历史状态更新",
+                clock.businessDate().format(DateTimeFormatter.BASIC_ISO_DATE));
         assertThat(value("SELECT COUNT(*) FROM t_operation_log WHERE target_id=? AND target_type='PRESALES_SUPPORT'"
-                + " AND action='HISTORICAL_STATUS'", id)).isEqualTo("1");
-        REMOTE.put("SER01", List.of(incoming.deepCopy().put("KEFXQMS", "矛盾未归档来源").put("GUIDRQ", "2001-06-30")));
+                + " AND action='HISTORICAL_STATUS'", manual.path("id").asText())).isEqualTo("1");
+        // Pre-upgrade closed OA row. Later imports still own its expected date.
+        String description = "原说明";
+        jdbc.sql("UPDATE t_presales_support SET status='CLOSED', description=?, actual_completion_date=? WHERE id=?")
+                .params(description, expected, id).update();
+        jdbc.sql("UPDATE t_presales_oa_source SET mapping_values=JSON_SET(mapping_values,'$.historicalClosed',CAST('true' AS JSON)) WHERE support_id=?")
+                .param(id).update();
+        var closed = support(id);
+        REMOTE.put("SER01", List.of(incoming.deepCopy().put("KEFXQMS", "矛盾未归档来源").put("GUIDRQ", "2001-06-30")
+                .put("YUJWCRQ","2001-06-27")));
         assertThat(runSales().path("updatedCount").asInt()).isOne();
         var frozen = support(id);
         assertThat(frozen.path("status").asText()).isEqualTo("CLOSED");
-        assertThat(frozen.path("version")).isEqualTo(closed.path("version"));
+        assertThat(frozen.path("version").asLong()).isEqualTo(closed.path("version").asLong()+1);
+        assertThat(frozen.path("expectedCompletionDate").asText()).isEqualTo("2001-06-27");
         assertThat(frozen.path("description").asText()).isEqualTo(description);
         assertThat(frozen.path("actualCompletionDate").asText()).isEqualTo(expected);
         assertThat(source(id).path("pendingReasons").toString()).contains("CONFLICT");
@@ -424,23 +868,21 @@ class PresalesOaSyncIntegrationTest {
         assertThat(formallyClosed.path("description").asText()).isEqualTo(description);
         assertThat(formallyClosed.path("actualCompletionDate").asText()).isEqualTo("2001-06-30");
         assertThat(historicalMarker(id)).isEqualTo("true");
-        write("PUT", SUPPORT + "/" + id, admin, Map.of("version", formallyClosed.path("version").asText(),
-                "status", "IN_PROGRESS", "participants", owners(readerId)), 200);
-        assertThat(historicalMarker(id)).isNull();
+        write("POST", SUPPORT + "/" + id, admin, Map.of("version", formallyClosed.path("version").asText(),
+                "status", "IN_PROGRESS", "participants", owners(readerId)), 409);
+        assertThat(historicalMarker(id)).isEqualTo("true");
     }
 
     @Test
-    void historicalAllUsesCutoffAndExpectedDateCanBeCleared() throws Exception {
+    void historicalAllUsesCutoffButIgnoresManualExpectedDate() throws Exception {
         String cutoff = "1901-01-03";
-        var first = write("POST", SUPPORT, admin, Map.of("title", tag + "历史验收",
-                "requirementHtml", "<p>隔离数据</p>", "proposedOn", cutoff, "expectedCompletionDate", "1901-01-05"), 200);
+        var first = seeded("SER01", admin, adminId, "1901-01-05", Map.of("title", tag + "历史验收",
+                "requirementHtml", "<p>隔离数据</p>", "proposedOn", cutoff));
         String id = first.path("id").asText();
         String filter = "?q=" + url(first.path("supportNo").asText()) + "&overdue=true";
-        assertThat(write("GET", SUPPORT + filter, admin, null, 200).path("total").asInt()).isOne();
-        var cleared = write("PUT", SUPPORT + "/" + id, admin, Map.of("version", first.path("version").asText(),
-                "expectedCompletionDate", ""), 200);
-        assertThat(cleared.path("expectedCompletionDate").isNull()).isTrue();
         assertThat(write("GET", SUPPORT + filter, admin, null, 200).path("total").asInt()).isZero();
+        write("POST", SUPPORT + "/" + id, admin, Map.of("version", first.path("version").asText(),
+                "expectedCompletionDate", ""), 422);
         var result = write("POST", SUPPORT + "/historical-status", admin, Map.of("cutoffDate", cutoff,
                 "scope", "ALL_MATCHING"), 200);
         assertThat(result.path("updatedCount").asInt()).isOne();
@@ -485,9 +927,8 @@ class PresalesOaSyncIntegrationTest {
         assertThat(runSales().path("createdCount").asInt()).isOne();
         var current = byNumber(no);
         String id = current.path("id").asText();
-        var manual = write("PUT", SUPPORT + "/" + id, reader, Map.of("version", current.path("version").asText(),
-                "title", "人工标题", "solutionHtml", "<p>人工解决</p>"), 200);
-        jdbc.sql("UPDATE t_presales_oa_source SET pending_conflict=FALSE WHERE support_id=?").param(id).update();
+        REMOTE.put("SER01", List.of(sales(no, tag + "导出验收馆", "陈验收" + tag).put("YUJWCRQ","2026-12-15")));
+        var snapshot = source(id);
         OperationAudit target = AopTestUtils.getUltimateTargetObject(writes);
         doThrow(new DataAccessResourceFailureException("模拟同步审核写入失败")).when(target)
                 .record(eq(Long.valueOf(adminId)), eq("PRESALES_SUPPORT"), eq(Long.parseLong(id)), eq("OA_UPDATE"), any(JsonNode.class));
@@ -498,7 +939,9 @@ class PresalesOaSyncIntegrationTest {
             assertThat(failed.path("failedCount").asInt()).isOne();
             assertThat(failed.path("failureExportable").asBoolean()).isTrue();
             assertThat(oaAuditCount(id, runId)).isEqualTo("0");
-            assertThat(support(id).path("version")).isEqualTo(manual.path("version"));
+            assertThat(support(id)).isEqualTo(current);
+            assertThat(source(id)).isEqualTo(snapshot);
+            assertThat(value("SELECT COUNT(*) FROM t_review_observation WHERE workflow_type='SER01' AND run_id=?", runId)).isEqualTo("0");
             assertThat(source(id).path("pendingReasons").toString()).doesNotContain("CONFLICT");
         } finally {
             reset(target);
@@ -531,6 +974,94 @@ class PresalesOaSyncIntegrationTest {
                 .put("YIJIAN_RWFZR", "OA 处理意见").put("BAOGAO1", "OA 支持报告");
     }
 
+    @Test
+    void supportsOfDifferentTypesCanShareNumbersButNotRunIdsOrRecords() throws Exception {
+        String number = "same-" + tag;
+        for (String flow : List.of("COM04", "BSAL05", "SER02")) {
+            String query = "?workflowType=" + flow;
+            String settings = SALES_SYNC + "/settings" + query;
+            var previous = write("GET", settings, admin, null, 200);
+            assertThat(previous.path("workflowType").asText()).isEqualTo(flow);
+            write("POST", settings, admin, Map.of("enabled", true, "endpointUrl", endpoint(),
+                    "startDate", "2026-11-27", "timeoutSeconds", 16, "version", previous.path("version").asText()), 200);
+            REMOTE.put(flow, List.of(json.createObjectNode().put("danh", number).put("shenqrq", "2026-12-01")
+                    .put("renwumc", "工作任务").put("ruanjssnr", "安装").put("kehxqms", "现场维护")));
+            for (String counter : List.of("createdCount", "unchangedCount")) {
+                var started = write("POST", SALES_SYNC + "/runs" + query, admin, Map.of("mode", "DEFAULT"), 202);
+                String path = SALES_SYNC + "/runs/" + started.path("runId").asText();
+                write("GET", path, admin, null, 404);
+                JsonNode result = null;
+                for (int attempt = 0; attempt < 120; attempt++) {
+                    result = write("GET", path + query, admin, null, 200);
+                    if ("DONE".equals(result.path("stage").asText())) break;
+                    Thread.sleep(100);
+                }
+                assertThat(LAST_REQUEST.get(flow).path("date").asText()).isEqualTo("2026-11-27");
+                assertThat(result.path("workflowType").asText()).isEqualTo(flow);
+                assertThat(result.path(counter).asInt()).as("%s %s", flow, result).isOne();
+            }
+            String id = value("SELECT id FROM t_presales_support WHERE support_no=? AND workflow_type=?", number, flow);
+            var support = write("GET", SUPPORT + "/" + id + query, admin, null, 200);
+            assertThat(support.path("proposerName").asText()).isEqualTo("来源未提供");
+            write("GET", SUPPORT + "/" + id + "/oa-source", admin, null, 404);
+            write("GET", SUPPORT + "/" + id + "/oa-source" + query, admin, null, 200);
+            if ("COM04".equals(flow)) {
+                String path = SUPPORT + "/" + id + query;
+                write("POST", path, admin, Map.of("version", support.path("version").asText(),
+                        "proposedBy", readerId, "title", "人工修订"), 409);
+                assertThat(write("GET", path, admin, null, 200)).isEqualTo(support);
+                jdbc.sql("UPDATE t_presales_support SET title='人工修订',proposed_by=?,proposer_missing=FALSE WHERE id=?")
+                        .params(readerId,id).update();
+                REMOTE.put(flow, List.of(json.createObjectNode().put("DANH", number).put("SHENQRQ", "2026-12-01")
+                        .put("RENWUMC", "来源已变更").put("JIHUAWCRQ", "2026-12-10")));
+                var incremental = runSupported(query, Map.of("mode", "INCREMENTAL", "startDate", "2026-12-02"));
+                assertThat(incremental.path("updatedCount").asInt()).isOne();
+                assertThat(LAST_REQUEST.get(flow).path("date").asText()).isEqualTo("2026-12-02");
+                var after = write("GET", path, admin, null, 200);
+                assertThat(after.path("proposedBy").asText()).isEqualTo(readerId);
+                assertThat(after.path("title").asText()).isEqualTo("人工修订");
+                assertThat(after.path("expectedCompletionDate").asText()).isEqualTo("2026-12-10");
+                assertThat(write("GET", SUPPORT + "/" + id + "/oa-source" + query, admin, null, 200)
+                        .path("pendingReasons").toString()).contains("CONFLICT");
+                assertThat(runSupported(query, Map.of("mode", "FULL")).path("unchangedCount").asInt()).isOne();
+                assertThat(LAST_REQUEST.get(flow).has("date")).isFalse();
+                write("POST", SALES_SYNC + "/runs" + query, admin,
+                        Map.of("mode", "FULL", "startDate", "2026-11-27"), 422);
+                write("POST", SALES_SYNC + "/runs" + query, admin, Map.of("mode", "INCREMENTAL"), 422);
+            }
+        }
+        assertThat(value("SELECT COUNT(*) FROM t_presales_support WHERE support_no=?", number)).isEqualTo("3");
+        String task = "?workflowType=COM04";
+        String build = "?workflowType=BSAL05";
+        gate = new CyclicBarrier(2);
+        try {
+            var first = write("POST", SALES_SYNC + "/runs" + task, admin, null, 202);
+            var repeated = write("POST", SALES_SYNC + "/runs" + task, admin, null, 202);
+            assertThat(repeated.path("reused").asBoolean()).isTrue();
+            assertThat(repeated.path("runId")).isEqualTo(first.path("runId"));
+            String cancel = SALES_SYNC + "/runs/" + first.path("runId").asText() + "/cancel";
+            write("POST", cancel + build, admin, null, 404);
+            assertThat(runSupported(build, Map.of("mode", "DEFAULT")).path("unchangedCount").asInt()).isOne();
+        } finally {
+            gate = null;
+        }
+    }
+
+    private JsonNode runSupported(String query, Map<String, String> input) throws Exception {
+        var started = write("POST", SALES_SYNC + "/runs" + query, admin, input, 202);
+        String path = SALES_SYNC + "/runs/" + started.path("runId").asText() + query;
+        for (int attempt = 0; attempt < 120; attempt++) {
+            var result = write("GET", path, admin, null, 200);
+            if ("DONE".equals(result.path("stage").asText())) {
+                assertThat(result.path("status").asText()).as("%s", result).isEqualTo("SUCCEEDED");
+                assertThat(result.path("mode").asText()).isEqualTo(input.get("mode"));
+                return result;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("同步未按时结束");
+    }
+
     private void configureFlow(String base, String flow) throws Exception {
         var stored = write("GET", base + "/settings", admin, null, 200);
         assertThat(stored.path("workflowType").asText()).isEqualTo(flow);
@@ -538,7 +1069,7 @@ class PresalesOaSyncIntegrationTest {
         var data = json.createObjectNode().put("enabled", true).put("endpointUrl", endpoint())
                 .put("startDate", "2026-11-27").put("timeoutSeconds", 16).put("version", stored.path("version").asText());
         if ("BSCM04".equals(flow)) data.set("priorityItemId", stored.path("priorityItemId"));
-        write("PUT", base + "/settings", admin, data, 200);
+        write("POST", base + "/settings", admin, data, 200);
     }
 
     private JsonNode runSales() throws Exception {

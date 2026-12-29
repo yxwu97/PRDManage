@@ -51,12 +51,12 @@ public class CollaborationTargets {
         var parameters = new LinkedHashMap<String, Object>();
         if (targetId != null) parameters.put("collaborationId", targetId);
         if (keyword != null && !keyword.isBlank()) parameters.put("collaborationKeyword", like(keyword));
-        var branches = sources.stream().map(source -> branch(actor, source, parameters)).toList();
+        var branches = sources.stream().map(source -> branch(actor, source, purpose, parameters)).toList();
         String cte = needsProjectTree(sources) ? PROJECT_TREE : "WITH ";
         return new Selection(cte + "visible_targets AS (" + String.join(" UNION ALL ", branches) + ") ", parameters);
     }
 
-    private String branch(CurrentUser actor, Source source, Map<String, Object> parameters) {
+    private String branch(CurrentUser actor, Source source, Purpose purpose, Map<String, Object> parameters) {
         var scope = access.scope(actor, source.targetType(), "source");
         String predicate = scope.predicate();
         for (var entry : scope.parameters().entrySet()) {
@@ -64,8 +64,20 @@ public class CollaborationTargets {
             predicate = predicate.replaceAll(":" + Pattern.quote(entry.getKey()) + "\\b", ":" + key);
             parameters.put(key, entry.getValue());
         }
+        String readOnly = source.archived;
+        if (purpose == Purpose.DOCUMENT) {
+            readOnly = switch (source) {
+                case ISSUE -> "EXISTS (SELECT 1 FROM t_issue_oa_source oa WHERE oa.issue_id=source.id)";
+                case PRESALES_SUPPORT -> "EXISTS (SELECT 1 FROM t_presales_oa_source oa WHERE oa.support_id=source.id)";
+                default -> readOnly;
+            };
+        }
         String branch = SELECT_TARGET.formatted(source.name(), source.group, source.nameExpression(), source.numberExpression(),
-                source.archived, source.path, source.table, source.joins, predicate);
+                readOnly, source.path, source.table, source.joins, predicate);
+        if (source == Source.PRESALES_SUPPORT) {
+            branch = branch.replace("source.id) AS detail_path",
+                    "source.id,IF(source.workflow_type='SER01','',CONCAT('?workflowType=',source.workflow_type))) AS detail_path");
+        }
         if (parameters.containsKey("collaborationId")) branch += " AND source.id=:collaborationId";
         if (parameters.containsKey("collaborationKeyword")) {
             branch += " AND (%s LIKE :collaborationKeyword ESCAPE '!' OR %s LIKE :collaborationKeyword ESCAPE '!')"
@@ -108,7 +120,8 @@ public class CollaborationTargets {
         SOFTWARE_PRODUCT("PRODUCT", "t_software_product", "name", "product_no", "/software-products", "", "FALSE"),
         DEVICE_MODEL("DEVICE_MODEL", "t_device_model", "name", "model_no", "/device-models", "", "FALSE"),
         PERFORMANCE_ADJUSTMENT("PERFORMANCE_ADJUSTMENT", "t_performance_adjustment", null, null,
-                "/performance-adjustments", "JOIN t_user adj_user ON adj_user.id=source.user_id", "FALSE");
+                "/performance-adjustments", "JOIN t_user adj_user ON adj_user.id=source.user_id",
+                "EXISTS (SELECT 1 FROM t_review_cutover WHERE id=1 AND state<>'DISABLED')");
 
         private final String group;
         private final String table;

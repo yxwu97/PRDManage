@@ -27,7 +27,7 @@ class PresalesTransitions {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Detail change(CurrentUser actor, long id, TransitionRequest input) {
         service.requireReadable(actor, id);
-        var before = service.locked(id, input.version());
+        var before = service.locked(actor, id, input.version());
         var target = next(before.status(), input.action());
         var moment = service.now();
         var reason = IssueChecks.boundedText(input.reason(), "reason");

@@ -68,7 +68,7 @@ public class SecurityConfiguration {
         var config = new CorsConfiguration();
         config.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::trim)
                 .filter(origin -> !origin.isEmpty() && !"*".equals(origin)).toList());
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", RequestIds.HEADER));
         config.setExposedHeaders(List.of(RequestIds.HEADER, "Content-Disposition", "Retry-After"));
         var source = new UrlBasedCorsConfigurationSource();

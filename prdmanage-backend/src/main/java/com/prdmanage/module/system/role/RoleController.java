@@ -50,7 +50,8 @@ class RoleController {
         return Result.ok(service.create(data, actor.id()));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id:[0-9]+}")
     Result<Role> update(@PathVariable @Positive long id, @Valid @RequestBody RoleWrite data,
                         @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.update(id, data, actor.id()));
@@ -80,7 +81,8 @@ class RoleController {
         return Result.ok(service.members(id));
     }
 
-    @PutMapping("/{id}/members")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/members")
     Result<RoleMembers> saveMembers(@PathVariable @Positive long id, @Valid @RequestBody RoleMembers input,
                                     @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.saveMembers(id, input, actor.id()));

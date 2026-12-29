@@ -35,6 +35,12 @@ class PresalesRules {
                 IssueChecks.boundedText(input.description(), "description"));
     }
 
+    static void requireEditableExpectedDate(Workflow workflow) {
+        if (workflow == Workflow.SER01 || workflow == Workflow.SER02) {
+            throw IssueChecks.field("expectedCompletionDate", "预计完成日期仅由 OA 同步，保存时请省略该字段");
+        }
+    }
+
     Draft edit(CurrentUser actor, Stored before, Update input) {
         var proposer = IssueChecks.nullableLinkId(input.proposedBy(), before.proposedBy(), "proposedBy");
         var proposedOn = date(input.proposedOn(), before.proposedOn(), "proposedOn");

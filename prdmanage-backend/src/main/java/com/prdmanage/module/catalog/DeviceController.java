@@ -45,7 +45,8 @@ class DeviceController {
         return Result.ok(devices.create(actor, data));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id:[0-9]+}")
     Result<Device> update(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                           @Valid @RequestBody DeviceWrite data) {
         return Result.ok(devices.update(actor, id, data));
@@ -62,7 +63,8 @@ class DeviceController {
         return Result.ok(devices.addImage(actor, id, data));
     }
 
-    @PutMapping("/{id}/images/{imageId}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/images/{imageId}")
     Result<Image> order(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                         @PathVariable @Positive long imageId, @Valid @RequestBody SortImage data) {
         return Result.ok(devices.sortImage(actor, id, imageId, data));
@@ -74,7 +76,8 @@ class DeviceController {
         return Result.ok(devices.removeImage(actor, id, imageId, version));
     }
 
-    @PutMapping("/{id}/thumbnail")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/thumbnail")
     Result<Device> thumbnail(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                               @Valid @RequestBody Thumbnail data) {
         return Result.ok(devices.thumbnail(actor, id, data));
@@ -85,7 +88,8 @@ class DeviceController {
         return Result.ok(devices.compatibility(actor, id));
     }
 
-    @PutMapping("/{id}/compatibility/{softwareVersionId}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/compatibility/{softwareVersionId}")
     Result<List<Compatibility>> setCompatibility(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
             @PathVariable @Positive long softwareVersionId, @Valid @RequestBody CompatibilityWrite data) {
         return Result.ok(devices.setCompatibility(actor, id, softwareVersionId, data));

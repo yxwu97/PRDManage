@@ -19,5 +19,5 @@ export const inboxApi = {
   list: (params: { unreadOnly: boolean; pageNum: number; pageSize: number }) =>
     request<Page<InboxMessage>>({ method: 'get', url: '/inbox', params }),
   unreadCount: () => request<{ count: number }>({ method: 'get', url: '/inbox/unread-count' }),
-  read: (id: EntityId) => request<InboxMessage>({ method: 'put', url: `/inbox/${id}/read` }),
+  read: (id: EntityId) => request<InboxMessage>({ method: 'post', url: `/inbox/${id}/read` }),
 }

@@ -117,7 +117,7 @@ function children(id?: string | null) {
           <td><div class="actions row-actions">
             <RouterLink class="text-button" :to="projectLink(row.id)">详情</RouterLink>
             <RouterLink v-if="row.hasChildren" class="text-button" :to="children(row.id)">查看子级</RouterLink>
-            <RouterLink v-if="!row.archived && row.status !== 'CLOSED' && session.can('RD_PROJECT', 'EDIT')" class="text-button" :to="projectLink(row.id, true)">编辑</RouterLink>
+            <RouterLink v-if="!row.archived && session.can('RD_PROJECT', 'EDIT')" class="text-button" :to="projectLink(row.id, true)">编辑</RouterLink>
             <ProjectActions v-if="!row.archived && session.can('RD_PROJECT', 'DELETE')" :project="row" delete-only @removed="load" />
           </div></td>
         </tr>

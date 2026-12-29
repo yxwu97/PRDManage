@@ -1,4 +1,5 @@
 package com.prdmanage.module.inbox;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.common.PageResult;
@@ -10,7 +11,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,7 +38,8 @@ class InboxController {
         return Result.ok(inbox.unreadCount(actor.id()));
     }
 
-    @PutMapping("/{id}/read")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/read")
     Result<Message> read(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id) {
         return Result.ok(inbox.read(actor.id(), id));
     }

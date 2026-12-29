@@ -27,7 +27,7 @@ function run() {
       format: format.value,
       ...(scope.value === 'CURRENT_PAGE' ? { pageNum: props.pageNum, pageSize: props.pageSize } : {}),
     }, { responseType: 'blob', timeout: 120_000 })
-    downloadBlob(data, `${props.resource}.${format.value.toLowerCase()}`)
+    downloadBlob(data, `${props.resource.split('/').pop()}.${format.value.toLowerCase()}`)
     open.value = false
   })
 }

@@ -24,6 +24,7 @@ import com.prdmanage.module.rd.RdTypes.ProjectType;
 import com.prdmanage.module.rd.RdTypes.TaskDeleteItem;
 import com.prdmanage.module.rd.RdTypes.TaskStatus;
 import com.prdmanage.module.system.OperationAudit;
+import com.prdmanage.module.system.permission.PermissionService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -86,7 +87,7 @@ class RdCascadeDeleteTest {
         when(projects.unlinkIssues(PROJECT, NOW)).thenReturn(2);
         when(projects.unlinkPresales(PROJECT, NOW)).thenReturn(1);
         when(cleanup.deleteProjectRecords(PROJECT)).thenReturn(new RdCascadeDeleteService.DeletedProjectRecords(4, 3));
-        var service = new RdProjectService(projects, locks, mock(ObjectAccessService.class), null, audit, clock, cleanup);
+        var service = new RdProjectService(projects, locks, mock(ObjectAccessService.class), null, audit, clock, cleanup, mock(PermissionService.class));
         service.delete(ADMIN, PROJECT, 0);
         var order = inOrder(locks, projects, cleanup, audit);
         order.verify(locks).acquire(Set.of(PROJECT), Set.of(PROJECT), true);
@@ -101,13 +102,30 @@ class RdCascadeDeleteTest {
     }
 
     @Test
+    void oaLinksStopTheEntireProjectDeletionBeforeUnlinkingAnything() {
+        var projects = mock(RdProjectMapper.class);
+        var locks = mock(RdProjectLocks.class);
+        var cleanup = mock(RdCascadeDeleteService.class);
+        var audit = mock(OperationAudit.class);
+        when(locks.acquire(Set.of(PROJECT), Set.of(PROJECT), true)).thenReturn(Map.of(PROJECT, projectState()));
+        when(projects.lockOaDependencies(PROJECT)).thenReturn(true);
+        var service = new RdProjectService(projects, locks, mock(ObjectAccessService.class), null, audit, clock, cleanup, mock(PermissionService.class));
+        assertThatThrownBy(() -> service.delete(ADMIN, PROJECT, 0)).isInstanceOfSatisfying(ApiException.class,
+                e -> assertThat(e.errorCode()).isEqualTo("DEPENDENCY_EXISTS"));
+        verifyNoInteractions(cleanup, audit);
+        verify(projects, never()).unlinkIssues(anyLong(), any());
+        verify(projects, never()).unlinkPresales(anyLong(), any());
+        verify(projects, never()).delete(anyLong(), anyLong());
+    }
+
+    @Test
     void projectWithChildrenStopsBeforeChangingRelatedRows() {
         var projects = mock(RdProjectMapper.class);
         var locks = mock(RdProjectLocks.class);
         var cleanup = mock(RdCascadeDeleteService.class);
         when(locks.acquire(Set.of(PROJECT), Set.of(PROJECT), true)).thenReturn(Map.of(PROJECT, projectState()));
         when(projects.hasChildProjects(PROJECT)).thenReturn(true);
-        var service = new RdProjectService(projects, locks, mock(ObjectAccessService.class), null, null, clock, cleanup);
+        var service = new RdProjectService(projects, locks, mock(ObjectAccessService.class), null, null, clock, cleanup, mock(PermissionService.class));
         assertThatThrownBy(() -> service.delete(ADMIN, PROJECT, 0)).isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.errorCode()).isEqualTo("DEPENDENCY_EXISTS"));
         verifyNoInteractions(cleanup);
@@ -164,7 +182,7 @@ class RdCascadeDeleteTest {
     private static Project project() {
         return new Project(PROJECT, "RD-2026-0001", "项目", null, null, null, ProjectType.SOFTWARE,
                 DevelopmentType.ITERATION, ProjectSize.MEDIUM, ProjectStatus.IN_PROGRESS, null, null,
-                null, null, NOW, NOW, 0, null, null, false, false, false, false, 0, 0, 0, 0, 0, 0, 0, 0);
+                null, null, NOW, NOW, 0, null, null, false, false, false, false, false, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     private static LockedTask locked(long id, long version) {

@@ -11,6 +11,12 @@ interface ListState<T> {
 }
 const cache = new Map<string, unknown>()
 
+export function clearSupportStates() {
+  for (const key of cache.keys()) {
+    if (key.startsWith('support:')) cache.delete(key)
+  }
+}
+
 export function clearListStates() {
   cache.clear()
 }

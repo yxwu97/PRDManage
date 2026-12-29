@@ -132,7 +132,8 @@ class OaLaggingReplayUnitTest {
         when(client.fetch(eq(CONFIG), any())).thenReturn(rows);
         when(applier.group(eq(rows), any())).thenReturn(OaIssueBatch.group(rows, new OaWorkflowClient.Token()));
         when(applier.laggingDanhs(Set.of("LIVE"))).thenReturn(lagging);
-        return new OaSyncRunService(runs, settings, client, applier, executor, mock(OperationAudit.class), transactions());
+        return new OaSyncRunService(runs, settings, client, applier, executor, mock(OperationAudit.class), transactions(),
+                mock(com.prdmanage.module.performance.review.ReviewCoverageReconciler.class));
     }
 
     private void runScheduled(OaSyncRunService service) {

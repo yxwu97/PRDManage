@@ -8,6 +8,7 @@ import { describeError, useFormFeedback } from '../../composables/useFormFeedbac
 import { useNotice } from '../../composables/useNotice'
 import { useSessionStore } from '../../stores/session'
 import PermissionTable from './permission/PermissionTable.vue'
+import ReviewMembers from './role/ReviewMembers.vue'
 import RoleChoices from './role/RoleChoices.vue'
 import RoleNames from './role/RoleNames.vue'
 import { roleChoices } from './systemResource'
@@ -65,6 +66,8 @@ function save() {
         <p v-if="failure" class="inline-error" role="alert">{{ failure }}</p>
         <footer class="form-actions"><button class="button primary" type="submit" :disabled="pending">保存用户角色</button></footer>
       </form>
+      <ReviewMembers v-if="authorization && session.user?.systemAdmin && session.user.monthlyReviewEnabled"
+        :key="user.id" :user-id="user.id" :person-name="user.displayName" />
       <section v-if="authorization" class="surface table-surface">
         <header class="table-heading"><h2>有效权限及角色权限维护</h2></header>
         <div class="table-scroll"><PermissionTable :rows="authorization.effectivePermissions" :from="route.fullPath" effective /></div>

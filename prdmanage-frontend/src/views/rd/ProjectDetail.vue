@@ -115,8 +115,8 @@ onMounted(load)
     <template v-if="project">
       <RecordHeading :title="project.name" :number="project.projectNo">
         <template #actions>
-          <ProjectActions :project="project" @changed="load" @removed="router.push(from)" />
-          <RouterLink v-if="!project.archived && project.status !== 'CLOSED' && session.can('RD_PROJECT', 'EDIT')" class="button primary"
+          <ProjectActions :project="project" @changed="load" @stale="load" @removed="router.push(from)" />
+          <RouterLink v-if="!project.archived && session.can('RD_PROJECT', 'EDIT')" class="button primary"
             :to="{ path: route.path + '/edit', query: { from } }">编辑</RouterLink>
         </template>
       </RecordHeading>

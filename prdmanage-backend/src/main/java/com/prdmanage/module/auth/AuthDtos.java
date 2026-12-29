@@ -27,7 +27,8 @@ public final class AuthDtos {
     }
 
     public record AuthenticatedUser(long id, String userNo, String displayName, boolean systemAdmin,
-                                    List<String> roleCodes, List<String> menus, Map<String, List<String>> permissions) {
+                                    List<String> roleCodes, List<String> menus, Map<String, List<String>> permissions,
+                                    boolean monthlyReviewEnabled, boolean monthlyAdjustmentEntry, String legacyLastMonth) {
     }
 
     public record Session(String accessToken, Instant expiresAt, AuthenticatedUser user) {

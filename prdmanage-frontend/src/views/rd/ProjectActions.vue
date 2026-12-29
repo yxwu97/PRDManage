@@ -4,6 +4,7 @@ import { allPages, projectApi, type Project, type ProjectAction } from '../../ap
 import ModalPanel from '../../components/common/ModalPanel.vue'
 import FormField from '../../components/common/FormField.vue'
 import { useFormFeedback } from '../../composables/useFormFeedback'
+import { ApiError } from '../../utils/http'
 import { useNotice } from '../../composables/useNotice'
 import { projectActions } from './presentation'
 import { useSessionStore } from '../../stores/session'
@@ -11,7 +12,7 @@ import { useSessionStore } from '../../stores/session'
 const session = useSessionStore()
 
 const props = defineProps<{ project: Project; compact?: boolean; deleteOnly?: boolean }>()
-const emit = defineEmits<{ changed: [Project]; removed: [] }>()
+const emit = defineEmits<{ changed: [Project]; removed: []; stale: [] }>()
 const action = ref<ProjectAction | 'DELETE' | 'MOVE'>()
 const open = ref(false)
 const parents = ref<Project[]>([])
@@ -25,6 +26,7 @@ const available = computed<ProjectAction[]>(() => {
   if (props.deleteOnly || !session.can('RD_PROJECT', 'EDIT')) return []
   const p = props.project
   if (p.archived) return p.canRestore ? ['RESTORE'] : []
+  if (p.status === 'CLOSED' && p.canReopen) return ['REOPEN', 'ARCHIVE']
   return ({ NOT_STARTED: ['START', 'ARCHIVE'], IN_PROGRESS: ['HOLD', 'CLOSE'], ON_HOLD: ['RESUME', 'CLOSE'], CLOSED: ['ARCHIVE'] } as const)[p.status].slice()
 })
 const canDelete = computed(() => !props.project.archived && session.can('RD_PROJECT', 'DELETE'))
@@ -62,8 +64,16 @@ function confirm() {
       await projectApi.remove(id, version)
       emit('removed')
     } else {
-      emit('changed', next === 'MOVE' ? await projectApi.move(id, parentId.value || null, version)
-        : await projectApi.transition(id, next, version))
+      try {
+        emit('changed', next === 'MOVE' ? await projectApi.move(id, parentId.value || null, version)
+          : await projectApi.transition(id, next, version))
+      } catch (error) {
+        if (next !== 'REOPEN' || !(error instanceof ApiError) || error.status !== 409) throw error
+        open.value = false
+        notify(error.message + '。正在刷新项目，请核对最新状态。')
+        emit('stale')
+        return
+      }
     }
     notify('操作已完成')
     open.value = false
@@ -84,6 +94,7 @@ function confirm() {
         <option v-for="parent in parents" :key="parent.id" :value="parent.id">{{ parent.name }} · {{ parent.projectNo }}</option>
       </select>
     </FormField>
+    <p v-else-if="action === 'REOPEN'">确认将项目「{{ project.name }}」恢复为开发中？原完成日{{ project.actualEndDate || '未登记' }}将保留在历史记录中，已有任务保持不变。</p>
     <p v-else>确认{{ title }}项目「{{ project.name }}」？</p>
     <p v-if="action === 'DELETE'">将一并删除该项目的任务包、任务、成员及相关文档和评论，并解除关联工单和售前支持的研发项目绑定。</p>
     <p v-if="failure" class="inline-error" role="alert">{{ failure }}</p>

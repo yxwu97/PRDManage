@@ -18,7 +18,7 @@ class IssueHistoricalDateMapper {
     private static final String ELIGIBILITY = """
             status = 'CLOSED' AND proposed_on <= :cutoffDate
             AND (actual_completion_date IS NULL OR expected_completion_date IS NULL)
-            """;
+            """ + " AND NOT " + IssueMapper.HAS_OA_SOURCE;
     private final JdbcClient jdbc;
 
     IssueHistoricalDateMapper(JdbcClient jdbc) {
@@ -26,7 +26,7 @@ class IssueHistoricalDateMapper {
     }
 
     List<DateRow> candidates(LocalDate cutoff, long offset, int size) {
-        return jdbc.sql("SELECT " + FIELDS + ", NULL AS description FROM t_issue WHERE " + ELIGIBILITY
+        return jdbc.sql("SELECT " + FIELDS + ", NULL AS description, FALSE AS has_oa_source FROM t_issue WHERE " + ELIGIBILITY
                         + " ORDER BY id LIMIT :limit OFFSET :offset")
                 .param("cutoffDate", cutoff).param("limit", size).param("offset", offset)
                 .query(DateRow.class).list();
@@ -46,7 +46,8 @@ class IssueHistoricalDateMapper {
     }
 
     private JdbcClient.StatementSpec lock(String predicate) {
-        return jdbc.sql("SELECT " + FIELDS + ", description FROM t_issue FORCE INDEX (PRIMARY) WHERE "
+        return jdbc.sql("SELECT " + FIELDS + ", description, " + IssueMapper.HAS_OA_SOURCE
+                + " AS has_oa_source FROM t_issue FORCE INDEX (PRIMARY) WHERE "
                 + predicate + " ORDER BY id FOR UPDATE");
     }
 
@@ -63,6 +64,6 @@ class IssueHistoricalDateMapper {
 
     record DateRow(long id, String issueNo, String title, Status status, LocalDate proposedOn, LocalDate closedOn,
                    LocalDate requiredCompletionDate, LocalDate expectedCompletionDate, LocalDate actualCompletionDate,
-                   long version, String description) {
+                   long version, String description, boolean hasOaSource) {
     }
 }

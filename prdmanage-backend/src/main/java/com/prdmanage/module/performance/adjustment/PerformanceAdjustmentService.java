@@ -1,5 +1,9 @@
 package com.prdmanage.module.performance.adjustment;
 
+import com.prdmanage.module.performance.review.LegacyPeriodPolicy;
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+import com.prdmanage.module.performance.review.ReviewAdjustmentTypes.Context;
+
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.ADJUSTMENT_MODULE;
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.peopleScope;
 import static com.prdmanage.module.performance.adjustment.PerformanceAdjustmentTypes.*;
@@ -42,9 +46,14 @@ class PerformanceAdjustmentService {
     private final FileBindingService files;
     private final OperationAudit audit;
     private final BusinessClock clock;
+    private final LegacyPeriodPolicy policy;
+    private final LegacyReviewReader history;
 
     PerformanceAdjustmentService(PerformanceAdjustmentMapper mapper, PermissionService permissions,
-            ObjectAccessService access, FileBindingService files, OperationAudit audit, BusinessClock clock) {
+            ObjectAccessService access, FileBindingService files, OperationAudit audit, BusinessClock clock,
+            LegacyPeriodPolicy policy, LegacyReviewReader history) {
+        this.policy=policy;
+        this.history=history;
         this.mapper = mapper;
         this.permissions = permissions;
         this.access = access;
@@ -53,12 +62,41 @@ class PerformanceAdjustmentService {
         this.clock = clock;
     }
 
+    public Context context(CurrentUser actor) {
+        return policy.context(clock.businessDate(),actor,permissions.hasAction(actor,ADJUSTMENT_MODULE,"VIEW"),
+                permissions.hasAction(actor,"PERFORMANCE","VIEW"));
+    }
+
+    public Context context(CurrentUser actor,String legacyMonth) {
+        var base=context(actor);
+        if (legacyMonth==null || !base.canViewLegacy() || !policy.active()) return base;
+        var month=policy.resolve(legacyMonth,clock.businessDate()).compactMonth();
+        var rows=mapper.legacyVisibility(month,scope(actor),businessScopes(actor));
+        try {
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            var stamp=java.util.HexFormat.of().formatHex(digest.digest(
+                    (actor.id()+":"+month+":"+rows).getBytes(StandardCharsets.UTF_8)));
+            return new Context(base.currentMonth(),base.cutoverState(),base.activationMonth(),base.legacyLastMonth(),
+                    base.canViewMonthly(),true,stamp);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public PageResult<AdjustmentRow> list(CurrentUser actor, AdjustmentQuery query) {
         var today = clock.businessDate();
         var page = SystemChecks.page(query.pageNum(), query.pageSize());
         var month = SystemChecks.text(query.assessmentMonth());
+        if (month != null && policy.active()) policy.resolve(month,today);
         return mapper.list(query, month == null ? null : compactMonth(month, today),
                 scope(actor), businessScopes(actor), today, page);
+    }
+
+    public PageResult<ArchivePerson> people(CurrentUser actor, String assessmentMonth, Long userId,
+                                            String q, int pageNum, int pageSize) {
+        if (!permissions.hasAction(actor, ADJUSTMENT_MODULE, "VIEW")) throw forbidden();
+        var month = policy.resolve(assessmentMonth, clock.businessDate()).compactMonth();
+        return mapper.people(month, scope(actor), userId, q, SystemChecks.page(pageNum, pageSize));
     }
 
     public AdjustmentDetail get(CurrentUser actor, long id) {
@@ -77,6 +115,7 @@ class PerformanceAdjustmentService {
 
     @Transactional
     public AdjustmentDetail create(CurrentUser actor, AdjustmentWrite input) {
+        policy.lockWritable();
         var today = clock.businessDate();
         var scope = scope(actor);
         var data = validate(actor, input, scope, today);
@@ -93,6 +132,7 @@ class PerformanceAdjustmentService {
 
     @Transactional
     public AdjustmentDetail update(CurrentUser actor, long id, AdjustmentWrite input) {
+        policy.lockWritable();
         var today = clock.businessDate();
         var scope = scope(actor);
         var current = lockInScope(id, scope);
@@ -110,6 +150,7 @@ class PerformanceAdjustmentService {
 
     @Transactional
     public void delete(CurrentUser actor, long id, long version) {
+        policy.lockWritable();
         var current = lockInScope(id, scope(actor));
         SystemChecks.version(current.version(), version);
         access.requireNoCollaborationDependency(target(id));
@@ -175,7 +216,8 @@ class PerformanceAdjustmentService {
     }
 
     void requireReadableBusiness(CurrentUser actor, ModuleType module, long businessId) {
-        if (!canViewBusiness(actor, module)) throw SystemChecks.notFound();
+        if (!canViewBusiness(actor, module) || (policy.active()
+                && !history.previouslyVisible(actor,module.name(),businessId))) throw SystemChecks.notFound();
         access.requireReadable(actor, new ObjectKey(module.targetType, businessId));
     }
 
@@ -189,11 +231,23 @@ class PerformanceAdjustmentService {
     }
 
     SqlScope businessScope(CurrentUser actor, ModuleType module, String alias) {
-        return canViewBusiness(actor, module) ? access.scope(actor, module.targetType, alias) : NO_BUSINESS;
+        if (!canViewBusiness(actor,module)) return NO_BUSINESS;
+        var scope = access.scope(actor,module.targetType,alias);
+        if (!policy.active()) return scope;
+        return history.intersect(actor,module.name(),"t_" + module.name().toLowerCase(java.util.Locale.ROOT),alias,scope);
     }
 
     SqlScope scope(CurrentUser actor) {
-        return peopleScope(permissions, actor, ADJUSTMENT_MODULE, "u");
+        var scope = peopleScope(permissions, actor, ADJUSTMENT_MODULE, "u");
+        return policy.active() ? history.intersect(actor, ADJUSTMENT_MODULE, "t_user","u",scope) : scope;
+    }
+
+    void requireWizard() {
+        policy.requireWritable();
+    }
+
+    void requireMonth(String month, LocalDate today) {
+        if (policy.active()) policy.resolve(month,today);
     }
 
     private static String compactMonth(String value, LocalDate today) {

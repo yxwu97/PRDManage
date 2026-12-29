@@ -34,10 +34,17 @@ export class ApiError extends Error {
 
 export const http = axios.create({ baseURL: '/api', timeout: 30_000 })
 
+const uncertainMessage = '提交结果未确认，请先核对实际结果，再决定是否重新提交'
+function isWrite(config?: AxiosRequestConfig) {
+  return config?.responseType !== 'blob' && ['post', 'patch', 'delete'].includes(config?.method?.toLowerCase() ?? '')
+}
+
 http.interceptors.response.use(async (response) => {
   const result = response.data as Partial<Result<unknown>> | undefined
-  if (response.config.responseType !== 'blob' && result?.code !== 200) {
-    throw new ApiError(result?.message ?? '服务器响应格式有误', response.status, {
+  const unknownWrite = isWrite(response.config) && (typeof result?.code !== 'number'
+    || (result.code === 200 ? !Object.hasOwn(result, 'data') : !result.message))
+  if (response.config.responseType !== 'blob' && (unknownWrite || result?.code !== 200)) {
+    throw new ApiError(unknownWrite ? uncertainMessage : result?.message ?? '服务器响应格式有误', response.status, {
       errorCode: 'INVALID_RESPONSE',
       requestId: response.headers['x-request-id'],
     })
@@ -49,8 +56,12 @@ http.interceptors.response.use(async (response) => {
   const result = payload instanceof Blob ? await readErrorBlob(payload) : payload
   const retryAfter = Number(response?.headers['retry-after'])
   const invalidCurrentPassword = failure.config?.url === '/auth/password' && result?.data?.errorCode === 'UNAUTHENTICATED'
+  // A gateway can return a numeric code and message after the application committed.
+  const knownError = typeof result?.code === 'number' && result.code !== 200 && !!result.message
+    && typeof result.data?.errorCode === 'string' && !!result.data.errorCode.trim()
+  const uncertain = isWrite(failure.config) && (!response || (!knownError && (response.status === 408 || response.status >= 500)))
   throw new ApiError(
-    result?.message ?? (response ? '请求失败' : '网络连接失败'),
+    uncertain ? uncertainMessage : result?.message ?? (response ? '请求失败' : '网络连接失败'),
     response?.status ?? 0,
     {
       ...result?.data,

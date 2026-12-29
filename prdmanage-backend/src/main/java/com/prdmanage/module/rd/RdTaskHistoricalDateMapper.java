@@ -1,5 +1,7 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.performance.review.ReviewSourceLock;
+
 import com.prdmanage.module.rd.RdTypes.TaskHistoricalDateCandidate;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -50,6 +52,7 @@ class RdTaskHistoricalDateMapper {
     }
 
     int fillActualEnd(LockedDate task, String description, LocalDateTime now) {
+        ReviewSourceLock.rd(jdbc, task.id());
         return jdbc.sql("""
                 UPDATE t_rd_task t SET actual_end_date=t.planned_end_date, description=:description,
                     version=t.version+1, update_time=:now

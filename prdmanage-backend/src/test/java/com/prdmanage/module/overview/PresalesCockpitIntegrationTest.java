@@ -143,17 +143,33 @@ class PresalesCockpitIntegrationTest {
         jdbc.sql("UPDATE t_presales_support SET expected_completion_date=:due WHERE id=992231")
                 .param("due", DAY.minusDays(1)).update();
         try {
-            var owners = getApi("/api/workbench/presales", admin, 200).path("currentByOwner");
-            assertThat(owners).hasSize(3);
-            assertThat(find(owners, "userId", Long.toString(READER)).path("overdueCount").asInt(-1)).isOne();
-            assertThat(find(owners, "userId", "null").path("overdueCount").asInt(-1)).isZero();
-            for (var row : owners) {
-                String query = "?pageSize=10" + OPEN + ownerFilter(row.path("userId"));
-                assertDrill(row, "openCount", query);
-                assertDrill(row, "overdueCount", query + "&overdue=true");
-            }
+            // A historical manual date is invisible in the workbench and its list drill-through.
+            assertWorkbenchDrills(0);
+            jdbc.sql("""
+                    INSERT INTO t_presales_oa_source(support_id,workflow_type,danh,raw_rows,synced_at,
+                        content_hash,applied_values,mapping_values)
+                    SELECT id,workflow_type,support_no,
+                        JSON_ARRAY(JSON_OBJECT('DANH',support_no,'YUJWCRQ',expected_completion_date)),
+                        UTC_TIMESTAMP(3),SHA2(support_no,256),JSON_OBJECT(),
+                        JSON_OBJECT('expectedState','VALUE','expectedDate',expected_completion_date)
+                    FROM t_presales_support WHERE id=992231
+                    """).update();
+            assertWorkbenchDrills(1);
         } finally {
+            jdbc.sql("DELETE FROM t_presales_oa_source WHERE support_id=992231").update();
             jdbc.sql("UPDATE t_presales_support SET expected_completion_date=NULL WHERE id=992231").update();
+        }
+    }
+
+    private void assertWorkbenchDrills(int overdue) {
+        var owners = getApi("/api/workbench/presales", admin, 200).path("currentByOwner");
+        assertThat(owners).hasSize(3);
+        assertThat(find(owners, "userId", Long.toString(READER)).path("overdueCount").asInt(-1)).isEqualTo(overdue);
+        assertThat(find(owners, "userId", "null").path("overdueCount").asInt(-1)).isZero();
+        for (var row : owners) {
+            String query = "?pageSize=10" + OPEN + ownerFilter(row.path("userId"));
+            assertDrill(row, "openCount", query);
+            assertDrill(row, "overdueCount", query + "&overdue=true");
         }
     }
 
@@ -299,6 +315,8 @@ class PresalesCockpitIntegrationTest {
     }
 
     private void supports() {
+        support(992239, "IN_PROGRESS", DAY.minusDays(5), RD, INTEGRATION, null, null, null);
+        jdbc.sql("UPDATE t_presales_support SET workflow_type='COM04' WHERE id=992239").update();
         support(992231, "IN_PROGRESS", DAY.minusDays(5), RD, INTEGRATION, null, null, null);
         support(992232, "RESOLVED", DAY.minusDays(11), RD, null, null, DAY.minusDays(1), null);
         support(992233, "CLOSED", DAY.minusDays(17), RD, INTEGRATION, DAY.minusDays(4),
@@ -334,8 +352,8 @@ class PresalesCockpitIntegrationTest {
     @AfterAll
     void removeFixtures() {
         if (!fixtureCreated) return;
-        jdbc.sql("DELETE FROM t_presales_support_participant WHERE support_id BETWEEN 992231 AND 992238").update();
-        jdbc.sql("DELETE FROM t_presales_support WHERE id BETWEEN 992231 AND 992238").update();
+        jdbc.sql("DELETE FROM t_presales_support_participant WHERE support_id BETWEEN 992231 AND 992239").update();
+        jdbc.sql("DELETE FROM t_presales_support WHERE id BETWEEN 992231 AND 992239").update();
         jdbc.sql("DELETE FROM t_integration_project WHERE id=992222").update();
         jdbc.sql("DELETE FROM t_rd_project WHERE id IN (992221,992223)").update();
         jdbc.sql("DELETE FROM t_operation_log WHERE actor_id BETWEEN 992211 AND 992213").update();

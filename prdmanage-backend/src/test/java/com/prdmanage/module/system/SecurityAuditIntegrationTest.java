@@ -102,17 +102,17 @@ class SecurityAuditIntegrationTest {
 
         var update = userData(user.path("displayName").asText());
         update.put("version", user.path("version").asText());
-        JsonNode preserved = call("PUT", path, admin, update, 200);
+        JsonNode preserved = call("POST", path, admin, update, 200);
         assertThat(preserved.path("departureDate").asText()).isEqualTo("2025-03-01");
         update.put("version", preserved.path("version").asText());
         update.putAll(Map.of("employmentStatus", "LEFT", "hireDate", "2024-01-02", "departureDate", "2025-03-01"));
-        JsonNode dateOnly = call("PUT", path, admin, update, 200);
+        JsonNode dateOnly = call("POST", path, admin, update, 200);
         assertThat(auditMetadata(id).path("changedFields").toString()).isEqualTo("[\"hireDate\"]");
 
         update.put("version", dateOnly.path("version").asText());
         update.put("employmentStatus", "IN_SERVICE");
         update.put("departureDate", null);
-        JsonNode employed = call("PUT", path, admin, update, 200);
+        JsonNode employed = call("POST", path, admin, update, 200);
         JsonNode meta = auditMetadata(id);
         assertThat(meta.path("statusBefore").asText()).isEqualTo("LEFT");
         assertThat(meta.path("statusAfter").asText()).isEqualTo("IN_SERVICE");
@@ -120,16 +120,16 @@ class SecurityAuditIntegrationTest {
         assertThat(meta.toString()).doesNotContain("2025-03-01");
         assertThat(employed.path("departureDate").isNull()).isTrue();
         assertThat(employed.path("status").asText()).isEqualTo(user.path("status").asText());
-        call("PUT", path, admin, update, 409);
+        call("POST", path, admin, update, 409);
         update.put("version", employed.path("version").asText());
         update.put("hireDate", "2024-02-30");
-        call("PUT", path, admin, update, 422);
+        call("POST", path, admin, update, 422);
         update.put("hireDate", "2024-01-02");
         update.put("employmentStatus", "UNKNOWN");
-        call("PUT", path, admin, update, 422);
+        call("POST", path, admin, update, 422);
         update.put("employmentStatus", "LEFT");
         update.put("departureDate", "2023-12-31");
-        call("PUT", path, admin, update, 422);
+        call("POST", path, admin, update, 422);
     }
 
     @Test
@@ -172,7 +172,7 @@ class SecurityAuditIntegrationTest {
         var result = call("POST", COMMENTS, admin, create, 200);
         long id = result.path("id").asLong();
         assertThat(call("POST", COMMENTS, admin, create, 200).path("id").asLong()).isEqualTo(id);
-        call("PUT", COMMENTS + "/" + id, admin, Map.of("version", result.path("version").asText(),
+        call("POST", COMMENTS + "/" + id, admin, Map.of("version", result.path("version").asText(),
                 "body", List.of(Map.of("type", "text", "text", "编辑后的内容"))), 200);
         call("DELETE", COMMENTS + "/" + id, admin, null, 200);
         call("DELETE", COMMENTS + "/" + id, admin, null, 200);

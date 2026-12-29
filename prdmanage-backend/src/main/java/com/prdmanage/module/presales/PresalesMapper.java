@@ -26,18 +26,22 @@ class PresalesMapper {
     static final String TABLE = "t_presales_support";
     private static final Pattern SUPPORT_NUMBER_KEY = Pattern.compile("for key '(?:[^']+\\.)?uq_presales_support_no'$");
     private static final String SUMMARY = """
-            SELECT s.id,s.support_no,s.title,s.status,
+            SELECT s.id,s.workflow_type,s.support_no,s.title,s.status,
                 s.importance_item_id,importance.label AS importance_label,s.urgency_item_id,urgency.label AS urgency_label,
                 project.id AS rd_project_id,project.project_no AS rd_project_no,project.name AS rd_project_name,
                 integration.id AS integration_project_id,integration.name AS integration_project_name,
                 product.id AS product_id,product.name AS product_name,
                 model.id AS device_model_id,model.name AS device_model_name,
                 software.id AS software_product_id,software.name AS software_product_name,
-                s.proposed_by,proposer.display_name AS proposer_name,s.proposed_on,s.required_completion_date,
-                s.expected_completion_date,s.actual_completion_date,(SELECT GROUP_CONCAT(u.display_name ORDER BY p.user_id SEPARATOR '、')
+                IF(s.proposer_missing,NULL,s.proposed_by) AS proposed_by,
+                IF(s.proposer_missing,'来源未提供',proposer.display_name) AS proposer_name,s.proposed_on,s.required_completion_date,
+                IF(s.workflow_type IN ('SER01','SER02') AND src.support_id IS NULL,NULL,s.expected_completion_date)
+                    AS expected_completion_date,s.actual_completion_date,(SELECT GROUP_CONCAT(u.display_name ORDER BY p.user_id SEPARATOR '、')
                     FROM t_presales_support_participant p JOIN t_user u ON u.id=p.user_id
-                    WHERE p.support_id=s.id AND p.role='OWNER') AS owner_names,s.update_time,s.version,NULL AS owners
+                    WHERE p.support_id=s.id AND p.role='OWNER') AS owner_names,s.update_time,s.version,
+                src.support_id IS NOT NULL AS has_oa_source,NULL AS owners
             FROM t_presales_support s
+            LEFT JOIN t_presales_oa_source src ON src.support_id=s.id
             LEFT JOIN t_dictionary_item importance ON importance.id=s.importance_item_id
             LEFT JOIN t_dictionary_item urgency ON urgency.id=s.urgency_item_id
             JOIN t_user proposer ON proposer.id=s.proposed_by
@@ -56,10 +60,12 @@ class PresalesMapper {
             """;
     private static final String BUMP = "update_time=:now,version=version+1 WHERE id=:id AND version=:version";
     private static final String HISTORY_COLUMNS = """
-            id,support_no,status,proposed_on,actual_completion_date,expected_completion_date,required_completion_date,version
+            id,support_no,status,proposed_on,actual_completion_date,NULL AS expected_completion_date,required_completion_date,version
             """;
+    private static final String HAS_SOURCE = "EXISTS (SELECT 1 FROM t_presales_oa_source src WHERE src.support_id=t_presales_support.id)";
     private static final String HISTORY_CONDITION =
-            " WHERE proposed_on<=:cutoffDate AND status IN ('UNASSIGNED','IN_PROGRESS','RESOLVED')";
+            " WHERE workflow_type='SER01' AND proposed_on<=:cutoffDate AND status IN ('UNASSIGNED','IN_PROGRESS','RESOLVED')"
+                    + " AND NOT " + HAS_SOURCE;
     private final JdbcClient jdbc;
     private final ObjectAccessService access;
 
@@ -88,6 +94,24 @@ class PresalesMapper {
         return jdbc.sql(select + joins + query.where() + suffix).params(parameters);
     }
 
+    void requireManual(long id) {
+        com.prdmanage.module.access.OaSourcePolicy.requireSupportWritable(jdbc, id);
+    }
+
+    String workflowType(long id) {
+        return jdbc.sql("SELECT workflow_type FROM t_presales_support WHERE id=?")
+                .param(id).query(String.class).optional().orElseThrow(PresalesRules::notFound);
+    }
+
+    void requireWorkflow(long id, PresalesTypes.Workflow workflow) {
+        if (!workflow.name().equals(workflowType(id))) throw PresalesRules.notFound();
+    }
+
+    void confirmProposer(long id) {
+        jdbc.sql("UPDATE t_presales_support SET proposer_missing=FALSE WHERE id=? AND proposer_missing")
+                .param(id).update();
+    }
+
     Optional<Stored> read(long id, boolean lock) {
         return jdbc.sql("SELECT * FROM t_presales_support WHERE id=:id" + (lock ? " FOR UPDATE" : ""))
                 .param("id", id).query(Stored.class).optional();
@@ -96,7 +120,7 @@ class PresalesMapper {
     List<HistoricalCandidate> historicalCandidates(LocalDate cutoff, long offset, int limit) {
         return jdbc.sql("SELECT " + HISTORY_COLUMNS + """
                 ,title,
-                COALESCE(actual_completion_date,expected_completion_date,required_completion_date,proposed_on)
+                COALESCE(actual_completion_date,required_completion_date,proposed_on)
                     AS target_actual_completion_date
                 FROM t_presales_support
                 """ + HISTORY_CONDITION + " ORDER BY id LIMIT :limit OFFSET :offset")
@@ -116,8 +140,19 @@ class PresalesMapper {
     }
 
     Optional<HistoricalRow> lockHistoricalCandidate(long id) {
-        return jdbc.sql("SELECT " + HISTORY_COLUMNS + ",description FROM t_presales_support WHERE id=:id FOR UPDATE")
+        return jdbc.sql("SELECT " + HISTORY_COLUMNS + ",description FROM t_presales_support WHERE id=:id "
+                + "AND (workflow_type='SER01' OR " + HAS_SOURCE + ") FOR UPDATE")
                 .param("id", id).query(HistoricalRow.class).optional();
+    }
+
+    void requireManualRows(List<HistoricalRow> locked) {
+        if (locked.isEmpty()) return;
+        var ids = locked.stream().map(HistoricalRow::id).toList();
+        for (int start = 0; start < ids.size(); start += 1000) {
+            boolean linked = jdbc.sql("SELECT EXISTS(SELECT 1 FROM t_presales_oa_source WHERE support_id IN (:ids))")
+                    .param("ids", ids.subList(start, Math.min(start + 1000, ids.size()))).query(Boolean.class).single();
+            com.prdmanage.module.access.OaSourcePolicy.requireManual(linked);
+        }
     }
 
     String historicalActorName(long actorId) {
@@ -134,26 +169,25 @@ class PresalesMapper {
         if (updated != 1) throw PresalesRules.versionConflict();
     }
 
-    Long idByNumber(String number) {
-        return jdbc.sql("SELECT id FROM t_presales_support WHERE support_no=:number").param("number", number)
+    Long idByNumber(String number, PresalesTypes.Workflow workflow) {
+        return jdbc.sql("SELECT id FROM t_presales_support WHERE workflow_type=:type AND support_no=:number").param("type", workflow.name()).param("number", number)
                 .query(Long.class).optional().orElse(null);
     }
 
     Extra extra(long id) {
         return jdbc.sql("""
-                SELECT a.display_name AS assigner_name,r.display_name AS resolver_name,c.display_name AS closer_name,
-                    EXISTS(SELECT 1 FROM t_presales_oa_source os WHERE os.support_id=s.id) AS has_oa_source
+                SELECT a.display_name AS assigner_name,r.display_name AS resolver_name,c.display_name AS closer_name
                 FROM t_presales_support s LEFT JOIN t_user a ON a.id=s.assigned_by
                     LEFT JOIN t_user r ON r.id=s.resolved_by LEFT JOIN t_user c ON c.id=s.closed_by
                 WHERE s.id=:id
                 """).param("id", id).query(Extra.class).single();
     }
 
-    long insert(Values values, PresalesLifecycleEdits edits, LocalDateTime now) {
+    long insert(PresalesTypes.Workflow workflow, Values values, PresalesLifecycleEdits edits, LocalDateTime now) {
         var key = new GeneratedKeyHolder();
-        var statement = jdbc.sql("INSERT INTO t_presales_support SET " + FIELDS + LIFECYCLE
+        var statement = jdbc.sql("INSERT INTO t_presales_support SET workflow_type=:workflow," + FIELDS + LIFECYCLE
                 + "create_time=:now,update_time=:now");
-        lifecycle(fields(statement, values), edits).param("now", now).update(key, "id");
+        lifecycle(fields(statement, values), edits).param("workflow", workflow.name()).param("now", now).update(key, "id");
         return key.getKey().longValue();
     }
 
@@ -229,7 +263,7 @@ class PresalesMapper {
         }
     }
 
-    record Extra(String assignerName, String resolverName, String closerName, boolean hasOaSource) {}
+    record Extra(String assignerName, String resolverName, String closerName) {}
 
     record HistoricalRow(long id, String supportNo, Status status, LocalDate proposedOn, LocalDate actualCompletionDate,
                          LocalDate expectedCompletionDate, LocalDate requiredCompletionDate, long version, String description) {}

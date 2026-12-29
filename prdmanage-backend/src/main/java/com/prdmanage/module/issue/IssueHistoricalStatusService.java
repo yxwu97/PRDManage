@@ -9,6 +9,7 @@ import com.prdmanage.common.ApiException;
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.common.PageResult;
+import com.prdmanage.module.access.OaSourcePolicy;
 import com.prdmanage.module.access.TargetType;
 import com.prdmanage.module.issue.IssueMapper.HistoricalRow;
 import com.prdmanage.module.system.OperationAudit;
@@ -30,15 +31,13 @@ import org.springframework.transaction.annotation.Transactional;
 class IssueHistoricalStatusService {
     private final IssueMapper issues;
     private final IssueRelations relations;
-    private final OaIssueSourceMapper oaSources;
     private final OperationAudit audit;
     private final BusinessClock clock;
 
-    IssueHistoricalStatusService(IssueMapper issues, IssueRelations relations, OaIssueSourceMapper oaSources,
+    IssueHistoricalStatusService(IssueMapper issues, IssueRelations relations,
                                  OperationAudit audit, BusinessClock clock) {
         this.issues = issues;
         this.relations = relations;
-        this.oaSources = oaSources;
         this.audit = audit;
         this.clock = clock;
     }
@@ -79,6 +78,7 @@ class IssueHistoricalStatusService {
         }
         var rows = issues.lockHistorical(versions.keySet());
         if (rows.size() != versions.size()) throw IssueChecks.notFound();
+        rows.forEach(row -> OaSourcePolicy.requireManual(row.hasOaSource()));
         rows.forEach(row -> IssueChecks.requireVersion(versions.get(row.id()), row.version()));
         var outsideCutoff = rows.stream().filter(row -> row.proposedOn().isAfter(cutoff))
                 .map(HistoricalRow::issueNo).toList();
@@ -105,7 +105,6 @@ class IssueHistoricalStatusService {
     private void apply(CurrentUser actor, PendingClose change, LocalDate cutoff, LocalDate today, LocalDateTime now) {
         var before = change.before();
         issues.updateHistoricalClose(before, change.description(), actor.id(), today, now);
-        oaSources.markHistoricalClosed(before.id());
         relations.log(before.id(), before.status(), CLOSED, BATCH_STATUS, actor.id(), now);
         var summary = JsonNodeFactory.instance.objectNode()
                 .put("cutoffDate", cutoff.toString())

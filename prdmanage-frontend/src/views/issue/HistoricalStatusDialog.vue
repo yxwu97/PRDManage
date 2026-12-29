@@ -147,7 +147,7 @@ onScopeDispose(() => { sequence++ })
 </script>
 
 <template>
-  <button class="button" type="button" @click="show">历史状态更新</button>
+  <button class="button" type="button" @click="show">{{ mode === 'presales' ? '手工单历史状态更新' : '历史状态更新' }}</button>
   <ModalPanel v-model="open" class="historical-status-dialog" :class="{ 'historical-date-dialog': showDates }"
     :title="showDates ? '历史日期更新' : '历史状态更新'" :dismissible="!dialogPending">
     <div v-if="mode === 'issue'" class="historical-tabs" role="tablist" aria-label="历史更新方式">

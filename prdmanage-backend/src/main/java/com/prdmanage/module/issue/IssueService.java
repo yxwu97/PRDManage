@@ -8,6 +8,7 @@ import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.common.PageResult;
 import com.prdmanage.module.access.ObjectAccessService;
+import com.prdmanage.module.access.OaSourcePolicy;
 import com.prdmanage.module.access.ObjectKey;
 import com.prdmanage.module.access.TargetType;
 import com.prdmanage.module.issue.IssueHtml.Sanitized;
@@ -39,7 +40,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class IssueService {
     private static final int ISSUE_NUMBER_ATTEMPTS = 5;
-    private final OaIssueSourceMapper oaSources;
     private final IssueMapper issues;
     private final IssueRelations relations;
     private final IssueRules rules;
@@ -58,9 +58,8 @@ class IssueService {
     IssueService(IssueMapper issues, IssueRelations relations, IssueRules rules, IssueHtml html, IssueContent content,
                  ObjectAccessService access, RdProjectLocks projects, RdIssueTaskLinks derivedTasks,
                  IssueObjectLinks objectLinks, NumberSequenceService numbers, OperationAudit audit,
-                 BusinessClock clock, TransactionTemplate tx, OaIssueSourceMapper oaSources,
+                 BusinessClock clock, TransactionTemplate tx,
                  @Value("${prdmanage.cockpit.issue-super-overdue-days}") int superOverdueDays) {
-        this.oaSources = oaSources;
         this.issues = issues;
         this.relations = relations;
         this.rules = rules;
@@ -80,7 +79,14 @@ class IssueService {
 
     @Transactional(readOnly = true)
     public PageResult<Summary> list(CurrentUser actor, IssueFilter filter, String sort, int pageNum, int pageSize) {
+        return list(actor, filter, sort, pageNum, pageSize, false);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<Summary> list(CurrentUser actor, IssueFilter filter, String sort, int pageNum, int pageSize,
+                                    boolean operationsOnly) {
         var query = filter.query(actor, access, clock.businessDate(), superOverdueDays);
+        if (operationsOnly) query = query.operationsOnly();
         var items = issues.list(actor, query, IssueFilter.order(sort), IssueFilter.offset(pageNum, pageSize), pageSize);
         var owners = relations.ownersByIssues(items.stream().map(Summary::id).toList());
         var summaries = items.stream().map(item -> item.withOwners(owners.getOrDefault(item.id(), List.of()))).toList();
@@ -94,6 +100,7 @@ class IssueService {
     }
 
     public Detail create(CurrentUser actor, Create input) {
+        input.requireManualIdentity();
         var problem = html.sanitize(input.problemHtml(), "problemHtml");
         var solution = solution(input.solutionHtml(), input.solutionImageFileIds());
         var values = rules.create(input, problem, solution == null ? null : solution.html(), rules.createWorkOrder(input));
@@ -170,10 +177,11 @@ class IssueService {
     public Detail update(CurrentUser actor, long issueId, Update input) {
         requireReadable(actor, issueId);
         var previous = issues.read(issueId, false).orElseThrow(IssueChecks::notFound);
+        OaSourcePolicy.requireManual(previous.hasOaSource());
         IssueChecks.requireVersion(input.version(), previous.version());
         rules.requireEditable(previous, input);
         if (IssueRules.terminal(previous.status())) {
-            return writes.execute(status -> updateLifecycleOnly(actor, locked(issueId, input.version()), input));
+            return writes.execute(status -> updateLifecycleOnly(actor, locked(actor, issueId, input.version()), input));
         }
         Long desired = IssueChecks.optionalId(input.rdProjectId(), previous.rdProjectId(), "rdProjectId");
         Links links = Links.from(previous).edit(input);
@@ -186,8 +194,7 @@ class IssueService {
     public Summary updatePriority(CurrentUser actor, long issueId, PriorityUpdate input) {
         requireReadable(actor, issueId);
         return writes.execute(status -> {
-            var before = locked(issueId, input.version());
-            requireReadable(actor, issueId);
+            var before = locked(actor, issueId, input.version());
             Long priority = rules.editedPriority(before, input.priorityItemId());
             if (!Objects.equals(before.priorityItemId(), priority)) {
                 issues.updatePriority(before, priority, clock.utcDateTime());
@@ -219,7 +226,7 @@ class IssueService {
         }
         var beforeLinks = Links.from(previous);
         objectLinks.lockIntegrationProject(actor, beforeLinks.integrationProjectId(), links.integrationProjectId());
-        var current = locked(previous.id(), input.version());
+        var current = locked(actor, previous.id(), input.version());
         if (!Objects.equals(current.rdProjectId(), previous.rdProjectId()) || !Links.from(current).equals(beforeLinks)) {
             throw IssueChecks.versionConflict();
         }
@@ -236,11 +243,6 @@ class IssueService {
         var now = clock.utcDateTime();
         var edits = lifecycle(actor, current, input, target, now);
         issues.update(current, values, edits, now);
-        clearHistoricalFlagsOnReopen(actor, current, target);
-        boolean confirmType = current.type() != values.type() || Boolean.TRUE.equals(input.confirmOaType());
-        var beforeProduct = OaIssueSourceMapper.Product.current(current);
-        var afterProduct = new OaIssueSourceMapper.Product(links.productId(), links.deviceModelId(), links.softwareProductId());
-        oaSources.afterEdit(current.id(), confirmType, beforeProduct, afterProduct);
         content.bind(actor, current.id(), problem, input.problemImageFileIds(), input.attachmentFileIds(), solution);
         recordEdit(actor, current, edits, now);
         return loadDetail(actor, current.id());
@@ -251,15 +253,8 @@ class IssueService {
         var now = clock.utcDateTime();
         var edits = lifecycle(actor, current, input, target, now);
         issues.updateLifecycle(current, edits, now);
-        clearHistoricalFlagsOnReopen(actor, current, target);
         recordEdit(actor, current, edits, now);
         return loadDetail(actor, current.id());
-    }
-
-    private void clearHistoricalFlagsOnReopen(CurrentUser actor, Stored current, Status target) {
-        if (actor.systemAdmin() && current.status() == Status.CLOSED && target != Status.CLOSED && current.hasOaSource()) {
-            oaSources.clearHistoricalClosed(current.id());
-        }
     }
 
     private IssueLifecycleEdits lifecycle(CurrentUser actor, Stored current, Update input, Status target, LocalDateTime now) {
@@ -281,7 +276,6 @@ class IssueService {
         boolean changing = target != current.status();
         if (changing && target == Status.UNASSIGNED) {
             relations.clearOwners(current.id());
-            oaSources.confirmOwners(current.id());
             return true;
         }
         boolean assigning = changing && target == Status.IN_PROGRESS;
@@ -295,9 +289,6 @@ class IssueService {
         }
         boolean ownersChanged = !owners(existing).equals(owners(desired));
         relations.replaceParticipants(current.id(), desired, assigning);
-        if (ownersChanged || (assigning && current.status() == Status.UNASSIGNED)) {
-            oaSources.confirmOwners(current.id());
-        }
         return ownersChanged;
     }
 
@@ -335,9 +326,14 @@ class IssueService {
         access.requireReadable(actor, new ObjectKey(TargetType.ISSUE, issueId));
     }
 
-    Stored locked(long issueId, long version) {
+    void requireOperationsSource(CurrentUser actor, long id) {
+        requireReadable(actor, id);
+        issues.requireOperationsSource(id);
+    }
+
+    Stored locked(CurrentUser actor, long issueId, long version) {
         var stored = issues.read(issueId, true).orElseThrow(IssueChecks::notFound);
-        IssueChecks.requireVersion(version, stored.version());
+        OaSourcePolicy.requireLockedIssue(access, actor, issueId, version, stored.version(), stored.hasOaSource());
         return stored;
     }
 
@@ -352,7 +348,7 @@ class IssueService {
                 extra.description(), extra.assignedBy(), extra.assignerName(), extra.assignedAt(),
                 extra.resolvedBy(), extra.resolverName(), extra.resolvedOn(), extra.resolvedAt(),
                 extra.closedBy(), extra.closerName(), participants,
-                relations.attachments(issueId), relations.transitions(issueId), extra.hasOaSource(),
+                relations.attachments(issueId), relations.transitions(issueId),
                 fields.customIntegrationType(), fields.oaTaskType(), fields.codeOrStructureChange(), fields.operationsSelfHandling());
     }
 }

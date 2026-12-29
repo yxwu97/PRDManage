@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { issueApi, type Issue, type IssueBatchStatusResult, type IssueBatchTarget, type IssueQuery } from '../../api/issue'
+import { issueApiFor, type Issue, type IssueBatchStatusResult, type IssueBatchTarget, type IssueQuery } from '../../api/issue'
 import { allPages, projectApi, type Project } from '../../api/rd'
 import { dictionaryApi, type DictionaryItem } from '../../api/system'
 import { useListState } from '../../composables/useListState'
@@ -31,6 +31,11 @@ import { reasonLabels } from '../../api/oaSync'
 import { useSessionStore } from '../../stores/session'
 import OaSyncDialog from './OaSyncDialog.vue'
 
+import SupportTabs from '../presales/SupportTabs.vue'
+const { operations = false } = defineProps<{ operations?: boolean }>()
+const scope = operations ? 'BSCM04' : undefined
+const issueApi = issueApiFor(operations)
+
 const session = useSessionStore()
 const oaFilters = { ALL: '全部待维护', ...reasonLabels }
 const route = useRoute()
@@ -51,15 +56,15 @@ const external = params.map(queryText)
 const statuses = (Array.isArray(route.query.status) ? route.query.status : [route.query.status])
   .flatMap(value => typeof value === 'string' ? value.split(',') : []).filter(value => Object.hasOwn(issueStatuses, value)).join(',')
 const hasExternalFilters = params.some(name => Object.hasOwn(route.query, name))
-const cacheKey = hasExternalFilters ? 'issues-' + JSON.stringify([...external, statuses]) : 'issues'
-const resetOnEntry = hasExternalFilters && !returningToList
+const cacheKey = operations ? 'support:' + session.user?.id + ':BSCM04' : hasExternalFilters ? 'issues-' + JSON.stringify([...external, statuses]) : 'issues'
+const resetOnEntry = !operations && hasExternalFilters && !returningToList
 const unassignedOwner = route.query.unassignedOwner === 'true' ? 'true' : ''
 const ownerId = unassignedOwner ? '' : idFrom(route.query.ownerId) ?? ''
 const ownerName = queryText('ownerName')
 const ownerSeed = ownerId && ownerName ? { userId: ownerId, displayName: ownerName, userNo: '', departmentName: '' } : undefined
 const { state, query, reset, changeSize, changeSort } = useListState(cacheKey, {
   oaPending: queryText('oaPending') in oaFilters ? queryText('oaPending') : '',
-  q: queryText('q'), type: queryText('type') in issueTypes ? queryText('type') : '', status: hasExternalFilters ? statuses : defaultStatus,
+  q: queryText('q'), type: queryText('type') in issueTypes ? queryText('type') : '', status: operations || hasExternalFilters ? statuses : defaultStatus,
   priorityItemId: idFrom(route.query.priorityItemId) ?? '', rdProjectId: idFrom(route.query.rdProjectId) ?? '',
   integrationProjectId: idFrom(route.query.integrationProjectId) ?? '', productId: idFrom(route.query.productId) ?? '',
   deviceModelId: idFrom(route.query.deviceModelId) ?? '', softwareProductId: idFrom(route.query.softwareProductId) ?? '',
@@ -95,7 +100,9 @@ const { notify } = useNotice()
 type BatchRow = Pick<Issue, 'id' | 'version' | 'status' | 'issueNo' | 'requiredCompletionDate'>
 const checked = ref(new Set<string>())
 const batch = ref<{ target: IssueBatchTarget; rows: BatchRow[] }>()
-const allChecked = computed(() => rows.value.length > 0 && checked.value.size === rows.value.length)
+const editableRows = computed(() => operations ? [] : rows.value.filter(row => row.hasOaSource === false))
+const canBatch = computed(() => session.can('ISSUE', 'EDIT') && editableRows.value.length > 0)
+const allChecked = computed(() => canBatch.value && editableRows.value.every(row => checked.value.has(row.id)))
 const partlyChecked = computed(() => checked.value.size > 0 && !allChecked.value)
 const priorities = ref<DictionaryItem[]>([])
 const modules = ref<DictionaryItem[]>([])
@@ -115,7 +122,7 @@ function showPerson(id: string) {
 }
 function resetFilters() {
   reset()
-  if (state.draft.status === defaultStatus) return
+  if (operations || state.draft.status === defaultStatus) return
   state.draft.status = defaultStatus
   query()
 }
@@ -156,10 +163,11 @@ function checkRow(id: string, selected: boolean) {
   else checked.value.delete(id)
 }
 function checkPage(selected: boolean) {
-  checked.value = new Set(selected ? rows.value.map(row => row.id) : [])
+  checked.value = new Set(selected ? editableRows.value.map(row => row.id) : [])
 }
 function confirmBatch(target: IssueBatchTarget) {
-  const selectedRows = rows.value.filter(row => checked.value.has(row.id))
+  if (loading.value || failure.value) return
+  const selectedRows = editableRows.value.filter(row => checked.value.has(row.id))
   if (!selectedRows.length) {
     notify(target === 'CLOSED' ? '请先选择要标志关闭的记录' : '请先选择要标志解决的记录')
     return
@@ -183,17 +191,17 @@ function showIntegrationProject(id: string) {
   integrationDrawerOpen.value = true
 }
 function issueLink(row: Issue, edit = false) {
-  return { path: '/issues/' + row.id + (edit ? '/edit' : ''), query: { from: route.fullPath } }
+  return { path: '/issues/' + row.id + (edit ? '/edit' : ''), query: { workflowType: scope, from: route.fullPath } }
 }
 </script>
 <template>
   <div v-if="drillBack" class="form-context">
     <RouterLink class="text-button" data-page-return :to="drillBack">← {{ objectBackLabel(drillBack, '返回') }}</RouterLink>
   </div>
-  <div class="actions page-actions">
-    <HistoricalStatusDialog v-if="session.user?.systemAdmin" mode="issue" @completed="refresh" />
-    <OaSyncDialog v-if="session.user?.systemAdmin" @finished="refresh" />
-    <RouterLink v-if="session.can('ISSUE', 'CREATE')" class="button primary" :to="{ path: '/issues/new', query: { from: route.fullPath,
+  <div v-if="!operations || session.user?.systemAdmin" class="actions page-actions">
+    <HistoricalStatusDialog v-if="!operations && session.user?.systemAdmin" mode="issue" @completed="refresh" />
+    <OaSyncDialog v-if="session.user?.systemAdmin && session.can('ISSUE', 'VIEW')" mode="issue" @finished="refresh" />
+    <RouterLink v-if="!operations && session.can('ISSUE', 'CREATE')" class="button primary" :to="{ path: '/issues/new', query: { from: route.fullPath,
       rdProjectId: filters.rdProjectId, integrationProjectId: filters.integrationProjectId, productId: filters.productId,
       deviceModelId: filters.deviceModelId, softwareProductId: filters.softwareProductId } }">新建需求 / Bug</RouterLink>
   </div>
@@ -228,23 +236,24 @@ function issueLink(row: Issue, edit = false) {
     <label class="form-check"><input v-model="state.draft.overdue" type="checkbox" true-value="true" false-value="" />仅逾期未关闭</label>
     <label class="form-check"><input v-model="state.draft.superOverdue" type="checkbox" true-value="true" false-value="" />仅超级逾期</label>
   </ListFilters>
-  <BusinessResults title="需求与 Bug 清单" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
+  <SupportTabs v-if="operations" />
+  <BusinessResults :title="operations ? '运维支持清单' : '需求与 Bug 清单'" :total="total" :page-num="state.pageNum" :page-size="state.pageSize"
     :loading="loading" :failure="failure" @retry="refresh" @page="state.pageNum = $event" @size="changeSize">
     <template #actions>
       <label>排序 <BusinessSelect :model-value="state.sort" :choices="issueSorts" @update:model-value="changeSort" /></label>
-      <button v-if="session.can('ISSUE', 'EDIT')" class="button" type="button" @click="confirmBatch('CLOSED')">标志关闭</button>
-      <button v-if="session.can('ISSUE', 'EDIT')" class="button" type="button" @click="confirmBatch('RESOLVED')">标志解决</button>
-      <button v-if="session.can('ISSUE', 'EXPORT')" class="button" type="button" @click="exportOpen = true">导出</button>
+      <button v-if="canBatch" class="button" type="button" :disabled="loading || !!failure" @click="confirmBatch('CLOSED')">标志关闭</button>
+      <button v-if="canBatch" class="button" type="button" :disabled="loading || !!failure" @click="confirmBatch('RESOLVED')">标志解决</button>
+      <button v-if="session.can('ISSUE', 'EXPORT')" class="button" type="button" :disabled="loading || !!failure" @click="exportOpen = true">导出</button>
     </template>
     <table>
       <thead><tr>
-        <th v-if="session.can('ISSUE', 'EDIT')" class="issue-check"><input type="checkbox" aria-label="选择本页工单"
+        <th v-if="canBatch" class="issue-check"><input type="checkbox" aria-label="选择本页工单"
           :checked="allChecked" :indeterminate.prop="partlyChecked" @change="checkPage(($event.target as HTMLInputElement).checked)" /></th>
         <th>工单编号</th><th class="table-name integration-project-name">关联集成项目</th><th class="table-title">标题</th>
-        <th>类型</th><th>优先级</th><th>状态</th><th class="table-summary">责任人</th><th>申请日期</th><th>预计完成日期</th><th>要求完成日期</th><th>操作</th>
+        <th>类型</th><th>优先级</th><th>状态</th><th class="table-summary">责任人</th><th>申请日期</th><th>预计完成日期</th><th>要求完成日期</th><th v-if="operations">实际完成日期</th><th>操作</th>
       </tr></thead>
       <tbody><tr v-for="row in rows" :key="row.id">
-        <td v-if="session.can('ISSUE', 'EDIT')" class="issue-check"><input type="checkbox" :aria-label="'选择工单 ' + row.issueNo"
+        <td v-if="canBatch" class="issue-check"><input v-if="row.hasOaSource === false" type="checkbox" :aria-label="'选择工单 ' + row.issueNo"
           :checked="checked.has(row.id)" @change="checkRow(row.id, ($event.target as HTMLInputElement).checked)" /></td>
         <td class="mono">{{ row.issueNo }}</td>
         <td class="table-name integration-project-name">
@@ -258,14 +267,15 @@ function issueLink(row: Issue, edit = false) {
         <td class="table-summary"><OwnerLinks :owners="row.owners" @select="showPerson" /></td>
         <td class="table-date">{{ row.proposedOn || '—' }}</td><td class="table-date">{{ row.expectedCompletionDate || '—' }}</td>
         <td class="table-date">{{ row.requiredCompletionDate || '—' }}</td>
+        <td v-if="operations" class="table-date">{{ row.actualCompletionDate || '—' }}</td>
         <td><div class="actions"><RouterLink class="text-button" :to="issueLink(row)">详情</RouterLink>
-          <RouterLink v-if="session.can('ISSUE', 'EDIT')" class="text-button" :to="issueLink(row, true)">编辑</RouterLink></div></td>
+          <RouterLink v-if="!operations && row.hasOaSource === false && session.can('ISSUE', 'EDIT')" class="text-button" :to="issueLink(row, true)">编辑</RouterLink></div></td>
       </tr></tbody>
     </table>
   </BusinessResults>
-  <IssueBulkStatusDialog v-if="batch" :target="batch.target" :rows="batch.rows"
+  <IssueBulkStatusDialog v-if="batch" :submit-batch="issueApi.batchStatus" :target="batch.target" :rows="batch.rows"
     @close="batch = undefined" @completed="batchCompleted" @reload="refresh" />
-  <DetailsDrawer v-model="drawerOpen" title="需求 / Bug 概览">
+  <DetailsDrawer v-model="drawerOpen" :title="operations ? '运维支持概览' : '需求 / Bug 概览'">
     <LoadFeedback :loading="drawerResult.loading.value" :failure="drawerResult.failure.value" @retry="drawerResult.reload">
       <IssueInfo v-if="selected" :issue="selected" />
     </LoadFeedback>
@@ -273,7 +283,7 @@ function issueLink(row: Issue, edit = false) {
   </DetailsDrawer>
   <IntegrationProjectDrawer v-model="integrationDrawerOpen" :project-id="integrationProjectId" :from="route.fullPath" />
   <PersonDetailDrawer v-model="personDrawerOpen" :user-id="selectedPersonId" :from="route.fullPath" />
-  <ExportDialog v-model="exportOpen" resource="issues" :filters="{ ...filters }"
+  <ExportDialog v-model="exportOpen" :resource="operations ? 'technical-support/operations' : 'issues'" :filters="{ ...filters }"
     :sort="state.sort || undefined" :page-num="state.pageNum" :page-size="state.pageSize" />
 </template>
 <style scoped>

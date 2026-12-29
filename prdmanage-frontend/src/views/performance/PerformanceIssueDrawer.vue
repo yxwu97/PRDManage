@@ -8,6 +8,9 @@ import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { useBusinessList } from '../../composables/useBusinessList'
 import { issueStatuses } from '../issue/presentation'
 
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 const props = defineProps<{
   person: Pick<PerformanceRow, 'userId' | 'displayName'>; metric: PerformanceMetric; month: string; from: string
 }>()
@@ -39,7 +42,7 @@ function changeSize(size: number) {
           <tbody>
             <tr v-for="item in rows" :key="item.id">
               <td class="table-title">
-                <RouterLink class="text-button" :to="{ name: 'issue-detail', params: { id: item.id }, query: { from } }">{{ item.title }}</RouterLink>
+                <span v-if="session.user?.legacyLastMonth">{{ item.title }}</span><RouterLink v-else class="text-button" :to="{ name: 'issue-detail', params: { id: item.id }, query: { from } }">{{ item.title }}</RouterLink>
                 <small class="muted">{{ item.issueNo }}</small>
               </td>
               <td><BusinessStatus :status="item.status" :labels="issueStatuses" /></td>

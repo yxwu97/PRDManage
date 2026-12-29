@@ -1,0 +1,85 @@
+﻿[adj8]
+[WARNING] Tests run: 275, Failures: 0, Errors: 0, Skipped: 10
+[INFO] BUILD SUCCESS
+[clock1]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[adj6]
+REVIEW_BENCH legacy-rd list10 n=100 p95_us=17413 selects=7..7 avg_handler_reads=3291.0
+REVIEW_BENCH legacy-rd list20 n=100 p95_us=23329 selects=7..7 avg_handler_reads=6361.0
+REVIEW_BENCH legacy-rd detail n=100 p95_us=17185 selects=14..14 avg_handler_reads=590.0
+REVIEW_BENCH month_us=8428714 selects=422 handler_reads=71750
+REVIEW_BENCH review list10 n=100 p95_us=5718 selects=5..5 avg_handler_reads=405.0
+REVIEW_BENCH review list20 n=100 p95_us=5982 selects=5..5 avg_handler_reads=505.0
+REVIEW_BENCH review detail n=100 p95_us=5119 selects=7..7 avg_handler_reads=216.0
+REVIEW_BENCH list10 inspect_above_120pct=false oa_calls=0
+REVIEW_BENCH list20 inspect_above_120pct=false oa_calls=0
+REVIEW_BENCH detail inspect_above_120pct=false oa_calls=0
+ADJUSTMENT_BENCH date=2026-11-30 people=100 rd=10000 oa_shared=5 manual=2001 total=11966
+ADJUSTMENT_EXPLAIN count id=1 table=<derived2> type=ALL key=null rows=750 extra=null
+ADJUSTMENT_EXPLAIN count id=2 table=s type=ref key=ix_sheet_revision rows=100 extra=Using index
+ADJUSTMENT_EXPLAIN count id=2 table=u type=eq_ref key=PRIMARY rows=1 extra=Using index
+ADJUSTMENT_EXPLAIN count id=2 table=t type=ref key=PRIMARY rows=25 extra=Using where
+ADJUSTMENT_EXPLAIN count id=2 table=i type=eq_ref key=PRIMARY rows=1 extra=Using where
+ADJUSTMENT_EXPLAIN count id=2 table=f type=eq_ref key=PRIMARY rows=1 extra=Using where
+ADJUSTMENT_EXPLAIN count id=3 table=s type=ref key=ix_sheet_revision rows=100 extra=Using index
+ADJUSTMENT_EXPLAIN count id=3 table=u type=eq_ref key=PRIMARY rows=1 extra=Using index
+ADJUSTMENT_EXPLAIN count id=3 table=e type=ref key=PRIMARY rows=145 extra=Using where
+ADJUSTMENT_EXPLAIN page id=1 table=<derived2> type=ALL key=null rows=10 extra=Using filesort
+ADJUSTMENT_EXPLAIN page id=1 table=s type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=r type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=m type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=u type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=i type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=t type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=e type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=l type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=c type=eq_ref key=PRIMARY rows=1 extra=Using where
+ADJUSTMENT_EXPLAIN page id=1 table=a type=eq_ref key=PRIMARY rows=1 extra=null
+ADJUSTMENT_EXPLAIN page id=1 table=f type=eq_ref key=PRIMARY rows=1 extra=Using where
+ADJUSTMENT_EXPLAIN page id=2 table=<derived3> type=ALL key=null rows=750 extra=Using filesort
+ADJUSTMENT_EXPLAIN page id=3 table=s type=ref key=ix_sheet_revision rows=100 extra=Using index
+ADJUSTMENT_EXPLAIN page id=3 table=u type=eq_ref key=PRIMARY rows=1 extra=Using index
+ADJUSTMENT_EXPLAIN page id=3 table=t type=ref key=PRIMARY rows=25 extra=Using where
+ADJUSTMENT_EXPLAIN page id=3 table=i type=eq_ref key=PRIMARY rows=1 extra=Using where
+ADJUSTMENT_EXPLAIN page id=3 table=f type=eq_ref key=PRIMARY rows=1 extra=Using where
+ADJUSTMENT_EXPLAIN page id=4 table=s type=ref key=ix_sheet_revision rows=100 extra=Using index
+ADJUSTMENT_EXPLAIN page id=4 table=u type=eq_ref key=PRIMARY rows=1 extra=Using index
+ADJUSTMENT_EXPLAIN page id=4 table=e type=ref key=PRIMARY rows=145 extra=Using where
+ADJUSTMENT_BENCH list10 us=84624 selects=5 reads=109180
+ADJUSTMENT_BENCH list20 us=81283 selects=5 reads=109210
+ADJUSTMENT_BENCH list50 us=84253 selects=5 reads=109300
+ADJUSTMENT_BENCH list100 us=92714 selects=5 reads=109444
+ADJUSTMENT_BENCH detail_us=6127 selects=4 reads=17 save_us=8903781 selects=454 reads=242886 oa_calls=0
+[WARNING] Tests run: 87, Failures: 0, Errors: 0, Skipped: 1
+[INFO] BUILD SUCCESS
+[race1]
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[list-final]
+PASSED
+[roles3]
+PASSED two group leaders, administrator, member, former, pending, shared tasks, both paths, three recalculations
+[write-final]
+{"attempt":1,"no":"DEMO-01","operation":"SET","original":0.5,"before":0.5,"effective":0,"deduction":1,"score":51,"total":101,"revision":"2","milliseconds":1467}
+{"attempt":2,"no":"DEMO-02","operation":"SET","original":1,"before":1,"effective":0,"deduction":0,"score":57,"total":107,"revision":"3","milliseconds":961}
+{"attempt":3,"no":"DEMO-02","operation":"RESTORE","original":1,"before":0,"effective":1,"deduction":1,"score":51,"total":101,"revision":"4","milliseconds":907}
+{"attempt":4,"no":"DEMO-01","operation":"RESTORE","original":0.5,"before":0,"effective":0.5,"deduction":1.5,"score":50.5,"total":100.5,"revision":"5","milliseconds":1024}
+{"attempt":5,"no":"DEMO-01","operation":"SET","original":0.5,"before":0.5,"effective":0,"deduction":1,"score":51,"total":101,"revision":"6","milliseconds":897}
+{"attempt":6,"no":"DEMO-02","operation":"SET","original":1,"before":1,"effective":0,"deduction":0,"score":57,"total":107,"revision":"7","milliseconds":962}
+{"attempt":7,"no":"DEMO-02","operation":"RESTORE","original":1,"before":0,"effective":1,"deduction":1,"score":51,"total":101,"revision":"8","milliseconds":938}
+{"attempt":8,"no":"DEMO-01","operation":"RESTORE","original":0.5,"before":0,"effective":0.5,"deduction":1.5,"score":50.5,"total":100.5,"revision":"9","milliseconds":892}
+{"attempt":9,"no":"DEMO-01","operation":"SET","original":0.5,"before":0.5,"effective":0,"deduction":1,"score":51,"total":101,"revision":"10","milliseconds":1001}
+{"attempt":10,"no":"DEMO-01","operation":"RESTORE","original":0.5,"before":0,"effective":0.5,"deduction":1.5,"score":50.5,"total":100.5,"revision":"11","milliseconds":945}
+PASSED {"attempts":10,"within60s":10,"maxMilliseconds":1467,"restored":{"support":50.5,"total":100.5}}
+[manual-final]
+{"type":"ADD","revision":"12","score":12,"total":97.5}
+{"type":"EDIT","revision":"13","score":9,"total":94.5}
+{"type":"REMOVE","revision":"14","score":15,"total":100.5}
+{"type":"GROUP","revision":"15","items":2}
+{"type":"GROUP","revision":"16","items":1}
+{"type":"REMOVE","revision":"17","score":15,"total":100.5}
+MANUAL PASSED {"listScores":[12,9,15],"groupAudit":3,"restoredTotal":100.5}
+[pub]
+[WARNING] Tests run: 578, Failures: 0, Errors: 0, Skipped: 226
+[INFO] BUILD SUCCESS

@@ -91,7 +91,9 @@ async function save() {
             <textarea :id="id" v-model="description" rows="3" :disabled="pending" placeholder="请输入版本说明（选填）" />
           </FormField>
         </div>
-        <p v-if="target?.readOnly" class="inline-error">此对象已归档，仅可查看文档。</p>
+        <p v-if="target?.readOnly" class="inline-error">
+          {{ target.targetType === 'ISSUE' || target.targetType === 'PRESALES_SUPPORT' ? 'OA 同步数据仅可查看' : '此对象已归档，仅可查看文档。' }}
+        </p>
         <p v-if="failure" class="inline-error" role="alert">{{ failure }}</p>
         <div class="form-actions">
           <RouterLink v-if="!pending" class="button" :to="from">取消</RouterLink>

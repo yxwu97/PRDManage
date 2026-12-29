@@ -1,6 +1,7 @@
 package com.prdmanage.module.document;
 
 import com.prdmanage.module.access.ObjectKey;
+import com.prdmanage.module.access.OaSourcePolicy;
 import com.prdmanage.module.access.TargetType;
 import com.prdmanage.module.document.DocumentTypes.VersionItem;
 import java.sql.ResultSet;
@@ -29,6 +30,16 @@ class DocumentMapper {
 
     DocumentMapper(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    // The caller has checked visibility and holds the target lock. Comments are independent.
+    void requireWritableLink(ObjectKey target) {
+        switch (target.targetType()) {
+            case PRESALES_SUPPORT -> OaSourcePolicy.requireSupportWritable(jdbc, target.targetId());
+            case ISSUE -> OaSourcePolicy.requireManual(jdbc.sql("SELECT EXISTS(SELECT 1 FROM t_issue_oa_source WHERE issue_id=?)")
+                    .param(target.targetId()).query(Boolean.class).single());
+            default -> { }
+        }
     }
 
     Optional<State> find(long id, boolean lock) {

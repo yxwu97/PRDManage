@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { issueApi, type IssueDetail } from '../../api/issue'
+import { issueApiFor, type IssueDetail } from '../../api/issue'
 import RecordHeading from '../../components/common/RecordHeading.vue'
 import DetailsDrawer from '../../components/common/DetailsDrawer.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
@@ -10,7 +10,6 @@ import RichTextDisplay from '../../components/editor/RichTextDisplay.vue'
 import CommentPanel from '../../components/comment/CommentPanel.vue'
 import DocumentList from '../collaboration/DocumentList.vue'
 import { describeError } from '../../composables/useFormFeedback'
-import { useNotice } from '../../composables/useNotice'
 import { formatTime } from '../../utils/format'
 import { isDecimalString } from '../../utils/decimalString'
 import IssueActions from './IssueActions.vue'
@@ -20,11 +19,15 @@ import { objectBackLabel, returnPath, roleLabels } from '../rd/presentation'
 import { issueStatuses, issueTransitionActions } from './presentation'
 import { useSessionStore } from '../../stores/session'
 
+const operations = useRoute().query.workflowType === 'BSCM04'
+const scope = operations ? 'BSCM04' : undefined
+const issueApi = issueApiFor(operations)
+
 const session = useSessionStore()
 
 const route = useRoute()
 const id = route.params.id as string
-const from = returnPath(route.query.from, '/issues')
+const from = returnPath(route.query.from, operations ? '/presales-supports?tab=BSCM04' : '/issues')
 const canComment = computed(() => session.can('COMMENT', 'VIEW'))
 const canReadDocuments = computed(() => session.can('DOCUMENT', 'VIEW'))
 const showComments = computed(() => canComment.value && route.query.tab === 'comments')
@@ -34,11 +37,6 @@ const issue = ref<IssueDetail>()
 const loading = ref(false)
 const failure = ref('')
 const sourceOpen = ref(false)
-const { notify } = useNotice()
-let sourceRequest = 0
-watch(sourceOpen, () => { sourceRequest++ }, { flush: 'sync' })
-onBeforeUnmount(() => { sourceRequest++ })
-
 async function load() {
   loading.value = true
   failure.value = ''
@@ -51,22 +49,6 @@ async function load() {
   }
 }
 
-async function refreshIssue(version: IssueDetail['version']) {
-  if (!sourceOpen.value || route.params.id !== id || !issue.value) return
-  const request = ++sourceRequest
-  issue.value = { ...issue.value, version }
-  const current = issue.value
-  try {
-    const updated = await issueApi.get(id)
-    if (sourceIsCurrent(request) && issue.value === current) issue.value = updated
-  } catch (error) {
-    if (sourceIsCurrent(request)) notify('工单详情刷新失败。' + describeError(error))
-  }
-}
-
-function sourceIsCurrent(request: number) {
-  return request === sourceRequest && sourceOpen.value && route.params.id === id
-}
 onMounted(load)
 </script>
 <template>
@@ -75,23 +57,23 @@ onMounted(load)
     <template v-if="issue">
       <RecordHeading :title="issue.title" :number="issue.issueNo">
         <template #actions>
-          <IssueActions :issue="issue" @changed="issue = $event" />
+          <IssueActions v-if="issue.hasOaSource === false" :issue="issue" @changed="issue = $event" />
           <button v-if="issue.hasOaSource" class="button" type="button" aria-haspopup="dialog"
             @click="sourceOpen = true">OA 来源</button>
           <RouterLink v-if="issue.rdProjectId && session.can('RD_TASK', 'CREATE')" class="button" :to="{ path: '/tasks/new', query: { projectId: issue.rdProjectId, sourceIssueId: issue.id, from: route.fullPath } }">创建派生任务</RouterLink>
-          <RouterLink v-if="session.can('ISSUE', 'EDIT')" class="button primary"
-            :to="{ path: route.path + '/edit', query: { from } }">编辑</RouterLink>
+          <RouterLink v-if="issue.hasOaSource === false && session.can('ISSUE', 'EDIT')" class="button primary"
+            :to="{ path: route.path + '/edit', query: { workflowType: scope, from } }">编辑</RouterLink>
         </template>
       </RecordHeading>
       <nav class="actions detail-tabs" aria-label="工单详情页签">
-        <RouterLink class="button" :class="{ active: !showComments && !showDocuments }" :to="{ path: route.path, query: { from } }">工单信息</RouterLink>
+        <RouterLink class="button" :class="{ active: !showComments && !showDocuments }" :to="{ path: route.path, query: { workflowType: scope, from } }">工单信息</RouterLink>
         <RouterLink v-if="canReadDocuments" class="button" :class="{ active: showDocuments }"
-          :to="{ path: route.path, query: { from, tab: 'documents' } }">文档</RouterLink>
+          :to="{ path: route.path, query: { workflowType: scope, from, tab: 'documents' } }">文档</RouterLink>
         <RouterLink v-if="canComment" class="button" :class="{ active: showComments }"
-          :to="{ path: route.path, query: { from, tab: 'comments' } }">评论</RouterLink>
+          :to="{ path: route.path, query: { workflowType: scope, from, tab: 'comments' } }">评论</RouterLink>
       </nav>
       <CommentPanel v-if="showComments" target="ISSUE" :target-id="id" :anchor-id="anchor" />
-      <DocumentList v-else-if="showDocuments" target="ISSUE" :target-id="id" />
+      <DocumentList v-else-if="showDocuments" :read-only="issue.hasOaSource !== false" target="ISSUE" :target-id="id" />
       <template v-else>
         <section class="surface issue-panel issue-summary"><IssueInfo :issue="issue" /></section>
         <section class="surface issue-panel">
@@ -128,8 +110,7 @@ onMounted(load)
     </template>
   </LoadFeedback>
   <DetailsDrawer v-model="sourceOpen" title="OA 来源详情">
-    <OaIssueSourcePanel v-if="sourceOpen && issue?.hasOaSource" :key="issue.id" :issue="issue"
-      @customer-changed="refreshIssue" />
+    <OaIssueSourcePanel v-if="sourceOpen && issue?.hasOaSource" :key="issue.id" :issue="issue" />
   </DetailsDrawer>
 </template>
 <style scoped>

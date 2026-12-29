@@ -14,12 +14,25 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 public final class RdQueries {
     private static final Pattern SQL_PARAMETER = Pattern.compile(":([a-zA-Z][a-zA-Z0-9_]*)");
+    // Historical performance snapshots contain the hierarchy and archive time only.
     public static final String PROJECT_TREE = """
             WITH RECURSIVE project_tree AS (
               SELECT id, CAST(archived_at IS NOT NULL AS UNSIGNED) AS archived
                 FROM t_rd_project WHERE parent_id IS NULL
               UNION ALL
               SELECT p.id, (tree.archived OR p.archived_at IS NOT NULL)
+                FROM t_rd_project p JOIN project_tree tree ON tree.id=p.parent_id
+            )
+            """;
+
+    static final String PROJECT_TREE_WITH_STATUS = """
+            WITH RECURSIVE project_tree AS (
+              SELECT id, CAST(archived_at IS NOT NULL AS UNSIGNED) AS archived,
+                     CAST(status='CLOSED' AS UNSIGNED) AS closed_path
+                FROM t_rd_project WHERE parent_id IS NULL
+              UNION ALL
+              SELECT p.id, (tree.archived OR p.archived_at IS NOT NULL),
+                     (tree.closed_path OR p.status='CLOSED')
                 FROM t_rd_project p JOIN project_tree tree ON tree.id=p.parent_id
             )
             """;

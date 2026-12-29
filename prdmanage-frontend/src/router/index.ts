@@ -1,3 +1,6 @@
+import { clearSupportStates } from '../composables/useListState'
+import { lookupWorkflow } from '../api/presales'
+import { supportLabels, supportTab } from '../api/supportTypes'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import type { Pinia } from 'pinia'
 import { useSessionStore } from '../stores/session'
@@ -39,6 +42,7 @@ export function makeRouter(pinia: Pinia) {
         { path: '', alias: '/workbench', name: 'workspace', component: () => import('../views/overview/WorkbenchView.vue'), meta: { title: '工作台' } },
         { path: 'cockpit', name: 'cockpit', component: () => import('../views/overview/CockpitView.vue'), meta: { module: 'COCKPIT', title: '管理驾驶舱' } },
         { path: 'analytics', name: 'analytics', component: () => import('../views/analytics/AnalyticsView.vue'), meta: { module: 'ANALYTICS', title: '统计分析' } },
+        { path: 'performance/reviews', name: 'monthly-review', component: () => import('../views/performance/review/MonthlyReviewView.vue'), meta: { module: 'PERFORMANCE', title: '月度考核' } },
         { path: 'performance', name: 'performance', component: () => import('../views/performance/PerformanceView.vue'), meta: { module: 'PERFORMANCE', title: '绩效考核' } },
         { path: 'performance-adjustments', name: 'performance-adjustments', component: () => import('../views/performanceAdjustment/PerformanceAdjustmentList.vue'),
           meta: { module: 'PERFORMANCE_ADJUSTMENT', title: '绩效调整' } },
@@ -62,10 +66,10 @@ export function makeRouter(pinia: Pinia) {
         { path: 'issues/new', component: () => import('../views/issue/IssueForm.vue'), meta: { module: 'ISSUE', action: 'CREATE', title: '新建需求 / Bug', section: '需求与 Bug' } },
         { path: 'issues/:id', name: 'issue-detail', component: () => import('../views/issue/IssueDetail.vue'), meta: { module: 'ISSUE', title: '需求与 Bug 详情', section: '需求与 Bug' } },
         { path: 'issues/:id/edit', component: () => import('../views/issue/IssueForm.vue'), meta: { module: 'ISSUE', action: 'EDIT', title: '编辑需求 / Bug', section: '需求与 Bug' } },
-        { path: 'presales-supports', name: 'presales-supports', component: () => import('../views/presales/PresalesList.vue'), meta: { module: 'PRESALES_SUPPORT', title: '售前技术支持', section: '项目工作区' } },
-        { path: 'presales-supports/new', component: () => import('../views/presales/PresalesForm.vue'), meta: { module: 'PRESALES_SUPPORT', action: 'CREATE', title: '新建售前支持', section: '售前技术支持' } },
-        { path: 'presales-supports/:id', name: 'presales-support-detail', component: () => import('../views/presales/PresalesDetail.vue'), meta: { module: 'PRESALES_SUPPORT', title: '售前技术支持详情', section: '售前技术支持' } },
-        { path: 'presales-supports/:id/edit', component: () => import('../views/presales/PresalesForm.vue'), meta: { module: 'PRESALES_SUPPORT', action: 'EDIT', title: '编辑售前支持', section: '售前技术支持' } },
+        { path: 'presales-supports', name: 'presales-supports', component: () => import('../views/presales/SupportWorkspace.vue'), meta: { module: 'PRESALES_SUPPORT', title: '技术支持', section: '项目工作区' } },
+        { path: 'presales-supports/new', component: () => import('../views/presales/PresalesForm.vue'), meta: { module: 'PRESALES_SUPPORT', action: 'CREATE', title: '新建售前支持', section: '技术支持' } },
+        { path: 'presales-supports/:id', name: 'presales-support-detail', component: () => import('../views/presales/PresalesDetail.vue'), meta: { module: 'PRESALES_SUPPORT', title: '技术支持详情', section: '技术支持' } },
+        { path: 'presales-supports/:id/edit', component: () => import('../views/presales/PresalesForm.vue'), meta: { module: 'PRESALES_SUPPORT', action: 'EDIT', title: '编辑售前支持', section: '技术支持' } },
         { path: 'products', name: 'products', component: () => import('../views/catalog/ProductList.vue'), meta: { module: 'PRODUCT', title: '产品管理', section: '产品与设备' } },
         { path: 'products/new', component: () => import('../views/catalog/ProductForm.vue'), meta: { module: 'PRODUCT', action: 'CREATE', title: '新建产品', section: '产品管理' } },
         { path: 'products/hardware/:id', name: 'hardware-product-detail', component: () => import('../views/catalog/ProductDetail.vue'), meta: { module: 'PRODUCT', title: '硬件产品详情', section: '产品管理' } },
@@ -128,22 +132,66 @@ export function makeRouter(pinia: Pinia) {
   router.beforeEach(async to => {
     if (to.meta.public && !session.user) return
     try {
-      await session.verify()
+      await session.verify(to.name === 'performance-adjustments' || to.name === 'monthly-review')
     } catch (error) {
       useNotice().notify(error instanceof Error ? error.message : '会话暂时无法验证')
     }
     if (to.meta.public) return to.name === 'login' && session.user ? { name: 'workspace' } : undefined
     if (!session.user) return { name: 'login', query: { next: to.fullPath } }
+    if (to.name === 'performance-adjustment-new' || to.name === 'performance-adjustment-edit') {
+      try {
+        const { performanceAdjustmentApi } = await import('../api/performanceAdjustment')
+        if ((await performanceAdjustmentApi.context()).cutoverState !== 'DISABLED') {
+          return { name: 'performance-adjustments' }
+        }
+      } catch {
+        return { name: 'performance-adjustments' }
+      }
+    }
+    if (to.name === 'monthly-review' && !session.user.monthlyReviewEnabled) return { name: 'forbidden' }
     if (to.meta.admin && !session.user.systemAdmin) return { name: 'forbidden' }
+    if (to.path.startsWith('/issues/') && to.query.workflowType === 'BSCM04') {
+      if (!to.params.id || !session.can('PRESALES_SUPPORT', 'VIEW') || !session.can('ISSUE', 'VIEW')) {
+        return { name: 'forbidden' }
+      }
+      to.meta.section = '技术支持'
+      to.meta.title = to.path.endsWith('/edit') ? '编辑运维支持' : '运维支持详情'
+    }
+    if (to.path === '/presales-supports/new' && session.can('PRESALES_SUPPORT', 'VIEW')) {
+      useNotice().notify('技术支持单仅通过 OA 同步新增')
+      return { name: 'presales-supports', query: { tab: supportTab(to.query.workflowType) || 'SER01' } }
+    }
+    if (to.path.startsWith('/presales-supports/')) {
+      if (to.params.id && isDecimalString(to.params.id) && to.query.workflowType === undefined && session.can('PRESALES_SUPPORT', 'VIEW')) {
+        try {
+          const workflowType = await lookupWorkflow(to.params.id)
+          if (workflowType !== 'SER01') return { path: to.path, query: { ...to.query, workflowType }, hash: to.hash }
+        } catch {
+          // 原售前链接仍交给详情页展示加载失败或权限提示。
+        }
+      }
+      const type = supportTab(to.query.workflowType)
+      if (!type || type === 'BSCM04') return { name: 'not-found', params: { pathMatch: ['not-found'] } }
+      const label = supportLabels[type]
+      to.meta.title = to.path.endsWith('/new') ? '新建' + label : to.path.endsWith('/edit') ? '编辑' + label : label + '详情'
+    }
     if (typeof to.meta.module === 'string') {
       const action = typeof to.meta.action === 'string' ? to.meta.action : 'VIEW'
-      if (!session.can(to.meta.module, action)) return { name: 'forbidden' }
+      const allowed = to.name === 'performance-adjustments' ? session.canReadAdjustments() : session.can(to.meta.module, action)
+      if (!allowed) return { name: 'forbidden' }
     }
     for (const key of ['id', 'itemId', 'contactId', 'deviceId', 'roleId']) {
       const value = to.params[key]
       if (value !== undefined && (!isDecimalString(value) || value === '0')) {
         return { name: 'not-found', params: { pathMatch: ['not-found'] } }
       }
+    }
+  })
+  router.afterEach((to, from, failure) => {
+    if (!failure && to.name === 'presales-supports' && from.name !== to.name
+        && !pageReturn.isRestoring(to.fullPath) && from.name !== 'presales-support-detail'
+        && !from.path.startsWith('/issues/') && !from.path.startsWith('/presales-supports/')) {
+      clearSupportStates()
     }
   })
   router.afterEach(to => { document.title = `${to.meta.title ?? '工作台'} · PRDManage` })

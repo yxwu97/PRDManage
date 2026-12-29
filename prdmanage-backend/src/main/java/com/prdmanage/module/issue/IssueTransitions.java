@@ -23,10 +23,9 @@ class IssueTransitions {
     private final IssueContent content;
     private final OperationAudit audit;
     private final BusinessClock clock;
-    private final OaIssueSourceMapper oaSources;
 
     IssueTransitions(IssueService service, IssueMapper issues, IssueRelations relations, IssueHtml html,
-                     IssueContent content, OperationAudit audit, BusinessClock clock, OaIssueSourceMapper oaSources) {
+                     IssueContent content, OperationAudit audit, BusinessClock clock) {
         this.service = service;
         this.issues = issues;
         this.relations = relations;
@@ -34,13 +33,12 @@ class IssueTransitions {
         this.content = content;
         this.audit = audit;
         this.clock = clock;
-        this.oaSources = oaSources;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Detail change(CurrentUser actor, long issueId, TransitionRequest request) {
         service.requireReadable(actor, issueId);
-        var before = service.locked(issueId, request.version());
+        var before = service.locked(actor, issueId, request.version());
         var target = next(before.status(), request);
         var now = clock.utcDateTime();
         IssueChecks.boundedText(request.reason(), "reason");
@@ -60,7 +58,6 @@ class IssueTransitions {
                     throw IssueChecks.field("participants", "请选择责任人和参与人");
                 }
                 relations.replaceParticipants(issueId, request.participants(), true);
-                oaSources.confirmOwners(issueId);
                 yield null;
             }
             case RESOLVE -> {

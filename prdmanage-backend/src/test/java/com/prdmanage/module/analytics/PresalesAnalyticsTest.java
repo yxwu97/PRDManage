@@ -152,7 +152,7 @@ class PresalesAnalyticsTest {
         assertThat(sql).contains("FROM t_presales_support i JOIN " + dimension.table() + " o ON o.id=i." + dimension.link(),
                 "i.proposed_on BETWEEN :lastYearFrom AND :today",
                 "i.proposed_on BETWEEN :last3MonthsFrom AND :today",
-                "WHERE (i.proposed_by=:scope_i_actor) AND (o.id>=:scope_o_actor)",
+                "WHERE (i.proposed_by=:scope_i_actor) AND i.workflow_type='SER01' AND (o.id>=:scope_o_actor)",
                 "HAVING " + selected + ">0", "ORDER BY " + selected + " DESC", "target_id ASC", "LIMIT 10");
         assertThat(params.getValue("scope_i_actor")).isEqualTo(READER.id());
         assertThat(params.getValue("scope_o_actor")).isEqualTo(506L);

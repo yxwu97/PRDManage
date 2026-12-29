@@ -5,6 +5,7 @@ import static com.prdmanage.module.performance.adjustment.PerformanceAdjustmentT
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.common.PageResult;
 import com.prdmanage.common.Result;
+import com.prdmanage.module.performance.review.ReviewAdjustmentTypes.Context;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -23,6 +24,13 @@ class PerformanceAdjustmentController {
         this.wizard = wizard;
     }
 
+    @GetMapping("/context")
+    Result<Context> context(@AuthenticationPrincipal CurrentUser actor,@RequestParam(required=false) String legacyMonth,
+                            jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control","private, no-store");
+        return Result.ok(service.context(actor,legacyMonth));
+    }
+
     @GetMapping
     Result<PageResult<AdjustmentRow>> list(@AuthenticationPrincipal CurrentUser actor,
             @RequestParam(required = false) String assessmentMonth,
@@ -31,6 +39,16 @@ class PerformanceAdjustmentController {
             @RequestParam(required = false) @Size(max = 120) String q,
             @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "10") int pageSize) {
         return Result.ok(service.list(actor, new AdjustmentQuery(assessmentMonth, moduleType, userId, q, pageNum, pageSize)));
+    }
+
+    @GetMapping("/people")
+    Result<PageResult<ArchivePerson>> people(@AuthenticationPrincipal CurrentUser actor,
+            @RequestParam String assessmentMonth, @RequestParam(required = false) @Positive Long userId,
+            @RequestParam(required = false) @Size(max = 120) String q,
+            @RequestParam(defaultValue = "1") int pageNum, @RequestParam(defaultValue = "20") int pageSize,
+            jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
+        return Result.ok(service.people(actor, assessmentMonth, userId, q, pageNum, pageSize));
     }
 
     @GetMapping("/{id}")
@@ -83,7 +101,8 @@ class PerformanceAdjustmentController {
         return Result.ok(service.create(actor, input));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}")
     Result<AdjustmentDetail> update(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                                  @Valid @RequestBody AdjustmentWrite input) {
         return Result.ok(service.update(actor, id, input));

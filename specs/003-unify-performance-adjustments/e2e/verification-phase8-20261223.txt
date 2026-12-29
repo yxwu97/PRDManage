@@ -1,0 +1,59 @@
+PRDManage 1.27.1   2026-12-23   隔离验收日志摘录
+red 为修正前基线，green2 为修正后同组复跑。suite 跳过的专项见 clock、race 和 bench。
+operator 为真人首组，首组 correct 含双条件筛选，复述数值与审计的逐笔比对见 acceptance.md。
+[red]
+[ERROR] Tests run: 49, Failures: 5, Errors: 0, Skipped: 0
+[green2]
+[INFO] Tests run: 49, Failures: 0, Errors: 0, Skipped: 0
+[suite]
+[WARNING] Tests run: 285, Failures: 0, Errors: 0, Skipped: 10
+[clock]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[race]
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[bench]
+ADJUSTMENT_BENCH date=2026-11-30 people=100 rd=10000 oa_shared=5 manual=2001 total=11966
+ADJUSTMENT_BENCH list10 us=73620 selects=5 reads=109204
+ADJUSTMENT_BENCH list20 us=77285 selects=5 reads=109254
+ADJUSTMENT_BENCH list50 us=84989 selects=5 reads=109404
+ADJUSTMENT_BENCH list100 us=84828 selects=5 reads=109648
+ADJUSTMENT_BENCH detail_us=6730 selects=4 reads=17 save_us=7719338 selects=454 reads=242886 oa_calls=0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[build]
+[WARNING] Tests run: 584, Failures: 0, Errors: 0, Skipped: 232
+[list]
+PASSED
+[automatic]
+{"attempt":1,"no":"DEMO-01","operation":"SET","original":0.5,"before":0.5,"effective":0,"deduction":1,"score":51,"total":101,"revision":"2","milliseconds":1468}
+{"attempt":2,"no":"DEMO-02","operation":"SET","original":1,"before":1,"effective":0,"deduction":0,"score":57,"total":107,"revision":"3","milliseconds":1087}
+{"attempt":3,"no":"DEMO-02","operation":"RESTORE","original":1,"before":0,"effective":1,"deduction":1,"score":51,"total":101,"revision":"4","milliseconds":1535}
+{"attempt":4,"no":"DEMO-01","operation":"RESTORE","original":0.5,"before":0,"effective":0.5,"deduction":1.5,"score":50.5,"total":100.5,"revision":"5","milliseconds":1205}
+{"attempt":5,"no":"DEMO-01","operation":"SET","original":0.5,"before":0.5,"effective":0,"deduction":1,"score":51,"total":101,"revision":"6","milliseconds":1164}
+{"attempt":6,"no":"DEMO-02","operation":"SET","original":1,"before":1,"effective":0,"deduction":0,"score":57,"total":107,"revision":"7","milliseconds":1162}
+{"attempt":7,"no":"DEMO-02","operation":"RESTORE","original":1,"before":0,"effective":1,"deduction":1,"score":51,"total":101,"revision":"8","milliseconds":1107}
+{"attempt":8,"no":"DEMO-01","operation":"RESTORE","original":0.5,"before":0,"effective":0.5,"deduction":1.5,"score":50.5,"total":100.5,"revision":"9","milliseconds":1050}
+{"attempt":9,"no":"DEMO-01","operation":"SET","original":0.5,"before":0.5,"effective":0,"deduction":1,"score":51,"total":101,"revision":"10","milliseconds":969}
+{"attempt":10,"no":"DEMO-01","operation":"RESTORE","original":0.5,"before":0,"effective":0.5,"deduction":1.5,"score":50.5,"total":100.5,"revision":"11","milliseconds":929}
+PASSED {"attempts":10,"within60s":10,"maxMilliseconds":1535,"restored":{"support":50.5,"total":100.5}}
+[manual]
+{"type":"ADD","revision":"12","score":12,"total":97.5}
+{"type":"EDIT","revision":"13","score":9,"total":94.5}
+{"type":"REMOVE","revision":"14","score":15,"total":100.5}
+{"type":"GROUP","revision":"15","items":2}
+{"type":"GROUP","revision":"16","items":1}
+{"type":"REMOVE","revision":"17","score":15,"total":100.5}
+MANUAL PASSED {"listScores":[12,9,15],"groupAudit":3,"restoredTotal":100.5}
+[filter]
+{"attempt":1,"no":"DEMO-01","operation":"SET","original":0.5,"before":0.5,"effective":0,"deduction":1,"score":51,"total":101,"revision":"22","milliseconds":1572}
+{"attempt":2,"no":"DEMO-02","operation":"SET","original":1,"before":1,"effective":0,"deduction":0,"score":57,"total":107,"revision":"23","milliseconds":1040}
+{"attempt":3,"no":"DEMO-02","operation":"RESTORE","original":1,"before":0,"effective":1,"deduction":1,"score":51,"total":101,"revision":"24","milliseconds":5057}
+{"attempt":4,"no":"DEMO-01","operation":"RESTORE","original":0.5,"before":0,"effective":0.5,"deduction":1.5,"score":50.5,"total":100.5,"revision":"25","milliseconds":4095}
+FILTER PASSED {"remainingRows":[1,0],"restoredTotal":100.5}
+[operator]
+{"n":1,"target":"DEMO-01","op":"SET","revision":"29","ms":291704,"original":0.5,"actual":0,"searched":false,"correct":false,"passed":false}
+{"n":2,"target":"DEMO-02","op":"SET","revision":"30","ms":14216,"original":1,"actual":0,"searched":false,"correct":false,"passed":false}
+{"n":3,"target":"DEMO-02","op":"RESTORE","revision":"31","ms":69447,"original":1,"actual":1,"searched":false,"correct":false,"passed":false}
+{"n":4,"target":"DEMO-01","op":"RESTORE","revision":"32","ms":15744,"original":0.5,"actual":0.5,"searched":false,"correct":false,"passed":false}
+{"n":5,"target":"DEMO-02","op":"SET","revision":"33","ms":14334,"original":1,"actual":0,"searched":false,"correct":false,"passed":false}
+{"n":6,"target":"DEMO-01","op":"SET","revision":"34","ms":13807,"original":0.5,"actual":0,"searched":false,"correct":false,"passed":false}
+{"n":7,"target":"DEMO-01","op":"RESTORE","revision":"35","ms":13979,"original":0.5,"actual":0.5,"searched":false,"correct":false,"passed":false}

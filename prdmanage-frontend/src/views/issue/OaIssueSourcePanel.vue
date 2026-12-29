@@ -1,21 +1,19 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { oaSyncApi, reasonLabels, type OaSource } from '../../api/oaSync'
+import { issueSyncFor, reasonLabels, type OaSource } from '../../api/oaSync'
 import type { IssueDetail } from '../../api/issue'
-import { useSessionStore } from '../../stores/session'
-import { describeError, useFormFeedback } from '../../composables/useFormFeedback'
+import { describeError } from '../../composables/useFormFeedback'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
 import { formatTime } from '../../utils/format'
 
+import { useRoute } from 'vue-router'
+const operations = useRoute().query.workflowType === 'BSCM04'
+const oaSyncApi = issueSyncFor(operations)
+
 const props = defineProps<{ issue: IssueDetail }>()
-const emit = defineEmits<{ customerChanged: [OaSource['version']] }>()
-const session = useSessionStore()
 const source = ref<OaSource | null>()
-const customerName = ref('')
-const editing = ref(false)
 const loading = ref(false)
 const loadError = ref('')
-const { pending, failure, submit } = useFormFeedback()
 let active = true
 const fields = {
   DANH: '单号', SHENQRQ: '申请日期', QICR: '起草人', SHENQR: '申请人', YUNWJC: '运维进场',
@@ -30,16 +28,14 @@ function isCurrent(issueId: IssueDetail['id']) {
 }
 
 async function load() {
-  if (loading.value || pending.value) return
+  if (loading.value) return
   const issueId = props.issue.id
   loading.value = true
   loadError.value = ''
-  failure.value = ''
   try {
     const result = await oaSyncApi.source(issueId)
     if (!isCurrent(issueId)) return
     source.value = result
-    editing.value = false
   } catch (e) {
     if (isCurrent(issueId)) loadError.value = describeError(e)
   } finally {
@@ -47,44 +43,11 @@ async function load() {
   }
 }
 
-function updateSource(save: (id: IssueDetail['id'], current: OaSource) => Promise<OaSource>,
-  afterSave?: (saved: OaSource) => void) {
-  const issueId = props.issue.id
-  const current = source.value
-  if (loading.value || !current) return
-  return submit(async () => {
-    try {
-      const saved = await save(issueId, current)
-      if (!isCurrent(issueId)) return
-      source.value = saved
-      afterSave?.(saved)
-    } catch (error) {
-      if (isCurrent(issueId)) throw error
-    }
-  })
-}
-
-function acknowledge() {
-  return updateSource((id, current) => oaSyncApi.acknowledge(id, current.contentHash))
-}
-
-function saveCustomer(name: string) {
-  return updateSource((id, current) => oaSyncApi.customer(id, current.version, name), saved => {
-    editing.value = false
-    emit('customerChanged', saved.version)
-  })
-}
-
-function editCustomer() {
-  customerName.value = source.value?.customerName ?? ''
-  editing.value = true
-}
 onBeforeUnmount(() => { active = false })
 onMounted(load)
 </script>
 <template>
   <LoadFeedback :loading="loading" :failure="loadError" :empty="source === null" empty-text="暂无 OA 来源记录" @retry="load">
-    <p v-if="failure" role="alert" class="inline-error">{{ failure }} <button type="button" class="text-button" @click="load">重新读取</button></p>
     <template v-if="source">
       <dl class="record-details">
         <dt>OA 单号</dt><dd class="mono">{{ source.danh }}</dd>
@@ -92,17 +55,6 @@ onMounted(load)
         <dt>客户关联</dt><dd>{{ source.customerName || '未关联' }}</dd>
         <dt>待维护原因</dt><dd>{{ source.pendingReasons.map(reason => reasonLabels[reason]).join('、') || '无' }}</dd>
       </dl>
-      <div class="actions">
-        <button v-if="source.pendingReasons.includes('CONFLICT')" type="button" :disabled="pending" class="button" @click="acknowledge">核实来源差异</button>
-        <button v-if="session.user?.systemAdmin && !editing && ['UNASSIGNED','IN_PROGRESS'].includes(issue.status)"
-          type="button" class="button" :disabled="pending" @click="editCustomer">补正客户</button>
-      </div>
-      <form v-if="editing" class="actions customer" @submit.prevent="saveCustomer(customerName)">
-        <label>客户名称 <input v-model="customerName" maxlength="768" /></label>
-        <button type="submit" class="button primary" :disabled="pending || !customerName.trim()">保存客户</button>
-        <button type="button" class="button" :disabled="pending" @click="saveCustomer('')">确认留空</button>
-        <button type="button" class="button" :disabled="pending" @click="editing = false">取消</button>
-      </form>
       <details v-for="(row, index) in source.rawRows" :key="index" :open="index === 0">
         <summary>OA 原始记录 {{ index + 1 }} / {{ source.rawRows.length }}</summary>
         <dl class="record-details source-fields">

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { presalesApi, type PresalesDetail } from '../../api/presales'
+import { supportType } from '../../api/supportTypes'
+import { supportApi, type PresalesDetail } from '../../api/presales'
 import CommentPanel from '../../components/comment/CommentPanel.vue'
 import DetailsDrawer from '../../components/common/DetailsDrawer.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
@@ -9,8 +10,7 @@ import PrivateAttachments from '../../components/common/PrivateAttachments.vue'
 import RecordHeading from '../../components/common/RecordHeading.vue'
 import RichTextDisplay from '../../components/editor/RichTextDisplay.vue'
 import { describeError } from '../../composables/useFormFeedback'
-import { useNotice } from '../../composables/useNotice'
-import { isDecimalString, type EntityVersion } from '../../utils/decimalString'
+import { isDecimalString } from '../../utils/decimalString'
 import { formatTime } from '../../utils/format'
 import DocumentList from '../collaboration/DocumentList.vue'
 import { objectBackLabel, returnPath, roleLabels } from '../rd/presentation'
@@ -23,8 +23,10 @@ import { useSessionStore } from '../../stores/session'
 const session = useSessionStore()
 
 const route = useRoute()
+const workflowType = supportType(route.query.workflowType)
+const presalesApi = supportApi(workflowType)
 const id = route.params.id as string
-const from = returnPath(route.query.from, '/presales-supports')
+const from = returnPath(route.query.from, '/presales-supports?tab=' + workflowType)
 const canComment = computed(() => session.can('COMMENT', 'VIEW'))
 const canReadDocuments = computed(() => session.can('DOCUMENT', 'VIEW'))
 const showComments = computed(() => canComment.value && route.query.tab === 'comments')
@@ -35,7 +37,6 @@ const attachments = computed(() => support.value?.attachments.filter(file => fil
 const loading = ref(false)
 const failure = ref('')
 const sourceOpen = ref(false)
-const { notify } = useNotice()
 let active = true
 
 async function load() {
@@ -51,20 +52,8 @@ async function load() {
   }
 }
 
-async function refreshCustomer(version: EntityVersion) {
-  if (!support.value) return
-  support.value = { ...support.value, version }
-  const current = support.value
-  try {
-    const updated = await presalesApi.get(id)
-    if (active && support.value === current) support.value = updated
-  } catch (error) {
-    if (active && support.value === current) notify('售前技术支持详情刷新失败。' + describeError(error))
-  }
-}
-
 function tabLink(next?: 'documents' | 'comments') {
-  return { path: route.path, query: { from, tab: next, commentId: next === 'comments' ? anchor : undefined } }
+  return { path: route.path, query: { workflowType, from, tab: next, commentId: next === 'comments' ? anchor : undefined } }
 }
 
 onMounted(load)
@@ -72,23 +61,23 @@ onBeforeUnmount(() => { active = false })
 </script>
 
 <template>
-  <RouterLink class="back-link" :to="from">← {{ objectBackLabel(from, '返回售前技术支持清单') }}</RouterLink>
+  <RouterLink class="back-link" :to="from">← {{ objectBackLabel(from, '返回技术支持清单') }}</RouterLink>
   <LoadFeedback :loading="loading" :failure="failure" @retry="load">
     <template v-if="support">
       <RecordHeading :title="support.title" :number="support.supportNo">
         <template #actions>
-          <PresalesActions :support="support" @changed="support = $event" />
+          <PresalesActions v-if="support.hasOaSource === false" :support="support" @changed="support = $event" />
           <button v-if="support.hasOaSource" class="button" type="button" aria-haspopup="dialog" @click="sourceOpen = true">OA 来源</button>
-          <RouterLink v-if="session.can('PRESALES_SUPPORT', 'EDIT')" class="button primary" :to="{ path: route.path + '/edit', query: { from } }">编辑</RouterLink>
+          <RouterLink v-if="support.hasOaSource === false && session.can('PRESALES_SUPPORT', 'EDIT')" class="button primary" :to="{ path: route.path + '/edit', query: { workflowType, from } }">编辑</RouterLink>
         </template>
       </RecordHeading>
-      <nav class="actions detail-tabs" aria-label="售前技术支持详情页签">
+      <nav class="actions detail-tabs" aria-label="技术支持详情页签">
         <RouterLink class="button" :class="{ active: !showDocuments && !showComments }" :to="tabLink()">支持信息</RouterLink>
         <RouterLink v-if="canReadDocuments" class="button" :class="{ active: showDocuments }" :to="tabLink('documents')">文档</RouterLink>
         <RouterLink v-if="canComment" class="button" :class="{ active: showComments }" :to="tabLink('comments')">评论</RouterLink>
       </nav>
       <CommentPanel v-if="showComments" target="PRESALES_SUPPORT" :target-id="id" :anchor-id="anchor" />
-      <DocumentList v-else-if="showDocuments" target="PRESALES_SUPPORT" :target-id="id" />
+      <DocumentList v-else-if="showDocuments" target="PRESALES_SUPPORT" :target-id="id" :read-only="support.hasOaSource !== false" />
       <template v-else>
         <section class="surface support-panel support-summary"><PresalesInfo :support="support" /></section>
         <section v-for="field in presalesRichFields" :key="field.name" class="surface support-panel">
@@ -127,7 +116,7 @@ onBeforeUnmount(() => { active = false })
     </template>
   </LoadFeedback>
   <DetailsDrawer v-model="sourceOpen" title="OA 来源详情">
-    <OaPresalesSourcePanel v-if="sourceOpen && support?.hasOaSource" :support-id="support.id" @customer-changed="refreshCustomer" />
+    <OaPresalesSourcePanel v-if="sourceOpen && support?.hasOaSource" :support-id="support.id" />
   </DetailsDrawer>
 </template>
 

@@ -54,7 +54,8 @@ class DepartmentController {
         return Result.ok(service.users(id, q, status, pageNum, pageSize));
     }
 
-    @PutMapping("/{id}/roles")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/roles")
     Result<Department> setRoles(@PathVariable @Positive long id, @Valid @RequestBody RoleWrite data,
                                 @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.setRoles(id, data, actor.id()));
@@ -65,13 +66,15 @@ class DepartmentController {
         return Result.ok(service.create(data, actor.id()));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}")
     Result<Department> update(@PathVariable @Positive long id, @Valid @RequestBody DepartmentWrite data,
                               @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.update(id, data, actor.id()));
     }
 
-    @PutMapping("/{id}/parent")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/parent")
     Result<Department> move(@PathVariable @Positive long id, @Valid @RequestBody MoveDepartment data,
                             @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.move(id, data, actor.id()));

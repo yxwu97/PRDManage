@@ -58,7 +58,8 @@ class ProductController {
         return Result.ok(products.create(actor, type(request), data, numbers.next(SequenceKey.OA_HARDWARE)));
     }
 
-    @PutMapping({"/api/products/hardware/{id}", "/api/software-products/{id}"})
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping({"/api/products/hardware/{id}", "/api/software-products/{id}"})
     Result<Product> update(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                            @Valid @RequestBody ProductWrite data, jakarta.servlet.http.HttpServletRequest request) {
         return Result.ok(products.update(actor, type(request), id, data));
@@ -88,7 +89,8 @@ class ProductController {
         return Result.ok(products.createVersion(actor, id, data));
     }
 
-    @PutMapping("/api/software-products/{id}/versions/{versionId}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/api/software-products/{id}/versions/{versionId}")
     Result<SoftwareVersion> editVersion(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                                         @PathVariable @Positive long versionId, @Valid @RequestBody VersionWrite data) {
         return Result.ok(products.editVersion(actor, id, versionId, data));

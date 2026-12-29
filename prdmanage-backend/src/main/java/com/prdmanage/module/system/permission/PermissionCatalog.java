@@ -5,6 +5,7 @@ import java.util.List;
 
 public final class PermissionCatalog {
 
+    public static final List<String> REVIEW_WRITES = List.of("CALCULATE","EVENT","RATING","FEEDBACK","SELF_CONFIRMATION","APPROVAL","FREEZE");
     public static final String ALL = "ALL";
     public static final String DEPT_AND_SUB = "DEPT_AND_SUB";
     public static final String DEPT_ONLY = "DEPT_ONLY";

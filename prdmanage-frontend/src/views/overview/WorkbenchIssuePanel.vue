@@ -102,6 +102,7 @@ async function loadPriorities() {
 }
 
 function editPriority(issue: RecentIssue) {
+  if (issue.hasOaSource !== false) return
   editing.value = issue
   selection.value = issue.priorityItemId ?? ''
   failure.value = ''
@@ -112,6 +113,7 @@ function editPriority(issue: RecentIssue) {
 
 function savePriority() {
   const issue = editing.value
+  if (issue?.hasOaSource !== false) return
   if (!issue || !priorities.value || loadingPriorities.value || priorityFailure.value) return
   return submit(async () => {
     await issueApi.updatePriority(issue.id, issue.version, selection.value || null)
@@ -241,7 +243,7 @@ onBeforeUnmount(() => { disposed = true; generation++ })
                 <td><BusinessStatus :status="row.status" :labels="issueStatuses" /></td>
                 <td class="table-date">{{ row.proposedOn }}</td>
                 <td>{{ row.priorityLabel ?? '未设置' }}</td>
-                <td v-if="session.can('ISSUE', 'EDIT')"><button class="text-button" type="button" :disabled="loading" @click="editPriority(row)">调整优先级</button></td>
+                <td v-if="session.can('ISSUE', 'EDIT')"><button v-if="row.hasOaSource === false" class="text-button" type="button" :disabled="loading" @click="editPriority(row)">调整优先级</button></td>
               </tr>
             </tbody>
           </table>

@@ -1,32 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
+import { useScoreDetail } from './useScoreDetail'
 import { performanceApi, type PerformancePenalty, type ScoreAdjustmentItem, type ScoreDetail } from '../../api/performance'
 import BusinessStatus from '../../components/common/BusinessStatus.vue'
 import DetailsDrawer from '../../components/common/DetailsDrawer.vue'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
-import { describeError } from '../../composables/useFormFeedback'
 import { useSessionStore } from '../../stores/session'
 import { issueStatuses } from '../issue/presentation'
 import { adjustmentModuleLabels, formatAdjustmentScore } from '../performanceAdjustment/presentation'
 
 const props = defineProps<{ person: { userId: string }; month: string; from: string }>()
 const open = defineModel<boolean>({ required: true })
-const detail = shallowRef<ScoreDetail>()
-const loading = ref(false)
-const failure = ref('')
 const session = useSessionStore()
-
-async function load() {
-  loading.value = true
-  failure.value = ''
-  try {
-    detail.value = await performanceApi.scoreDetail(props.person.userId, props.month)
-  } catch (error) {
-    failure.value = describeError(error)
-  } finally {
-    loading.value = false
-  }
-}
+const emit = defineEmits<{ scopeChange: [] }>()
+const { detail, loading, failure, load } = useScoreDetail(
+  signal => performanceApi.scoreDetail(props.person.userId, props.month, signal),
+  () => emit('scopeChange'),
+)
 
 function businessLabel(item: ScoreAdjustmentItem) {
   if (item.moduleType === 'OTHER') return '—'
@@ -35,7 +24,7 @@ function businessLabel(item: ScoreAdjustmentItem) {
 }
 
 function canAdjust(score: ScoreDetail, item: PerformancePenalty) {
-  return score.adjustmentScopeAllowed && session.can('PERFORMANCE_ADJUSTMENT', item.adjustmentId ? 'EDIT' : 'CREATE')
+  return !session.user?.legacyLastMonth && score.adjustmentScopeAllowed && session.can('PERFORMANCE_ADJUSTMENT', item.adjustmentId ? 'EDIT' : 'CREATE')
 }
 
 function adjustmentForm(score: ScoreDetail, item: PerformancePenalty) {
@@ -47,7 +36,6 @@ function adjustmentForm(score: ScoreDetail, item: PerformancePenalty) {
     } }
 }
 
-onMounted(load)
 </script>
 
 <template>
@@ -89,7 +77,7 @@ onMounted(load)
               <tbody>
                 <tr v-for="item in detail.penalties" :key="item.id">
                   <td class="table-title">
-                    <RouterLink class="text-button" :to="{ name: 'issue-detail', params: { id: item.id }, query: { from } }">{{ item.title }}</RouterLink>
+                    <span v-if="session.user?.legacyLastMonth">{{ item.title }}</span><RouterLink v-else class="text-button" :to="{ name: 'issue-detail', params: { id: item.id }, query: { from } }">{{ item.title }}</RouterLink>
                     <small class="muted">{{ item.issueNo }}</small>
                   </td>
                   <td><BusinessStatus :status="item.status" :labels="issueStatuses" /></td>

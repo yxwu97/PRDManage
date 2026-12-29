@@ -34,7 +34,8 @@ class PresalesExportAdapter implements ExportAdapter {
 
     @Override
     public ExportRows fetch(CurrentUser actor, ExportRequest request, long offset, int limit) {
-        var query = PresalesFilter.fromExport(request.filters()).query(actor, access, clock.businessDate(), superOverdueDays);
+        var filter = PresalesFilter.fromExport(request.filters());
+        var query = filter.query(actor, access, clock.businessDate(), superOverdueDays);
         var order = PresalesFilter.order(IssueChecks.text(request.sort(), null, "sort"));
         var rows = supports.list(actor, query, order, offset, limit).stream()
                 .<List<?>>map(row -> Arrays.asList(row.supportNo(), row.title(), row.status().name(),
@@ -42,7 +43,13 @@ class PresalesExportAdapter implements ExportAdapter {
                         row.integrationProjectName(), row.productName(), row.deviceModelName(), row.softwareProductName(),
                         row.proposerName(), row.ownerNames(), row.proposedOn(), row.expectedCompletionDate(), row.requiredCompletionDate(),
                         row.actualCompletionDate(), row.updateTime())).toList();
-        return new ExportRows(List.of("售前支持编号", "售前支持名称", "处理状态", "重要程度", "紧急程度",
+        String name = switch (filter.workflow()) {
+            case COM04 -> "工作任务";
+            case SER01 -> "售前支持";
+            case BSAL05 -> "施工申请";
+            case SER02 -> "售后支持";
+        };
+        return new ExportRows(List.of(name + "编号", name + "名称", "处理状态", "重要程度", "紧急程度",
                 "研发项目编号", "研发项目", "集成项目", "硬件产品", "设备型号", "软件产品", "提出人",
                 "责任人", "提出日期", "预计完成日期", "要求完成日期", "实际完成日期", "更新时间"), rows);
     }

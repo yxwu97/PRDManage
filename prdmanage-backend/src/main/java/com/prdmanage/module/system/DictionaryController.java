@@ -48,7 +48,8 @@ class DictionaryController {
         return Result.ok(service.create(data, actor.id()));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}")
     Result<Dictionary> update(@PathVariable @Positive long id, @Valid @RequestBody DictionaryWrite data,
                               @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.update(id, data, actor.id()));
@@ -74,7 +75,8 @@ class DictionaryController {
         return Result.ok(service.createItem(id, data, actor.id()));
     }
 
-    @PutMapping("/{id}/items/{itemId}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id}/items/{itemId}")
     Result<Item> updateItem(@PathVariable @Positive long id, @PathVariable @Positive long itemId,
                             @Valid @RequestBody ItemWrite data, @AuthenticationPrincipal CurrentUser actor) {
         return Result.ok(service.updateItem(id, itemId, data, actor.id()));

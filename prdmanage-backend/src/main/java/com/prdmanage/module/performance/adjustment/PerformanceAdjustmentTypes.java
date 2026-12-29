@@ -34,6 +34,8 @@ final class PerformanceAdjustmentTypes {
         }
     }
 
+    record ArchivePerson(long userId, String displayName, String userNo) {}
+
     record AdjustmentQuery(String assessmentMonth, ModuleType moduleType, Long userId, String q,
                            int pageNum, int pageSize) {
     }

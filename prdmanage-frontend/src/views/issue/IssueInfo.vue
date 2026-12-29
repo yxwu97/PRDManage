@@ -28,7 +28,7 @@ defineProps<{ issue: Issue | IssueDetail }>()
     <dt>预计完成日期</dt><dd class="mono issue-date">{{ issue.expectedCompletionDate || '—' }}</dd>
     <dt class="actual-date-label">实际完成日期</dt><dd class="mono issue-date">{{ issue.actualCompletionDate || '—' }}</dd>
     <dt>关闭日期</dt><dd class="mono issue-date">{{ issue.closedOn || '—' }}</dd>
-    <template v-if="'hasOaSource' in issue">
+    <template v-if="'problemHtml' in issue">
       <template v-for="item in issueWorkOrderFields" :key="item.name">
         <template v-if="item.name !== 'requiredCompletionDate' && item.name !== 'expectedCompletionDate'">
           <dt>{{ item.label }}</dt><dd>{{ issue[item.name] || '—' }}</dd>

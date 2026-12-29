@@ -13,6 +13,22 @@ interface PageQuery {
   pageSize?: number
 }
 
+export interface AdjustmentContext {
+  currentMonth: string
+  activationMonth: string | null
+  legacyLastMonth: string | null
+  cutoverState: 'DISABLED' | 'PREPARING' | 'ACTIVE'
+  canViewLegacy: boolean
+  legacyAccessStamp?: string | null
+  canViewMonthly: boolean
+}
+
+export interface ArchivePerson {
+  userId: EntityId
+  displayName: string
+  userNo: string
+}
+
 export interface AdjustmentQuery extends PageQuery {
   assessmentMonth?: string
   moduleType?: AdjustmentModuleType
@@ -138,8 +154,11 @@ export interface AdjustmentLookup extends AdjustmentKey {
 
 const base = '/performance-adjustments'
 export const performanceAdjustmentApi = {
-  list: (params: AdjustmentQuery) => request<Page<AdjustmentRow>>({ url: base, params }),
-  get: (id: EntityId) => request<AdjustmentDetail>({ url: `${base}/${id}` }),
+  context: (signal?: AbortSignal, legacyMonth?: string) => request<AdjustmentContext>({ url: base + '/context', params: {legacyMonth}, signal }),
+  people: (params: PageQuery & { assessmentMonth: string; q?: string; userId?: EntityId }, signal?: AbortSignal) =>
+    request<Page<ArchivePerson>>({ url: base + '/people', params, signal }),
+  list: (params: AdjustmentQuery, signal?: AbortSignal) => request<Page<AdjustmentRow>>({ url: base, params, signal }),
+  get: (id: EntityId, signal?: AbortSignal) => request<AdjustmentDetail>({ url: `${base}/${id}`, signal }),
   businessOptions: (params: BusinessOptionsQuery) =>
     request<Page<AdjustmentBusinessOption>>({ url: `${base}/business-options`, params }),
   userMonth: (params: UserMonthQuery & PageQuery) =>
@@ -151,7 +170,7 @@ export const performanceAdjustmentApi = {
   lookup: (params: AdjustmentKey) => request<AdjustmentLookup>({ url: `${base}/lookup`, params }),
   create: (data: AdjustmentWrite) => request<AdjustmentDetail>({ method: 'post', url: base, data }),
   update: (id: EntityId, data: AdjustmentWrite & { version: EntityVersion }) =>
-    request<AdjustmentDetail>({ method: 'put', url: `${base}/${id}`, data }),
+    request<AdjustmentDetail>({ method: 'post', url: `${base}/${id}`, data }),
   remove: (id: EntityId, version: EntityVersion) =>
     request<null>({ method: 'delete', url: `${base}/${id}`, params: { version } }),
 }

@@ -6,8 +6,11 @@ export interface Account {
   userNo: string
   displayName: string
   systemAdmin: boolean
+  monthlyReviewEnabled?: boolean
+  legacyLastMonth?: string | null
   roleCodes: string[]
   menus: string[]
+  monthlyAdjustmentEntry: boolean
   permissions: Record<string, string[]>
 }
 
@@ -23,5 +26,5 @@ export const authApi = {
   me: () => request<Account>({ method: 'get', url: '/auth/me' }),
   logout: () => request<null>({ method: 'post', url: '/auth/logout' }),
   changePassword: (currentPassword: string, newPassword: string) =>
-    request<null>({ method: 'put', url: '/auth/password', data: { currentPassword, newPassword } }),
+    request<null>({ method: 'post', url: '/auth/password', data: { currentPassword, newPassword } }),
 }

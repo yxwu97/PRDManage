@@ -1,5 +1,7 @@
 package com.prdmanage.module.file;
 
+import com.prdmanage.module.performance.review.LegacyPeriodPolicy;
+
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import com.prdmanage.module.access.ObjectKey;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FileBindingService {
+    private final LegacyPeriodPolicy policy;
 
     private final FileMapper files;
     private final FileBindingMapper bindings;
@@ -28,7 +31,8 @@ public class FileBindingService {
     private final ImagePreview imagePreview;
 
     FileBindingService(FileMapper files, FileBindingMapper bindings, BusinessClock clock, FileSettings settings,
-                       PrivateFileStorage storage, ImagePreview imagePreview) {
+                       PrivateFileStorage storage, ImagePreview imagePreview, LegacyPeriodPolicy policy) {
+        this.policy=policy;
         this.files = files;
         this.bindings = bindings;
         this.clock = clock;
@@ -43,6 +47,7 @@ public class FileBindingService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void replace(CurrentUser actor, ObjectKey owner, Map<UploadPurpose, List<Long>> requested) {
+        if (owner.targetType() == com.prdmanage.module.access.TargetType.PERFORMANCE_ADJUSTMENT) policy.lockWritable();
         var changes = new TreeMap<Long, Change>();
         requested.forEach((purpose, ids) -> collectChanges(owner, purpose, ids, changes));
         LocalDateTime now = clock.utcDateTime();

@@ -42,7 +42,8 @@ class IntegrationTaskController {
         return Result.ok(tasks.create(actor, projectId, data));
     }
 
-    @PutMapping("/integration-projects/{projectId}/tasks/{taskId}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/integration-projects/{projectId}/tasks/{taskId}")
     Result<TaskDetail> update(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long projectId,
                               @PathVariable @Positive long taskId, @Valid @RequestBody TaskWrite data) {
         return Result.ok(tasks.update(actor, projectId, taskId, data));

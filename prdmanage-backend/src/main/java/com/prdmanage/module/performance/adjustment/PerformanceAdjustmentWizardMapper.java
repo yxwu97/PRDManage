@@ -1,5 +1,7 @@
 package com.prdmanage.module.performance.adjustment;
 
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.*;
 import static com.prdmanage.module.performance.adjustment.PerformanceAdjustmentTypes.*;
 
@@ -44,6 +46,13 @@ class PerformanceAdjustmentWizardMapper {
             target.proposed_on,target.required_completion_date,target.expected_completion_date,
             target.actual_completion_date,NULL AS manager_id
             """;
+    private static final String SUPPORT_SOURCE =
+            "EXISTS (SELECT 1 FROM t_presales_oa_source oa WHERE oa.support_id=target.id AND oa.workflow_type=target.workflow_type)";
+    private static final String SUPPORT_DATES = """
+            target.proposed_on,target.required_completion_date,
+            IF(%s,target.expected_completion_date,NULL) AS expected_completion_date,
+            target.actual_completion_date,NULL AS manager_id
+            """.formatted(SUPPORT_SOURCE);
     private static final String PROJECT_DATES = """
             target.start_date AS proposed_on,NULL AS required_completion_date,
             target.planned_end_date AS expected_completion_date,target.actual_end_date AS actual_completion_date,
@@ -68,36 +77,40 @@ class PerformanceAdjustmentWizardMapper {
     private final JdbcClient jdbc;
     private final PerformanceAdjustmentMapper adjustments;
 
-    PerformanceAdjustmentWizardMapper(JdbcClient jdbc, PerformanceAdjustmentMapper adjustments) {
+    private final LegacyReviewReader history;
+
+    PerformanceAdjustmentWizardMapper(JdbcClient jdbc, PerformanceAdjustmentMapper adjustments, LegacyReviewReader history) {
+        this.history=history;
         this.jdbc = jdbc;
         this.adjustments = adjustments;
     }
 
     AdjustmentTotals userMonth(String month, long userId) {
-        return jdbc.sql(TOTALS + "WHERE assessment_month=:month AND user_id=:userId")
+        return history.sql(TOTALS + "WHERE assessment_month=:month AND user_id=:userId")
                 .param("month", month).param("userId", userId).query(AdjustmentTotals.class).single();
     }
 
     AdjustmentTotals businessTotals(ModuleType module, long businessId) {
-        return jdbc.sql(TOTALS + "WHERE module_type=:module AND business_id=:businessId")
+        return history.sql(TOTALS + "WHERE module_type=:module AND business_id=:businessId")
                 .param("module", module.name()).param("businessId", businessId).query(AdjustmentTotals.class).single();
     }
 
     PersonInfo person(long id) {
-        return jdbc.sql("SELECT display_name AS user_name,user_no FROM t_user WHERE id=:id")
+        return history.sql("SELECT display_name AS user_name,user_no FROM t_user WHERE id=:id")
                 .param("id", id).query(PersonInfo.class).optional().orElseThrow(SystemChecks::notFound);
     }
 
     BusinessInfo business(ModuleType module, long id) {
         String sql = "SELECT %s AS business_no,%s AS business_name FROM %s WHERE id=:id"
-                .formatted(module.numberColumn, module.nameColumn, module.table);
-        return jdbc.sql(sql).param("id", id).query(BusinessInfo.class).optional().orElseThrow(SystemChecks::notFound);
+                .formatted(module.numberColumn, module.nameColumn, module.table)
+                + (module == ModuleType.PRESALES_SUPPORT ? " AND workflow_type='SER01'" : "");
+        return history.sql(sql).param("id", id).query(BusinessInfo.class).optional().orElseThrow(SystemChecks::notFound);
     }
 
     BigDecimal issueDeduction(long businessId, long userId, AssessmentPeriod period) {
         String sql = "SELECT " + TICKET_OVERDUE + " FROM t_issue target WHERE target.id=:businessId AND "
                 + ISSUE_OWNER + " AND " + ISSUE_POOL;
-        long days = jdbc.sql(sql).params(periodParams(period)).param("businessId", businessId)
+        long days = history.sql(sql).params(periodParams(period)).param("businessId", businessId)
                 .param("userId", userId).query(Long.class).optional().orElse(0L);
         return signedDeduction(days);
     }
@@ -126,6 +139,7 @@ class PerformanceAdjustmentWizardMapper {
         };
         return " FROM %s target WHERE (%s) AND (%s) AND (%s)"
                 .formatted(module.table, scope, related, categoryFilter(module, category))
+                + (module == ModuleType.PRESALES_SUPPORT ? " AND target.workflow_type='SER01'" : "")
                 + " AND (target.%s LIKE :q ESCAPE '!' OR UPPER(target.%s) LIKE UPPER(:q) ESCAPE '!')"
                 .formatted(module.nameColumn, module.numberColumn);
     }
@@ -135,7 +149,7 @@ class PerformanceAdjustmentWizardMapper {
             case ISSUE -> ISSUE_POOL + " AND " + (category == CandidateCategory.COMPLETED
                     ? completed("target", END) : TICKET_OVERDUE + ">0");
             case PRESALES_SUPPORT -> switch (category) {
-                case OVERDUE -> ISSUE_POOL + " AND " + TICKET_OVERDUE + ">0";
+                case OVERDUE -> ISSUE_POOL + " AND " + SUPPORT_SOURCE + " AND " + TICKET_OVERDUE + ">0";
                 case COMPLETED -> "target.actual_completion_date BETWEEN :monthStart AND :statEndDate";
                 case ALL -> "TRUE";
             };
@@ -149,7 +163,11 @@ class PerformanceAdjustmentWizardMapper {
     }
 
     private static String candidateFields(ModuleType module) {
-        String dates = module == ModuleType.RD_PROJECT ? PROJECT_DATES : TICKET_DATES;
+        String dates = switch (module) {
+            case RD_PROJECT -> PROJECT_DATES;
+            case PRESALES_SUPPORT -> SUPPORT_DATES;
+            default -> TICKET_DATES;
+        };
         return CANDIDATE_FIELDS.formatted(module.numberColumn, module.nameColumn, dates,
                 module == ModuleType.ISSUE ? TICKET_OVERDUE : "0");
     }

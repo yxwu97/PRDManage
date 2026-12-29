@@ -37,6 +37,15 @@ class CollaborationTargetsTest {
     }
 
     @Test
+    void onlyDocumentLinksFollowTheOaSourcePolicy() {
+        for (var type : java.util.List.of(TargetType.ISSUE, TargetType.PRESALES_SUPPORT)) {
+            String table = type == TargetType.ISSUE ? "t_issue_oa_source" : "t_presales_oa_source";
+            assertTrue(targets.select(ACTOR, null, type, 12L, null, DOCUMENT).cte().contains(table));
+            assertFalse(targets.select(ACTOR, null, type, 12L, null, COMMENT).cte().contains(table));
+        }
+    }
+
+    @Test
     void excludesCommentOnlySourcesFromDocumentCandidates() {
         var comments = targets.select(ACTOR, null, null, null, null, COMMENT);
         assertTrue(comments.cte().contains("t_performance_adjustment source JOIN t_user adj_user"));

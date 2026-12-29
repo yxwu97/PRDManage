@@ -1,5 +1,7 @@
 package com.prdmanage.module.file;
 
+import com.prdmanage.module.performance.review.LegacyPeriodPolicy;
+
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.common.CurrentUser;
 import java.io.IOException;
@@ -16,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Service
 class FileUploadService {
+    private final LegacyPeriodPolicy policy;
 
     private static final Logger LOG = LoggerFactory.getLogger(FileUploadService.class);
     private final FileMapper files;
@@ -26,7 +29,8 @@ class FileUploadService {
     private final TransactionTemplate transaction;
 
     FileUploadService(FileMapper files, FileSettings settings, PrivateFileStorage storage, BusinessClock clock,
-                      TransactionTemplate transaction, AdjustmentAttachmentFormat adjustmentFormats) {
+                      TransactionTemplate transaction, AdjustmentAttachmentFormat adjustmentFormats, LegacyPeriodPolicy policy) {
+        this.policy=policy;
         this.files = files;
         this.settings = settings;
         this.storage = storage;
@@ -36,6 +40,7 @@ class FileUploadService {
     }
 
     Upload upload(CurrentUser actor, UploadPurpose purpose, MultipartFile part) {
+        if (purpose == UploadPurpose.PERF_ADJUSTMENT_ATTACHMENT) policy.requireWritable();
         String name = filename(part.getOriginalFilename());
         String key = UUID.randomUUID().toString().replace("-", "");
         LocalDateTime now = clock.utcDateTime();

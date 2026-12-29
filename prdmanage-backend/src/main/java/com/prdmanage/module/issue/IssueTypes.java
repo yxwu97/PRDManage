@@ -1,8 +1,10 @@
 package com.prdmanage.module.issue;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.prdmanage.common.PageResult;
+import com.prdmanage.module.access.OaSourcePolicy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -34,7 +36,12 @@ final class IssueTypes {
             JsonNode customIntegrationType, JsonNode oaTaskType, JsonNode codeOrStructureChange,
             JsonNode operationsSelfHandling, JsonNode requiredCompletionDate, JsonNode expectedCompletionDate,
             JsonNode solutionHtml,
-            List<@NotNull @Positive Long> solutionImageFileIds) {
+            List<@NotNull @Positive Long> solutionImageFileIds,
+            @JsonAlias({"danh", "DANH", "workflowType", "hasOaSource", "oaSourceId"}) JsonNode oaSource) {
+        void requireManualIdentity() {
+            if (IssueChecks.present(oaSource) && !oaSource.isNull()) throw OaSourcePolicy.readOnly();
+        }
+
         Create(Type type, String title, Long priorityItemId, Long importanceItemId, Long urgencyItemId,
                Long moduleItemId, Long rdProjectId, Long integrationProjectId, Long productId, Long deviceModelId,
                Long softwareProductId, String problemHtml, String reproductionSteps, String description,
@@ -42,7 +49,7 @@ final class IssueTypes {
             this(type, title, priorityItemId, importanceItemId, urgencyItemId, moduleItemId, rdProjectId,
                     integrationProjectId, productId, deviceModelId, softwareProductId, problemHtml,
                     reproductionSteps, description, attachmentFileIds, problemImageFileIds,
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null);
         }
 
         Create(Type type, String title, Long priorityItemId, Long importanceItemId, Long urgencyItemId,
@@ -55,7 +62,7 @@ final class IssueTypes {
                     integrationProjectId, productId, deviceModelId, softwareProductId, problemHtml,
                     reproductionSteps, description, attachmentFileIds, problemImageFileIds, customIntegrationType,
                     oaTaskType, codeOrStructureChange, operationsSelfHandling, requiredCompletionDate,
-                    null, solutionHtml, solutionImageFileIds);
+                    null, solutionHtml, solutionImageFileIds, null);
         }
     }
 
@@ -150,14 +157,14 @@ final class IssueTypes {
             long proposedBy, String proposerName,
             LocalDate proposedOn, LocalDate requiredCompletionDate, LocalDate expectedCompletionDate,
             LocalDate actualCompletionDate, LocalDate closedOn,
-            String ownerNames, LocalDateTime updateTime, long version, List<OwnerRef> owners) {
+            String ownerNames, LocalDateTime updateTime, long version, List<OwnerRef> owners, boolean hasOaSource) {
         Summary withOwners(List<OwnerRef> references) {
             return new Summary(id, issueNo, title, type, status, priorityItemId, priorityLabel, importanceItemId,
                     importanceLabel, urgencyItemId, urgencyLabel, moduleItemId, moduleLabel, moduleItemCode, rdProjectId,
                     rdProjectNo, rdProjectName, integrationProjectId, integrationProjectName, productId, productName,
                     deviceModelId, deviceModelName, softwareProductId, softwareProductName, proposedBy, proposerName,
                     proposedOn, requiredCompletionDate, expectedCompletionDate, actualCompletionDate, closedOn,
-                    ownerNames, updateTime, version, references);
+                    ownerNames, updateTime, version, references, hasOaSource);
         }
     }
 
@@ -169,8 +176,12 @@ final class IssueTypes {
             String description, Long assignedBy, String assignerName, LocalDateTime assignedAt,
             Long resolvedBy, String resolverName, LocalDate resolvedOn, LocalDateTime resolvedAt,
             Long closedBy, String closerName, List<Participant> participants,
-            List<Attachment> attachments, List<Transition> transitions, boolean hasOaSource,
+            List<Attachment> attachments, List<Transition> transitions,
             String customIntegrationType, String oaTaskType, String codeOrStructureChange, String operationsSelfHandling) {
+        boolean hasOaSource() {
+            return summary.hasOaSource();
+        }
+
         LocalDate actualCompletionDate() {
             return summary.actualCompletionDate();
         }

@@ -248,5 +248,8 @@ record IssueFilter(String q, Type type, List<Status> status, Long priorityItemId
     }
 
     record Query(String where, Map<String, Object> params) {
+        Query operationsOnly() {
+            return new Query(where + " AND EXISTS (SELECT 1 FROM t_issue_oa_source src WHERE src.issue_id=i.id)", params);
+        }
     }
 }

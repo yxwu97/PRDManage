@@ -14,6 +14,16 @@ class IssueObjectLinksTest {
     private final Links original = new Links(1L, 2L, 3L, 4L);
 
     @Test
+    void cannotInjectAnOaIdentityIntoManualCreation() throws Exception {
+        for (String field : java.util.List.of("hasOaSource", "workflowType", "danh", "oaSource")) {
+            var body = mapper.createObjectNode().put("type", "REQUIREMENT").put("title", "ordinary").put(field, "BSCM04");
+            var input = mapper.treeToValue(body, IssueTypes.Create.class);
+            assertThatThrownBy(input::requireManualIdentity).isInstanceOfSatisfying(ApiException.class,
+                    error -> assertThat(error.errorCode()).isEqualTo("OA_SOURCE_READ_ONLY"));
+        }
+    }
+
+    @Test
     void preservesOmittedAssociationsAndClearsExplicitNulls() throws Exception {
         Update input = mapper.readValue("""
                 {"version":"0","integrationProjectId":"5","productId":null,"softwareProductId":null}

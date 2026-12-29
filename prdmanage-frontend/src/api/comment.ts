@@ -70,7 +70,7 @@ export const commentApi = {
   edit: (type: CommentTarget, id: EntityId, commentId: EntityId, data: {
     version: EntityVersion
     body: CommentSegment[]
-  }) => request<CommentRecord>({ method: 'put', url: `${base(type, id)}/${commentId}`, data }),
+  }) => request<CommentRecord>({ method: 'post', url: `${base(type, id)}/${commentId}`, data }),
   remove: (type: CommentTarget, id: EntityId, commentId: EntityId) =>
     request<CommentRecord>({ method: 'delete', url: `${base(type, id)}/${commentId}` }),
   mentions: (type: CommentTarget, id: EntityId, q: string) => request<Page<UserOption>>({

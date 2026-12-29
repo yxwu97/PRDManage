@@ -41,8 +41,8 @@ class RoleAndPermissionUnitTest {
         var interceptor = ModulePermissionInterceptor.class;
         String route = "/api/issues/historical-dates";
         assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "module", route)).isEqualTo("ISSUE");
-        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", route, "POST")).isEqualTo("EDIT");
-        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", route + "/candidates", "GET"))
+        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", route, "POST", false)).isEqualTo("EDIT");
+        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", route + "/candidates", "GET", false))
                 .isEqualTo("VIEW");
     }
 
@@ -52,10 +52,10 @@ class RoleAndPermissionUnitTest {
         String gantt = "/api/rd-projects/{projectId}/gantt";
         String batchDelete = "/api/tasks/batch-delete";
         assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "module", gantt)).isEqualTo("RD_TASK");
-        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", gantt, "GET")).isEqualTo("VIEW");
+        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", gantt, "GET", false)).isEqualTo("VIEW");
         assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "module", "/api/task-packages")).isEqualTo("RD_TASK");
         assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "module", batchDelete)).isEqualTo("RD_TASK");
-        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", batchDelete, "POST")).isEqualTo("DELETE");
+        assertThat(ReflectionTestUtils.<String>invokeMethod(interceptor, "action", batchDelete, "POST", false)).isEqualTo("DELETE");
     }
 
     @Test

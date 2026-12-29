@@ -63,7 +63,8 @@ class IntegrationProjectController {
         return Result.ok(projects.create(actor, data, numbers.next(SequenceKey.OA_PROJECT)));
     }
 
-    @PutMapping("/{id}")
+    @com.prdmanage.module.access.UpdateAction
+    @PostMapping("/{id:[0-9]+}")
     Result<Project> update(@AuthenticationPrincipal CurrentUser actor, @PathVariable @Positive long id,
                            @Valid @RequestBody ProjectWrite data) {
         return Result.ok(projects.update(actor, id, data));

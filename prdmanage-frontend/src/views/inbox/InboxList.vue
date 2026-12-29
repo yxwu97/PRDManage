@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { lookupWorkflow } from '../../api/presales'
 import { commentApi, commentObjectPaths } from '../../api/comment'
 import { inboxApi, type InboxMessage } from '../../api/inbox'
 import LoadFeedback from '../../components/common/LoadFeedback.vue'
@@ -24,7 +25,7 @@ const total = ref(0)
 const items = ref<InboxMessage[]>([])
 const targetNames = {
   PERFORMANCE_ADJUSTMENT: '绩效调整',
-  RD_PROJECT: '研发项目', RD_TASK: '研发任务', ISSUE: '需求与 Bug', PRESALES_SUPPORT: '售前技术支持',
+  RD_PROJECT: '研发项目', RD_TASK: '研发任务', ISSUE: '需求与 Bug', PRESALES_SUPPORT: '技术支持',
   HARDWARE_PRODUCT: '硬件产品', SOFTWARE_PRODUCT: '软件产品', DEVICE_MODEL: '设备型号',
   INTEGRATION_PROJECT: '集成项目', INTEGRATION_TASK: '交付任务',
 }
@@ -96,6 +97,7 @@ async function open(item: InboxMessage) {
   try {
     const base = commentObjectPaths[item.targetType]
     if (!base) throw new Error('内容已不可访问')
+    const workflowType = item.targetType === 'PRESALES_SUPPORT' ? await lookupWorkflow(item.targetId) : undefined
     await commentApi.anchor(item.targetType, item.targetId, item.commentId)
     if (!item.readAt) {
       try {
@@ -105,7 +107,7 @@ async function open(item: InboxMessage) {
       }
     }
     const from = props.compact && route.path !== base + '/' + item.targetId ? route.fullPath : '/inbox'
-    await router.push({ path: base + '/' + item.targetId, query: { tab: 'comments', commentId: item.commentId, from } })
+    await router.push({ path: base + '/' + item.targetId, query: { workflowType, tab: 'comments', commentId: item.commentId, from } })
     emit('opened')
   } catch {
     actionError.value = '内容已不可访问'

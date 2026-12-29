@@ -10,7 +10,11 @@ import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServic
 @SpringBootApplication(exclude = {FlywayAutoConfiguration.class, UserDetailsServiceAutoConfiguration.class})
 public class PrdManageApplication {
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws java.io.IOException {
+        if (args.length > 0 && "--review-cutover".equals(args[0])) {
+            com.prdmanage.module.performance.review.ReviewCutoverCommand.run(args);
+            return;
+        }
         if (args.length == 1 && "--migrate-only".equals(args[0])) {
             DatabaseMigration.run(System.getenv());
             return;
@@ -19,6 +23,8 @@ public class PrdManageApplication {
             System.exit(AdminBootstrap.run(System.getenv(), System.console()));
             return;
         }
-        SpringApplication.run(PrdManageApplication.class, args);
+        var application = new SpringApplication(PrdManageApplication.class);
+        application.setDefaultProperties(java.util.Map.of("prdmanage.normal-web", "true"));
+        application.run(args);
     }
 }

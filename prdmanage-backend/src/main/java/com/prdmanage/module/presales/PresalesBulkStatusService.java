@@ -28,7 +28,7 @@ class PresalesBulkStatusService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public BatchStatusResult change(CurrentUser actor, BatchStatusRequest request) {
+    public BatchStatusResult change(CurrentUser actor, BatchStatusRequest request, Workflow workflow) {
         var target = Status.valueOf(request.targetStatus());
         var mode = CompletionDateMode.valueOf(request.completionDateMode());
         var explicit = explicitDate(request, mode);
@@ -38,9 +38,12 @@ class PresalesBulkStatusService {
         var missing = new ArrayList<String>();
         for (var entry : versions.entrySet()) {
             service.requireReadable(actor, entry.getKey());
+            supports.requireWorkflow(entry.getKey(), workflow);
             var before = supports.read(entry.getKey(), true).orElseThrow(PresalesRules::notFound);
-            if (before.status() == CLOSED || before.status() == target) continue;
+            service.requireReadable(actor, before.id());
+            supports.requireManual(before.id());
             if (before.version() != entry.getValue()) throw PresalesRules.versionConflict();
+            if (before.status() == CLOSED || before.status() == target) continue;
             var date = switch (mode) {
                 case TODAY -> moment.date();
                 case REQUIRED -> before.requiredCompletionDate();

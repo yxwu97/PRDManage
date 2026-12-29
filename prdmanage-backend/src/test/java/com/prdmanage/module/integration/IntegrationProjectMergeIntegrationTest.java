@@ -129,7 +129,24 @@ class IntegrationProjectMergeIntegrationTest {
                 + "&ids=" + a.id() + "&ids=" + b.id();
         assertPreview(api("GET", preview, null, reader, 200), target, a, b);
 
-        var result = merge(target, List.of(target, a, b), reader, 200);
+        // The merge must fail first with both OA links, then for the remaining link,
+        // then even when only its pinned source mapping references a merged project.
+        var sources = List.of(target, a, b);
+        assertError(merge(target, sources, reader, 409), "DEPENDENCY_EXISTS", null);
+        assertThat(value("SELECT mapping_values->>'$.projectId' FROM t_issue_oa_source WHERE issue_id=" + linked.issue()))
+                .isEqualTo(a.id());
+        assertThat(value("SELECT integration_project_id FROM t_issue WHERE id=" + linked.secondIssue())).isEqualTo(b.id());
+        jdbc.sql("DELETE FROM t_issue_oa_source WHERE issue_id=?").param(linked.issue()).update();
+        assertError(merge(target, sources, reader, 409), "DEPENDENCY_EXISTS", null);
+        jdbc.sql("UPDATE t_presales_support SET integration_project_id=NULL WHERE id=?").param(presales).update();
+        assertError(merge(target, sources, reader, 409), "DEPENDENCY_EXISTS", null);
+        assertThat(value("SELECT mapping_values->>'$.projectId' FROM t_presales_oa_source WHERE support_id=" + presales))
+                .isEqualTo(a.id());
+        assertThat(value("SELECT integration_project_id FROM t_issue WHERE id=" + linked.issue())).isEqualTo(a.id());
+        // Switch only this dedicated fixture to the non-OA control group.
+        jdbc.sql("DELETE FROM t_presales_oa_source WHERE support_id=?").param(presales).update();
+        jdbc.sql("UPDATE t_presales_support SET integration_project_id=? WHERE id=?").params(a.id(), presales).update();
+        var result = merge(target, sources, reader, 200);
         assertThat(result.path("mergedCount").asInt()).isEqualTo(2);
         assertThat(result.path("migratedIssues").asInt()).isEqualTo(2);
         assertThat(result.path("migratedPresalesSupports").asInt()).isOne();
@@ -309,9 +326,12 @@ class IntegrationProjectMergeIntegrationTest {
     }
 
     private String relatedPresales(ProjectRef source) throws Exception {
-        var support = api("POST", "/presales-supports", Map.of("title", "合并售前支持",
-                "requirementHtml", "<p>验收售前支持</p>", "integrationProjectId", source.id()), reader, 200);
-        String id = support.path("id").asText();
+        jdbc.sql("""
+                INSERT INTO t_presales_support(support_no,title,status,proposed_by,proposed_on,requirement_html,
+                    integration_project_id,create_time,update_time)
+                VALUES('MERGE-SER01','合并售前支持','UNASSIGNED',?,CURRENT_DATE(),'<p>验收售前支持</p>',?,NOW(),NOW())
+                """).params(readerId, source.id()).update();
+        String id = value("SELECT id FROM t_presales_support WHERE support_no='MERGE-SER01'");
         jdbc.sql("""
                 INSERT INTO t_presales_oa_source(support_id,danh,raw_rows,synced_at,content_hash,applied_values,mapping_values)
                 VALUES(:id,'MERGE-SER01',JSON_ARRAY(),UTC_TIMESTAMP(3),REPEAT('0',64),JSON_OBJECT(),
@@ -323,8 +343,7 @@ class IntegrationProjectMergeIntegrationTest {
     private void assertPresalesMoved(String id, ProjectRef target) throws Exception {
         assertThat(api("GET", "/presales-supports/" + id, null, reader, 200).path("integrationProjectId").asText())
                 .isEqualTo(target.id());
-        String mapping = value("SELECT JSON_EXTRACT(mapping_values,'$.projectId') FROM t_presales_oa_source WHERE support_id=" + id);
-        assertThat(json.readTree(mapping).textValue()).isEqualTo(target.id());
+        assertThat(value("SELECT COUNT(*) FROM t_presales_oa_source WHERE support_id=" + id)).isEqualTo("0");
         assertAuditIds(audit(target, "MERGE"), "presalesSupports", id);
     }
 
@@ -368,8 +387,7 @@ class IntegrationProjectMergeIntegrationTest {
             assertThat(api("GET", "/issues/" + id, null, reader, 200).path("integrationProjectId").asText())
                     .isEqualTo(target.id());
         }
-        String mapping = value("SELECT JSON_EXTRACT(mapping_values,'$.projectId') FROM t_issue_oa_source WHERE issue_id=" + data.issue());
-        assertThat(json.readTree(mapping).textValue()).isEqualTo(target.id());
+        assertThat(value("SELECT COUNT(*) FROM t_issue_oa_source WHERE issue_id=" + data.issue())).isEqualTo("0");
         var original = api("GET", "/integration-tasks/" + data.retainedTask(), null, reader, 200);
         var moved = api("GET", "/integration-tasks/" + data.movedTask(), null, reader, 200);
         assertThat(original.path("taskNo").asText()).isEqualTo("验收任务");
@@ -388,7 +406,7 @@ class IntegrationProjectMergeIntegrationTest {
         String reply = comment(source, "REPLY", root, adminId, null, reader);
         String grandchild = comment(source, "GRANDCHILD", reply, readerId, null, admin);
         var rootMessage = message(root, reader);
-        var read = api("PUT", "/inbox/" + rootMessage.path("id").asText() + "/read", null, reader, 200);
+        var read = api("POST", "/inbox/" + rootMessage.path("id").asText() + "/read", null, reader, 200);
         return new ThreadRef(root, reply, grandchild, file, read, message(reply, admin), message(grandchild, reader));
     }
 

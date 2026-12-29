@@ -1,5 +1,8 @@
 package com.prdmanage.module.performance;
 
+import com.prdmanage.module.performance.review.LegacyPeriodPolicy;
+import com.prdmanage.module.performance.review.LegacyReviewReader;
+
 import static com.prdmanage.module.performance.PerformanceEvaluationRules.assessmentPeople;
 import static com.prdmanage.module.performance.PerformanceScorer.finalScore;
 import static com.prdmanage.module.performance.PerformanceTypes.*;
@@ -38,20 +41,24 @@ class PerformanceAnalysisService {
     private final PermissionService permissions;
     private final ObjectScopePolicy access;
     private final BusinessClock clock;
+    private final LegacyPeriodPolicy policy;
+    private final LegacyReviewReader archive;
 
     PerformanceAnalysisService(PerformanceMapper mapper, PerformanceTaskMapper tasks, PermissionService permissions,
-                               ObjectScopePolicy access, BusinessClock clock) {
+                               ObjectScopePolicy access, BusinessClock clock, LegacyPeriodPolicy policy, LegacyReviewReader archive) {
         this.mapper = mapper;
         this.tasks = tasks;
         this.permissions = permissions;
         this.access = access;
         this.clock = clock;
+        this.policy = policy;
+        this.archive = archive;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Analysis analyze(CurrentUser actor, AnalysisQuery query) {
         var today = clock.businessDate();
-        var period = AssessmentPeriod.of(query.month(), today);
+        var period = policy.resolve(query.month(), today);
         var endMonth = YearMonth.from(period.monthStart());
         var trendMonths = IntStream.range(0, TREND_MONTHS)
                 .mapToObj(index -> endMonth.minusMonths(TREND_MONTHS - 1L - index)).toList();
@@ -62,7 +69,7 @@ class PerformanceAnalysisService {
             return new Analysis(query.dimension(), period.statEndDate(), !period.started(), labels, List.of(), null);
         }
 
-        var filter = assessmentPeople(permissions, actor, null, query.includeInactive(), query.includeDeparted(), null);
+        var filter = assessmentPeople(permissions, actor, null, query.includeInactive(), query.includeDeparted(), null).historical(archive, actor);
         var selection = PerformanceMapper.selectedPeople(filter, List.copyOf(selectedIds));
         var people = mapper.people(selection).stream().collect(Collectors.toMap(Person::userId, Function.identity()));
         if (people.size() != selectedIds.size()) throw SystemChecks.notFound();
@@ -95,8 +102,8 @@ class PerformanceAnalysisService {
 
     private Map<YearMonth, Map<Long, BigDecimal>> scores(CurrentUser actor, Dimension dimension, SqlQuery people,
                                                          Set<YearMonth> months, LocalDate today) {
-        var issueScope = dimension == Dimension.TASK ? null : access.scope(actor, TargetType.ISSUE, "i");
-        var taskScope = dimension == Dimension.ISSUE ? null : access.scope(actor, TargetType.RD_TASK, "t");
+        var issueScope = dimension == Dimension.TASK ? null : archive.intersect(actor, "ISSUE", "t_issue", "i", access.scope(actor, TargetType.ISSUE, "i"));
+        var taskScope = dimension == Dimension.ISSUE ? null : archive.intersect(actor, "RD_TASK", "t_rd_task", "t", access.scope(actor, TargetType.RD_TASK, "t"));
         var byMonth = new HashMap<YearMonth, Map<Long, BigDecimal>>();
         for (YearMonth month : months) {
             var period = AssessmentPeriod.forMonth(month, today);

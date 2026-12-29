@@ -22,6 +22,17 @@ class PresalesFilterTest {
     private final CurrentUser actor = new CurrentUser(8, "presales-test", "售前测试", false);
 
     @Test
+    void exportsAreScopedEvenWhenTheTypeIsOmitted() {
+        assertThat(PresalesFilter.fromExport(null).workflow()).isEqualTo(PresalesTypes.Workflow.SER01);
+        assertThat(PresalesFilter.fromExport(json.createObjectNode().put("workflowType", "SER02")).workflow())
+                .isEqualTo(PresalesTypes.Workflow.SER02);
+        for (String bad : java.util.List.of("", "BSCM04", "UNKNOWN")) {
+            assertThatThrownBy(() -> PresalesFilter.fromExport(json.createObjectNode().put("workflowType", bad)))
+                    .isInstanceOf(ApiException.class);
+        }
+    }
+
+    @Test
     void allFiveLinkIdsAllowExplicitEmptyOrZero() throws Exception {
         var body = json.readValue("""
                 {"title":"售前测试","requirementHtml":"<p>说明</p>",
@@ -66,6 +77,28 @@ class PresalesFilterTest {
                 .containsEntry("importance", 21L).containsEntry("urgency", 22L).containsEntry("project", 23L)
                 .containsEntry("integrationId", 24L).containsEntry("product", 25L).containsEntry("model", 26L)
                 .containsEntry("software", 27L).containsEntry("proposer", 28L);
+    }
+
+    @Test
+    void expectedRangeUsesInclusiveBoundariesAndExcludesManualHistory() {
+        for (String type : java.util.List.of("SER01", "SER02")) {
+            var filters = json.createObjectNode().put("workflowType", type).put("expectedFrom", BUSINESS_DATE.toString());
+            var where = PresalesFilter.fromExport(filters).query(actor, scopedAccess(), BUSINESS_DATE, 7).where();
+            assertThat(where).contains("s.expected_completion_date>=:expectedFrom", "t_presales_oa_source")
+                    .doesNotContain(":expectedTo");
+            filters.put("expectedTo", BUSINESS_DATE.toString());
+            var both = PresalesFilter.fromExport(filters).query(actor, scopedAccess(), BUSINESS_DATE, 7);
+            assertThat(both.params()).containsEntry("expectedFrom", BUSINESS_DATE).containsEntry("expectedTo", BUSINESS_DATE);
+            filters.put("expectedTo", BUSINESS_DATE.minusDays(1).toString());
+            assertValidation(() -> PresalesFilter.fromExport(filters));
+            filters.remove("expectedFrom");
+            assertThat(PresalesFilter.fromExport(filters).query(actor, scopedAccess(), BUSINESS_DATE, 7).where())
+                    .contains("s.expected_completion_date<=:expectedTo", "t_presales_oa_source").doesNotContain(":expectedFrom");
+            assertValidation(() -> PresalesFilter.fromExport(filters.put("expectedTo", "2026-02-30")));
+            filters.remove("expectedTo");
+            assertThat(PresalesFilter.fromExport(filters.put("overdue", true)).query(actor, scopedAccess(), BUSINESS_DATE, 7).where())
+                    .contains("t_presales_oa_source");
+        }
     }
 
     @Test

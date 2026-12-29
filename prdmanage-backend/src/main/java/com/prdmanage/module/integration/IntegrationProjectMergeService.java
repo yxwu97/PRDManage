@@ -80,6 +80,7 @@ class IntegrationProjectMergeService {
                 ordered.stream().map(ProjectState::oaCustomerNames).toList());
 
         var move = new Move(target.id(), sources.stream().map(ProjectState::id).toList(), clock.utcDateTime());
+        if (merges.lockOaDependencies(move.sources())) throw IntegrationChecks.dependency();
         var migrated = migrate(move, target.acceptedOn(), sources);
         merges.finish(move, aliases);
         recordAudit(actor, target, sources, aliases, migrated);

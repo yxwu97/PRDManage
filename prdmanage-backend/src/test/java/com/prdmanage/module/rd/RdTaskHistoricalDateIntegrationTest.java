@@ -238,7 +238,7 @@ class RdTaskHistoricalDateIntegrationTest {
     }
 
     private void assertReadOnly(long id, String errorCode) throws Exception {
-        mvc.perform(put("/api/tasks/{id}", id).with(as(admin)).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/tasks/{id}", id).with(as(admin)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"尝试编辑\",\"version\":\"1\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.data.errorCode").value(errorCode));
     }

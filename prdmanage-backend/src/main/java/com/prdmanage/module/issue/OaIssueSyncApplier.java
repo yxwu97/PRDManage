@@ -34,6 +34,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class OaIssueSyncApplier {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.prdmanage.module.performance.review.ReviewOaFactMapper reviewFacts;
     private static final Logger LOG = LoggerFactory.getLogger(OaIssueSyncApplier.class);
     private static final int ATTEMPTS = 3;
     private final IssueService issues;
@@ -126,7 +128,15 @@ class OaIssueSyncApplier {
             try {
                 Seen seen = peek(batch);
                 Reserved reserved = reserve(batch, seen);
-                writes.executeWithoutResult(tx -> write(batch, seen, reserved));
+                writes.executeWithoutResult(tx -> {
+                    write(batch, seen, reserved);
+                    if (!batch.replay()) {
+                        var item = batch.item();
+                        long id = seen.source()==null ? sources.find(item.danh(),false).orElseThrow().issueId()
+                                : seen.source().issueId();
+                        reviewFacts.observe("BSCM04",item.danh(),id,batch.runId(),item.rows());
+                    }
+                });
                 return;
             } catch (RuntimeException error) {
                 if (attempt == ATTEMPTS || !retryable(error)) throw error;

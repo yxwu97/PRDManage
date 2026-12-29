@@ -1,3 +1,4 @@
+import type { SupportWorkflow } from './supportTypes'
 import { request } from '../utils/http'
 import type { EntityId, EntityVersion } from '../utils/decimalString'
 import type { PrivateFile } from './file'
@@ -24,14 +25,18 @@ export interface PresalesQuery extends PageQuery, Partial<IssueAssociationIds<En
   unassignedOwner?: boolean
   overdue?: boolean
   superOverdue?: boolean
+  expectedFrom?: string
+  expectedTo?: string
   completedFrom?: string
   completedTo?: string
   unlinked?: boolean
 }
 
 export interface PresalesSupport extends IssueAssociationIds<EntityId | null> {
+  hasOaSource: boolean
   id: EntityId
   version: EntityVersion
+  workflowType: SupportWorkflow
   supportNo: string
   title: string
   status: PresalesStatus
@@ -46,7 +51,7 @@ export interface PresalesSupport extends IssueAssociationIds<EntityId | null> {
   productName: string | null
   deviceModelName: string | null
   softwareProductName: string | null
-  proposedBy: EntityId
+  proposedBy: EntityId | null
   proposerName: string
   proposedOn: string
   requiredCompletionDate: string | null
@@ -89,7 +94,6 @@ export interface PresalesDetail extends PresalesSupport {
   closedBy: EntityId | null
   closerName: string | null
   closedOn: string | null
-  hasOaSource: boolean
   participants: Participant[]
   attachments: PresalesAttachment[]
   transitions: PresalesTransition[]
@@ -133,15 +137,22 @@ export interface PresalesTransitionWrite {
 }
 
 const base = '/presales-supports'
-export const presalesApi = {
-  ...historicalStatusApi(base),
-  list: (params: PresalesQuery) => request<Page<PresalesSupport>>({ url: base, params }),
-  get: (id: EntityId) => request<PresalesDetail>({ url: `${base}/${id}` }),
-  create: (data: PresalesWrite) => request<PresalesDetail>({ method: 'post', url: base, data }),
-  update: (id: EntityId, data: PresalesUpdate) =>
-    request<PresalesDetail>({ method: 'put', url: `${base}/${id}`, data }),
-  transition: (id: EntityId, data: PresalesTransitionWrite) =>
-    request<PresalesDetail>({ method: 'post', url: `${base}/${id}/transitions`, data }),
-  batchStatus: (data: IssueBatchStatusWrite) =>
-    request<IssueBatchStatusResult>({ method: 'post', url: `${base}/batch-status`, data }),
+export const lookupWorkflow = (id: EntityId) => request<SupportWorkflow>({ url: base + '/' + id + '/workflow-type' })
+
+export function supportApi(workflowType: SupportWorkflow) {
+  const scope = { workflowType }
+  return {
+    ...historicalStatusApi(base),
+    list: (params: PresalesQuery) => request<Page<PresalesSupport>>({ url: base, params: { ...params, ...scope } }),
+    get: (id: EntityId) => request<PresalesDetail>({ url: `${base}/${id}`, params: scope }),
+    create: (data: PresalesWrite) => request<PresalesDetail>({ method: 'post', url: base, params: scope, data }),
+    update: (id: EntityId, data: PresalesUpdate) =>
+      request<PresalesDetail>({ method: 'post', url: `${base}/${id}`, params: scope, data }),
+    transition: (id: EntityId, data: PresalesTransitionWrite) =>
+      request<PresalesDetail>({ method: 'post', url: `${base}/${id}/transitions`, params: scope, data }),
+    batchStatus: (data: IssueBatchStatusWrite) =>
+      request<IssueBatchStatusResult>({ method: 'post', url: `${base}/batch-status`, params: scope, data }),
+  }
 }
+
+export const presalesApi = supportApi('SER01')

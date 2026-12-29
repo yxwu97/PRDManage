@@ -41,7 +41,8 @@ public class OaWorkflowClient {
 
     public ArrayNode fetch(Settings settings, Token token) {
         token.check();
-        var body = json.createObjectNode().put("wftype", settings.workflowType()).put("date", settings.startDate());
+        var body = json.createObjectNode().put("wftype", settings.workflowType());
+        if (settings.startDate() != null) body.put("date", settings.startDate());
         var request = HttpRequest.newBuilder(URI.create(settings.endpointUrl()))
                 .header("Content-Type", "application/json").timeout(Duration.ofSeconds(settings.timeoutSeconds()))
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();

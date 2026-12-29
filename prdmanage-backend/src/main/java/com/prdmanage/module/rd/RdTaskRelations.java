@@ -1,5 +1,7 @@
 package com.prdmanage.module.rd;
 
+import com.prdmanage.module.performance.review.ReviewSourceLock;
+
 import com.prdmanage.common.BusinessClock;
 import com.prdmanage.module.rd.RdTypes.Attachment;
 import com.prdmanage.module.rd.RdTypes.Participant;
@@ -47,6 +49,7 @@ class RdTaskRelations {
     }
 
     void replaceParticipants(long projectId, long taskId, List<ParticipantWrite> desired) {
+        ReviewSourceLock.rd(jdbc, taskId);
         if (desired == null) {
             return;
         }

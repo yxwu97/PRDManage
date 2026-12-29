@@ -38,7 +38,6 @@ class PresalesExpectedDateAndHistoricalStatusTest {
     private static final String ACTOR_NAME = "验收管理员";
     private final PresalesMapper supports = mock(PresalesMapper.class);
     private final PresalesRelations relations = mock(PresalesRelations.class);
-    private final OaPresalesSourceMapper sources = mock(OaPresalesSourceMapper.class);
     private final OperationAudit audit = mock(OperationAudit.class);
     private final BusinessClock clock = new BusinessClock() {
         @Override
@@ -46,7 +45,7 @@ class PresalesExpectedDateAndHistoricalStatusTest {
             return NOW;
         }
     };
-    private final PresalesHistoricalStatusService service = new PresalesHistoricalStatusService(supports, relations, sources, audit, clock);
+    private final PresalesHistoricalStatusService service = new PresalesHistoricalStatusService(supports, relations, audit, clock);
 
     @BeforeEach
     void actorNameFromUserTable() {
@@ -54,13 +53,14 @@ class PresalesExpectedDateAndHistoricalStatusTest {
     }
 
     @Test
-    void expectedDateSupportsCreateChangeRetentionAndExplicitClear() throws Exception {
+    void manualExpectedDateRemainsSupportedOnlyForLegacyTaskAndConstructionRecords() throws Exception {
         var json = new ObjectMapper();
         var rules = new PresalesRules(null);
-        var create = json.readValue("""
-                {"title":"售前测试","requirementHtml":"<p>说明</p>","expectedCompletionDate":"2025-11-22"}
-                """, Create.class);
-        assertThat(rules.create(ADMIN, create, TODAY).expectedCompletionDate()).isEqualTo(EXPECTED);
+        for (var workflow : List.of(Workflow.SER01, Workflow.SER02)) {
+            assertThatThrownBy(() -> PresalesRules.requireEditableExpectedDate(workflow))
+                    .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.status().value()).isEqualTo(422));
+        }
+        for (var workflow : List.of(Workflow.COM04, Workflow.BSAL05)) PresalesRules.requireEditableExpectedDate(workflow);
         var before = mock(Stored.class);
         when(before.title()).thenReturn("售前测试");
         when(before.proposedOn()).thenReturn(PROPOSED);
@@ -75,6 +75,20 @@ class PresalesExpectedDateAndHistoricalStatusTest {
             var cleared = json.readValue("{\"version\":\"9\",\"expectedCompletionDate\":" + value + "}", Update.class);
             assertThat(rules.edit(ADMIN, before, cleared).expectedCompletionDate()).isNull();
         }
+    }
+
+    @Test
+    void rechecksSourceAfterLockingOldSelectedAndAllPreviews() {
+        var changed = row(3L, IN_PROGRESS, PROPOSED, null, null, null, null);
+        when(supports.lockHistoricalCandidate(3L)).thenReturn(Optional.of(changed));
+        when(supports.lockHistoricalCandidates(CUTOFF)).thenReturn(List.of(changed));
+        doThrow(com.prdmanage.module.access.OaSourcePolicy.readOnly()).when(supports).requireManualRows(List.of(changed));
+        for (var request : List.of(selection(changed),
+                new HistoricalStatusRequest(CUTOFF.toString(), HistoricalScope.ALL_MATCHING, null))) {
+            assertThatThrownBy(() -> service.execute(ADMIN, request)).isInstanceOfSatisfying(ApiException.class,
+                    error -> assertThat(error.errorCode()).isEqualTo("OA_SOURCE_READ_ONLY"));
+        }
+        assertNoWrites();
     }
 
     @Test
@@ -162,12 +176,11 @@ class PresalesExpectedDateAndHistoricalStatusTest {
                 + "，更新日期20261130，更新人：" + ACTOR_NAME, ADMIN.id(), TODAY, UTC);
         verify(relations).log(row.id(), row.status(), CLOSED, TransitionAction.BATCH_STATUS, ADMIN.id(),
                 "强制历史状态更新", UTC);
-        verify(sources).markHistoricalClosed(row.id());
     }
 
     private void assertNoWrites() {
         verify(supports, never()).updateHistoricalClose(any(), any(), any(), anyLong(), any(), any());
-        verifyNoInteractions(relations, sources, audit);
+        verifyNoInteractions(relations, audit);
     }
 
     private static HistoricalStatusRequest selection(HistoricalRow... rows) {

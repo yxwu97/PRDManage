@@ -13,6 +13,37 @@ class OaPresalesBatchTest {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
     @Test
+    void serviceDatesAreSourceOnlyAndPreserveClearsAcrossReplays() {
+        for (var flow : java.util.List.of(PresalesTypes.Workflow.SER01, PresalesTypes.Workflow.SER02)) {
+            var missing = JSON.objectNode().put("DANH", "S-006");
+            var valid = missing.deepCopy().put("yujwcrq", "2026-12-15");
+            var duplicate = missing.deepCopy().put("YUJWCRQ", "2026-12-15");
+            var clear = missing.deepCopy().putNull("YUJWCRQ");
+            var source = grouped(flow, valid, duplicate);
+            var date = LocalDate.of(2026, 12, 15);
+            assertThat(source.workflow()).isEqualTo(flow);
+            assertThat(source.rows().get(0).path("YUJWCRQ").asText()).isEqualTo(date.toString());
+            assertThat(source.expectedDate().value()).isEqualTo(date);
+            assertThat(grouped(flow, missing).digest()).isNotEqualTo(grouped(flow, clear).digest());
+            assertThat(grouped(flow, valid).digest()).isNotEqualTo(grouped(flow, clear).digest())
+                    .isEqualTo(grouped(flow, duplicate).digest());
+            assertThat(grouped(flow, valid, missing).expectedDate().value()).isEqualTo(date);
+            assertThat(grouped(flow, valid, clear).expectedDate().invalid()).isTrue();
+            assertThat(grouped(flow, valid, duplicate.deepCopy().put("YUJWCRQ", "2026-12-14")).expectedDate().invalid()).isTrue();
+            assertThat(grouped(flow, valid.deepCopy().put("YUJWCRQ", "2026-12-16")).expectedDate().invalid()).isTrue();
+            for (var bad : java.util.List.of("2026-02-30", "2026-2-3", "2026-12-15 01:02:03")) {
+                assertThat(grouped(flow, missing.deepCopy().put("YUJWCRQ", bad)).expectedDate().invalid()).isTrue();
+            }
+        }
+    }
+
+    private static OaPresalesBatch.Item grouped(PresalesTypes.Workflow flow, ObjectNode... records) {
+        var rows = JSON.arrayNode();
+        for (var row : records) rows.add(row);
+        return OaPresalesBatch.group(rows, new OaWorkflowClient.Token(), flow).getFirst();
+    }
+
+    @Test
     void groupsByTrimmedNumberAndHashesEveryContractField() {
         var row = sample();
         var hash = item(row).digest();
@@ -71,6 +102,27 @@ class OaPresalesBatchTest {
                 .isEqualTo(new OaPresalesLifecycle(RESOLVED, past, true));
         assertThat(OaPresalesLifecycle.evaluate(item(row.put("GUIDRQ", "2026-02-30")), null, null, false))
                 .isEqualTo(new OaPresalesLifecycle(UNASSIGNED, null, true));
+    }
+
+    @Test
+    void workflowFieldsAreNormalizedWithoutTreatingNodeTimesAsCompletion() {
+        var row = JSON.objectNode().put("danh", "C-01").put("renwumc", "工作任务名称")
+                .put("zerenren", "张三").put("renwums", "说明").put("shijiwcsj", "2026-12-04 13:00:00")
+                .put("jihuawcrq", "2026-12-03").put("guidrq", "2026-12-08");
+        var token = new OaWorkflowClient.Token();
+        var item = OaPresalesBatch.group(JSON.arrayNode().add(row), token, PresalesTypes.Workflow.COM04).getFirst();
+        assertThat(item.requirement().title()).isEqualTo("工作任务名称");
+        assertThat(item.owners().names()).containsExactly("张三");
+        assertThat(item.expectedDate().value()).isEqualTo(LocalDate.parse("2026-12-03"));
+        assertThat(OaPresalesLifecycle.evaluate(item, null, null, true).actualCompletionDate())
+                .isEqualTo(LocalDate.parse("2026-12-04"));
+        row = JSON.objectNode().put("DANH", "C-01").put("TIJSJ", "2026-12-06")
+                .put("JIHRJDZRQ", "2026-12-12").put("RUANJFZR", "李四");
+        item = OaPresalesBatch.group(JSON.arrayNode().add(row), token, PresalesTypes.Workflow.BSAL05).getFirst();
+        assertThat(item.expectedDate().value()).isEqualTo(LocalDate.parse("2026-12-12"));
+        assertThat(OaPresalesLifecycle.evaluate(item, null, null, true).actualCompletionDate()).isNull();
+        assertThat(item.owners().names()).containsExactly("李四");
+        assertThat(item(sample()).digest()).isEqualTo(item(sample().put("TJRQ05", "changed")).digest());
     }
 
     private static ObjectNode sample() {
